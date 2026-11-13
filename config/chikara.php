@@ -1,0 +1,25 @@
+<?php
+
+return [
+
+    'name' => env('APP_NAME', 'Chikara'),
+
+    'prefix' => 'admin',
+
+    /*
+    | Locale del pannello. Null usa la locale dell'applicazione.
+    */
+    'locale' => null,
+
+    /*
+    | Modo di partenza, se il browser non ha ancora una scelta.
+    */
+    'theme' => 'light',
+
+    'skin' => 'neutral',
+
+    'logo' => null,
+
+    'logo_dark' => null,
+
+];

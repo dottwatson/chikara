@@ -1,0 +1,606 @@
+import './jquery.js';
+import $ from 'jquery';
+import 'bootstrap';
+import DataTable from 'datatables.net-bs5';
+import 'datatables.net-buttons-bs5';
+import 'datatables.net-buttons/js/buttons.html5';
+import 'datatables.net-buttons/js/buttons.print';
+import 'datatables.net-buttons/js/buttons.colVis';
+import 'datatables.net-columncontrol-bs5';
+import flatpickr from 'flatpickr';
+import { Italian } from 'flatpickr/dist/esm/l10n/it.js';
+import jszip from 'jszip';
+
+window.JSZip = jszip;
+
+const languages = {
+    it: {
+        decimal: ',',
+        thousands: '.',
+        emptyTable: 'Nessun dato disponibile',
+        info: 'Visualizzati da _START_ a _END_ di _TOTAL_ elementi',
+        infoEmpty: 'Visualizzati da 0 a 0 di 0 elementi',
+        infoFiltered: '(filtrati da _MAX_ elementi totali)',
+        lengthMenu: 'Mostra _MENU_ elementi',
+        loadingRecords: 'Caricamento...',
+        processing: 'Elaborazione...',
+        search: 'Cerca:',
+        zeroRecords: 'Nessun elemento corrispondente',
+        paginate: { first: 'Inizio', previous: 'Precedente', next: 'Successivo', last: 'Fine' },
+        buttons: { copy: 'Copia', csv: 'CSV', excel: 'Excel', print: 'Stampa', colvis: 'Colonne' },
+        columnControl: {
+            search: {
+                text: {
+                    contains: 'Contiene',
+                    notContains: 'Non contiene',
+                    equal: 'Uguale',
+                    notEqual: 'Diverso',
+                    starts: 'Inizia con',
+                    ends: 'Finisce con',
+                    empty: 'Vuoto',
+                    notEmpty: 'Non vuoto',
+                },
+            },
+        },
+    },
+    en: {
+        search: 'Search:',
+        buttons: { copy: 'Copy', csv: 'CSV', excel: 'Excel', print: 'Print', colvis: 'Columns' },
+    },
+};
+
+const compareLabels = {
+    it: {
+        equal: 'Uguale',
+        notEqual: 'Diverso',
+        greater: 'Maggiore',
+        greaterOrEqual: 'Maggiore o uguale',
+        less: 'Minore',
+        lessOrEqual: 'Minore o uguale',
+        after: 'Dopo',
+        before: 'Prima',
+        between: 'Compreso tra',
+        contains: 'Contiene',
+        notContains: 'Non contiene',
+        starts: 'Inizia con',
+        ends: 'Finisce con',
+        empty: 'Vuoto',
+        notEmpty: 'Non vuoto',
+        from: 'Da',
+        to: 'A',
+    },
+    en: {
+        equal: 'Equals',
+        notEqual: 'Does not equal',
+        greater: 'Greater than',
+        greaterOrEqual: 'Greater or equal',
+        less: 'Less than',
+        lessOrEqual: 'Less or equal',
+        after: 'After',
+        before: 'Before',
+        between: 'Between',
+        contains: 'Contains',
+        notContains: 'Does not contain',
+        starts: 'Starts with',
+        ends: 'Ends with',
+        empty: 'Empty',
+        notEmpty: 'Not empty',
+        from: 'From',
+        to: 'To',
+    },
+};
+
+function savedChikaraFilter(dt, index) {
+    const saved = dt.state.loaded()?.chikaraFilters;
+
+    if (!saved) {
+        return null;
+    }
+
+    const name = dt.column(index).name();
+
+    if (name && Object.hasOwn(saved, name)) {
+        return saved[name];
+    }
+
+    return Object.hasOwn(saved, index) ? saved[index] : null;
+}
+
+function rememberChikaraFilter(dt, index, payload) {
+    dt.on('stateSaveParams.DT', (_event, _settings, data) => {
+        const name = dt.column(index).name() || String(index);
+        data.chikaraFilters = data.chikaraFilters || {};
+        data.chikaraFilters[name] = payload();
+    });
+}
+
+function registerChikaraReset(dt, reset) {
+    const settings = dt.settings()[0];
+    settings.chikaraResets = settings.chikaraResets || [];
+    settings.chikaraResets.push(reset);
+}
+
+DataTable.ColumnControl.content.chikaraCompare = {
+    defaults: {
+        input: 'number',
+        placeholder: '',
+    },
+    init(config) {
+        const dt = this.dt();
+        const labels = document.documentElement.lang.startsWith('it') ? compareLabels.it : compareLabels.en;
+        const date = config.input === 'date';
+        const text = config.input === 'text';
+        const logics = text
+            ? [['contains', labels.contains], ['notContains', labels.notContains], ['equal', labels.equal], ['notEqual', labels.notEqual], ['starts', labels.starts], ['ends', labels.ends], ['empty', labels.empty], ['notEmpty', labels.notEmpty]]
+            : date
+                ? [['equal', labels.equal], ['notEqual', labels.notEqual], ['greater', labels.after], ['less', labels.before], ['between', labels.between], ['empty', labels.empty], ['notEmpty', labels.notEmpty]]
+                : [['equal', labels.equal], ['notEqual', labels.notEqual], ['greater', labels.greater], ['greaterOrEqual', labels.greaterOrEqual], ['less', labels.less], ['lessOrEqual', labels.lessOrEqual], ['between', labels.between], ['empty', labels.empty], ['notEmpty', labels.notEmpty]];
+        const root = document.createElement('div');
+        root.className = 'chikara-compare';
+        const logicRow = document.createElement('div');
+        logicRow.className = 'chikara-compare-logic';
+        const valuesRow = document.createElement('div');
+        valuesRow.className = 'chikara-compare-values';
+        const logic = document.createElement('select');
+        logic.className = 'form-select form-select-sm';
+        logics.forEach(([value, label]) => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            logic.append(option);
+        });
+        const value = document.createElement('input');
+        value.className = 'form-control form-control-sm';
+        const from = document.createElement('input');
+        from.className = 'form-control form-control-sm';
+        from.placeholder = labels.from;
+        const to = document.createElement('input');
+        to.className = 'form-control form-control-sm';
+        to.placeholder = labels.to;
+        const range = document.createElement('input');
+        range.className = 'form-control form-control-sm chikara-date-range';
+        range.placeholder = `${labels.from} – ${labels.to}`;
+        if (date) {
+            value.classList.add('chikara-date');
+        } else {
+            [value, from, to].forEach((input) => {
+                input.type = 'text';
+                input.inputMode = 'decimal';
+            });
+        }
+        value.placeholder = config.placeholder || '';
+        logicRow.append(logic);
+        valuesRow.append(value, range, from, to);
+        root.append(logicRow, valuesRow);
+        let quiet = false;
+        const draw = () => {
+            if (!quiet) {
+                dt.draw();
+            }
+        };
+        const pickerOptions = {
+            locale: document.documentElement.lang.startsWith('it') ? Italian : undefined,
+            altInput: true,
+            altFormat: 'd/m/Y',
+            dateFormat: 'Y-m-d',
+            allowInput: false,
+            disableMobile: true,
+            appendTo: document.body,
+        };
+        const singlePicker = date ? flatpickr(value, { ...pickerOptions, onChange: () => draw() }) : null;
+        const rangePicker = date ? flatpickr(range, {
+            ...pickerOptions,
+            mode: 'range',
+            showMonths: 2,
+            onChange(dates, _label, instance) {
+                if (dates.length < 2) {
+                    from.value = '';
+                    to.value = '';
+                    if (dates.length === 0) {
+                        draw();
+                    }
+                    return;
+                }
+                from.value = instance.formatDate(dates[0], 'Y-m-d');
+                to.value = instance.formatDate(dates[1], 'Y-m-d');
+                draw();
+            },
+        }) : null;
+        const conceal = (input, picker, off) => {
+            input.classList.toggle('d-none', off);
+            picker?.altInput?.classList.toggle('d-none', off);
+        };
+        const show = () => {
+            singlePicker?.close();
+            rangePicker?.close();
+            const between = logic.value === 'between';
+            const hidden = logic.value === 'empty' || logic.value === 'notEmpty';
+            conceal(value, singlePicker, between || hidden);
+            conceal(from, null, date || !between);
+            conceal(to, null, date || !between);
+            conceal(range, rangePicker, !date || !between || hidden);
+        };
+        const saved = savedChikaraFilter(dt, this.idx());
+        if (saved && logics.some(([item]) => item === saved.logic)) {
+            logic.value = saved.logic;
+            value.value = saved.value || '';
+            from.value = saved.from || '';
+            to.value = saved.to || '';
+            if (date && saved.logic === 'between' && saved.from && saved.to) {
+                rangePicker.setDate([saved.from, saved.to], false);
+                from.value = saved.from;
+                to.value = saved.to;
+            } else if (date && saved.value) {
+                singlePicker.setDate(saved.value, false);
+            }
+        }
+        show();
+        logic.addEventListener('change', () => {
+            show();
+            draw();
+        });
+        root.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter') {
+                return;
+            }
+            event.preventDefault();
+            draw();
+        });
+        rememberChikaraFilter(dt, this.idx(), () => ({
+            logic: logic.value,
+            value: value.value,
+            from: from.value,
+            to: to.value,
+        }));
+        registerChikaraReset(dt, () => {
+            quiet = true;
+            logic.value = logics[0][0];
+            value.value = '';
+            from.value = '';
+            to.value = '';
+            singlePicker?.clear();
+            rangePicker?.clear();
+            show();
+            quiet = false;
+        });
+        dt.on('preXhr.DT', (_event, _settings, data) => {
+            const index = this.idx();
+            const column = data.columns?.[index];
+            if (!column) {
+                return;
+            }
+            const control = column.columnControl || {};
+            const between = logic.value === 'between';
+            const hasRange = between && (from.value !== '' || to.value !== '');
+            control.search = {
+                value: hasRange ? 'range' : (between ? '' : value.value),
+                logic: between ? 'equal' : logic.value,
+                type: date ? 'date' : (text ? 'text' : 'num'),
+            };
+            if (hasRange) {
+                control.range = { from: from.value, to: to.value };
+            } else {
+                delete control.range;
+            }
+            column.columnControl = control;
+        });
+        return root;
+    },
+};
+
+DataTable.ColumnControl.content.chikaraList = {
+    defaults: {
+        options: [],
+    },
+    init(config) {
+        const dt = this.dt();
+        const italian = document.documentElement.lang.startsWith('it');
+        const options = config.options || [];
+        const selected = new Set();
+        const root = document.createElement('div');
+        root.className = 'chikara-compare chikara-list';
+        const logicRow = document.createElement('div');
+        logicRow.className = 'chikara-compare-logic';
+        const valuesRow = document.createElement('div');
+        valuesRow.className = 'chikara-compare-values chikara-list-values';
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'form-select form-select-sm';
+        const menu = document.createElement('div');
+        menu.className = 'chikara-list-menu';
+        menu.hidden = true;
+
+        options.forEach((option) => {
+            const choice = document.createElement('label');
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.value = String(option.value);
+            choice.append(box, document.createTextNode(option.label));
+            box.addEventListener('change', () => {
+                if (box.checked) {
+                    selected.add(box.value);
+                } else {
+                    selected.delete(box.value);
+                }
+                render();
+                dt.draw();
+            });
+            menu.append(choice);
+        });
+
+        const render = () => {
+            const chosen = options.filter((option) => selected.has(String(option.value)));
+            toggle.textContent = chosen.length === 0
+                ? (italian ? 'Tutti' : 'All')
+                : (italian
+                    ? `${chosen.length} selezionat${chosen.length === 1 ? 'o' : 'i'}`
+                    : `${chosen.length} selected`);
+            valuesRow.textContent = chosen.map((option) => option.label).join(', ');
+        };
+
+        const place = () => {
+            const box = toggle.getBoundingClientRect();
+            menu.style.top = `${box.bottom}px`;
+            menu.style.left = `${box.left}px`;
+            menu.style.minWidth = `${box.width}px`;
+        };
+
+        toggle.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const opening = menu.hidden;
+            document.querySelectorAll('.chikara-list-menu').forEach((node) => {
+                node.hidden = true;
+            });
+            menu.hidden = !opening;
+            if (opening) {
+                place();
+            }
+        });
+
+        document.addEventListener('click', (event) => {
+            if (!menu.contains(event.target)) {
+                menu.hidden = true;
+            }
+        });
+
+        window.addEventListener('scroll', () => {
+            menu.hidden = true;
+        }, true);
+
+        const saved = savedChikaraFilter(dt, this.idx());
+        if (Array.isArray(saved?.list)) {
+            saved.list.forEach((item) => {
+                const value = String(item);
+                if (options.some((option) => String(option.value) === value)) {
+                    selected.add(value);
+                }
+            });
+            menu.querySelectorAll('input').forEach((box) => {
+                box.checked = selected.has(box.value);
+            });
+        }
+
+        document.body.append(menu);
+        logicRow.append(toggle);
+        root.append(logicRow, valuesRow);
+        render();
+        rememberChikaraFilter(dt, this.idx(), () => ({ list: [...selected] }));
+        registerChikaraReset(dt, () => {
+            selected.clear();
+            menu.querySelectorAll('input').forEach((box) => {
+                box.checked = false;
+            });
+            menu.hidden = true;
+            render();
+        });
+
+        dt.on('preXhr.DT', (_event, _settings, data) => {
+            const index = this.idx();
+            const column = data.columns?.[index];
+            if (!column) {
+                return;
+            }
+            column.columnControl = selected.size === 0
+                ? {}
+                : { list: Object.assign({}, [...selected]) };
+        });
+
+        return root;
+    },
+};
+
+document.querySelectorAll('[data-chikara-theme]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-bs-theme', next);
+        localStorage.setItem('chikara-theme', next);
+    });
+});
+
+$(document).ajaxError((_event, jqxhr) => {
+    if (jqxhr.status === 401 && window.chikara?.loginUrl) {
+        window.location.assign(window.chikara.loginUrl);
+    }
+});
+
+// ColumnControl asks for a second header row, but does not insert it here.
+// The row has to exist before DataTables reads the header.
+$(window).on('i18n.dt', (event, settings) => {
+    const api = new $.fn.dataTable.Api(settings);
+    const header = api.table().header();
+    const needsRow = [...api.columns().toArray().flat()].some((index) => {
+        const control = settings.columns[index]?.columnControl;
+
+        return Array.isArray(control) && control.some((item) => item?.target === 1);
+    });
+
+    if (!needsRow || header.querySelectorAll('tr')[1]) {
+        return;
+    }
+
+    const row = document.createElement('tr');
+    row.setAttribute('data-dt-order', 'disable');
+
+    api.columns().every(() => {
+        row.appendChild(document.createElement('td'));
+    });
+
+    header.appendChild(row);
+});
+
+document.querySelectorAll('[data-chikara-table]').forEach((element) => {
+    const columns = JSON.parse(element.dataset.chikaraColumns || '[]');
+    const language = document.documentElement.lang.startsWith('it') ? languages.it : languages.en;
+    const filters = JSON.parse(element.dataset.chikaraFilters || '[]');
+
+    columns.forEach((column) => {
+        const filter = filters.find((item) => item.name === column.name);
+
+        if (!filter) {
+            return;
+        }
+
+        if (filter.type === 'list') {
+            column.columnControl = [{
+                target: 1,
+                content: [{
+                    extend: 'chikaraList',
+                    options: filter.options || [],
+                }],
+            }];
+
+            return;
+        }
+
+        if (filter.type === 'number' || filter.type === 'date') {
+            column.columnControl = [{
+                target: 1,
+                content: [{
+                    extend: 'chikaraCompare',
+                    input: filter.type,
+                    placeholder: filter.placeholder || '',
+                }],
+            }];
+
+            return;
+        }
+
+        if (filter.type === 'text') {
+            column.columnControl = [{
+                target: 1,
+                content: [{
+                    extend: 'chikaraCompare',
+                    input: 'text',
+                    placeholder: filter.placeholder || '',
+                }],
+            }];
+        }
+    });
+
+    if (element.dataset.chikaraEdit || element.dataset.chikaraShow || element.dataset.chikaraDestroy) {
+        columns.push({
+            data: 'id',
+            title: element.dataset.chikaraActionsLabel,
+            orderable: false,
+            searchable: false,
+            className: 'text-end text-nowrap chikara-actions chikara-no-export chikara-no-print',
+            render: (_data, _type, row) => actions(element, row),
+        });
+    }
+
+    const table = new DataTable(element, {
+        serverSide: true,
+        processing: true,
+        stateSave: true,
+        stateDuration: 0,
+        searchDelay: 400,
+        scrollX: true,
+        pageLength: 25,
+        ajax: element.dataset.chikaraUrl,
+        columns,
+        language,
+        stateSaveParams: (_settings, data) => {
+            data.chikara = 6;
+        },
+        stateLoadParams: (_settings, data) => data.chikara === 6 && Array.isArray(data.columns) && data.columns.length === columns.length,
+        layout: {
+            topStart: 'buttons',
+            topEnd: 'search',
+            bottomStart: 'info',
+            bottomEnd: 'paging',
+        },
+        buttons: [
+            { extend: 'copy', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
+            { extend: 'csv', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
+            { extend: 'excel', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
+            { extend: 'print', exportOptions: { columns: ':visible:not(.chikara-no-print)' } },
+            'colvis',
+            ...(filters.length === 0 ? [] : [{
+                text: element.dataset.chikaraResetLabel || 'Azzera filtri',
+                action(_event, dt) {
+                    (dt.settings()[0].chikaraResets || []).forEach((reset) => reset());
+                    dt.draw();
+                },
+            }]),
+        ],
+    });
+
+    element.addEventListener('submit', (event) => {
+        const form = event.target.closest('form[data-chikara-delete]');
+
+        if (form && !window.confirm(element.dataset.chikaraConfirm || '')) {
+            event.preventDefault();
+        }
+    });
+
+    return table;
+});
+
+function actions(element, row) {
+    const id = encodeURIComponent(row.id);
+    const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const parts = [];
+
+    if (element.dataset.chikaraShow) {
+        parts.push(`<a class="btn btn-sm btn-outline-secondary" href="${element.dataset.chikaraShow.replace('__ID__', id)}">${element.dataset.chikaraShowLabel}</a>`);
+    }
+
+    if (element.dataset.chikaraEdit) {
+        parts.push(`<a class="btn btn-sm btn-outline-primary" href="${element.dataset.chikaraEdit.replace('__ID__', id)}">${element.dataset.chikaraEditLabel}</a>`);
+    }
+
+    if (element.dataset.chikaraDestroy) {
+        parts.push(`<form data-chikara-delete method="POST" action="${element.dataset.chikaraDestroy.replace('__ID__', id)}" class="d-inline"><input type="hidden" name="_token" value="${token}"><input type="hidden" name="_method" value="DELETE"><button class="btn btn-sm btn-outline-danger" type="submit">${element.dataset.chikaraDeleteLabel}</button></form>`);
+    }
+
+    return `<div class="d-flex justify-content-end flex-nowrap gap-1">${parts.join('')}</div>`;
+}
+
+document.addEventListener('click', (event) => {
+    const add = event.target instanceof Element ? event.target.closest('[data-chikara-add-row]') : null;
+
+    if (add) {
+        const root = add.closest('[data-chikara-repeatable]');
+        const rows = root?.querySelector('[data-chikara-rows]');
+        const template = root?.querySelector('template');
+
+        if (!root || !rows || !template) {
+            return;
+        }
+
+        const next = Number(root.dataset.chikaraNext || '0');
+        const token = root.dataset.chikaraToken || '';
+
+        if (token === '') {
+            return;
+        }
+
+        rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll(token, String(next)));
+        root.dataset.chikaraNext = String(next + 1);
+
+        return;
+    }
+
+    const remove = event.target instanceof Element ? event.target.closest('[data-chikara-remove-row]') : null;
+    remove?.closest('[data-chikara-row]')?.remove();
+});

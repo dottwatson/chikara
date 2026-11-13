@@ -1,0 +1,133 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import 'datatables.net-bs5/css/dataTables.bootstrap5.min.css';
+@import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css';
+@import 'datatables.net-columncontrol-bs5/css/columnControl.bootstrap5.min.css';
+@import 'flatpickr/dist/flatpickr.css';
+
+.chikara-navbar {
+    background: var(--chikara-navbar-bg);
+    color: var(--chikara-navbar-color);
+}
+
+.chikara-navbar .navbar-brand,
+.chikara-navbar .nav-link {
+    color: var(--chikara-navbar-color);
+}
+
+.chikara-logo {
+    height: 1.75rem;
+    width: auto;
+}
+
+.chikara-logo-dark {
+    display: none;
+}
+
+[data-bs-theme='dark'] .chikara-logo-light {
+    display: none;
+}
+
+[data-bs-theme='dark'] .chikara-logo-dark {
+    display: inline;
+}
+
+body {
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    font-family: var(--bs-body-font-family);
+}
+
+table.dataTable th.chikara-actions,
+table.dataTable td.chikara-actions {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.chikara-compare {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 10rem;
+}
+
+.chikara-compare-logic select,
+.chikara-compare-logic .form-select {
+    width: 100%;
+    text-align: left;
+}
+
+.chikara-compare-values {
+    display: flex;
+    gap: 0.25rem;
+    min-height: 1.9rem;
+}
+
+.chikara-compare-values input {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 0;
+}
+
+.chikara-list-values {
+    align-items: center;
+    overflow: hidden;
+    color: var(--bs-secondary-color);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.chikara-list-menu {
+    position: fixed;
+    z-index: 1080;
+    max-height: 16rem;
+    overflow: auto;
+    padding: 0.35rem 0;
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    box-shadow: var(--bs-box-shadow);
+}
+
+.chikara-list-menu label {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    margin: 0;
+    padding: 0.2rem 0.75rem;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+[data-bs-theme='dark'] .flatpickr-calendar,
+[data-bs-theme='dark'] .flatpickr-months .flatpickr-month,
+[data-bs-theme='dark'] .flatpickr-weekdays,
+[data-bs-theme='dark'] .flatpickr-current-month .flatpickr-monthDropdown-months {
+    background: #3f4458;
+    color: #fff;
+}
+
+[data-bs-theme='dark'] .flatpickr-weekday,
+[data-bs-theme='dark'] .flatpickr-current-month input.cur-year,
+[data-bs-theme='dark'] .flatpickr-day {
+    color: rgba(255, 255, 255, 0.95);
+}
+
+[data-bs-theme='dark'] .flatpickr-day.prevMonthDay,
+[data-bs-theme='dark'] .flatpickr-day.nextMonthDay {
+    color: rgba(255, 255, 255, 0.3);
+}
+
+[data-bs-theme='dark'] .flatpickr-day:hover,
+[data-bs-theme='dark'] .flatpickr-day.inRange {
+    background: #646c8c;
+    border-color: #646c8c;
+}
+
+[data-bs-theme='dark'] .flatpickr-day.selected,
+[data-bs-theme='dark'] .flatpickr-day.startRange,
+[data-bs-theme='dark'] .flatpickr-day.endRange {
+    background: #80cbc4;
+    border-color: #80cbc4;
+    color: #fff;
+}
