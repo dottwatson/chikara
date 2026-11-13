@@ -11,6 +11,8 @@ return [
         '--bs-body-font-family' => 'system-ui, sans-serif',
         '--chikara-navbar-bg' => '#243140',
         '--chikara-navbar-color' => '#f4f6f8',
+        '--chikara-sidebar-bg' => '#1b2836',
+        '--chikara-sidebar-color' => '#f4f6f8',
     ],
     'dark' => [
         '--bs-primary' => '#8aa4c2',
@@ -22,5 +24,7 @@ return [
         '--bs-body-font-family' => 'system-ui, sans-serif',
         '--chikara-navbar-bg' => '#0d1216',
         '--chikara-navbar-color' => '#e6ebf0',
+        '--chikara-sidebar-bg' => '#0d1216',
+        '--chikara-sidebar-color' => '#e6ebf0',
     ],
 ];

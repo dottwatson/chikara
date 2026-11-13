@@ -12,6 +12,7 @@
         "datatables.net-columncontrol-bs5": "^2.1.3",
         "flatpickr": "^4.6.13",
         "jquery": "^3.7.1",
+        "@tabler/icons-webfont": "^3.31.0",
         "jszip": "^3.10.1"
     }
 }

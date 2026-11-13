@@ -22,4 +22,11 @@ return [
 
     'logo_dark' => null,
 
+    /*
+    | Barra in alto e colonna a sinistra. Ognuna si accende da sola.
+    */
+    'topbar' => true,
+
+    'sidebar' => true,
+
 ];

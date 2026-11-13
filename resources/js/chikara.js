@@ -417,6 +417,88 @@ document.querySelectorAll('[data-chikara-theme]').forEach((button) => {
     });
 });
 
+function chikaraSidebarCollapsed() {
+    return document.documentElement.classList.contains('chikara-sidebar-collapsed')
+        && window.matchMedia('(min-width: 992px)').matches;
+}
+
+function syncSidebarCollapse(button) {
+    const collapsed = document.documentElement.classList.contains('chikara-sidebar-collapsed');
+    button.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+    button.setAttribute('aria-label', collapsed ? button.dataset.labelCollapsed : button.dataset.labelExpanded);
+}
+
+function closeSidebarFlyouts() {
+    document.querySelectorAll('.chikara-sidebar-flyout.is-open').forEach((flyout) => {
+        flyout.classList.remove('is-open');
+        flyout.chikaraItem?.appendChild(flyout);
+    });
+}
+
+document.querySelectorAll('[data-chikara-sidebar]').forEach((button) => {
+    syncSidebarCollapse(button);
+    button.addEventListener('click', () => {
+        const collapsed = !document.documentElement.classList.contains('chikara-sidebar-collapsed');
+        document.documentElement.classList.toggle('chikara-sidebar-collapsed', collapsed);
+        localStorage.setItem('chikara-sidebar-collapsed', collapsed ? '1' : '0');
+        syncSidebarCollapse(button);
+        closeSidebarFlyouts();
+    });
+});
+
+document.addEventListener('click', (event) => {
+    if (!chikaraSidebarCollapsed()) {
+        return;
+    }
+
+    if (event.target.closest('.chikara-sidebar [data-bs-toggle="collapse"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+}, true);
+
+document.querySelector('.chikara-sidebar-menu')?.addEventListener('scroll', closeSidebarFlyouts);
+
+document.querySelectorAll('.chikara-sidebar-item').forEach((item) => {
+    const flyout = item.querySelector('.chikara-sidebar-flyout');
+
+    if (!flyout) {
+        return;
+    }
+
+    flyout.chikaraItem = item;
+
+    const open = () => {
+        if (!chikaraSidebarCollapsed()) {
+            return;
+        }
+
+        const rect = item.getBoundingClientRect();
+        document.body.appendChild(flyout);
+        flyout.style.top = `${rect.top}px`;
+        flyout.style.left = `${rect.right}px`;
+        flyout.classList.add('is-open');
+    };
+
+    const close = (event) => {
+        const next = event.relatedTarget;
+
+        if (next && (item.contains(next) || flyout.contains(next))) {
+            return;
+        }
+
+        flyout.classList.remove('is-open');
+        item.appendChild(flyout);
+    };
+
+    item.addEventListener('mouseenter', open);
+    item.addEventListener('focusin', open);
+    flyout.addEventListener('mouseleave', close);
+    item.addEventListener('mouseleave', close);
+    item.addEventListener('focusout', close);
+    flyout.addEventListener('focusout', close);
+});
+
 $(document).ajaxError((_event, jqxhr) => {
     if (jqxhr.status === 401 && window.chikara?.loginUrl) {
         window.location.assign(window.chikara.loginUrl);

@@ -47,7 +47,7 @@ composer require dottwatson/chikara:^0.1.0
 php artisan chikara:install
 ```
 
-Composer installa anche `yajra/laravel-datatables-oracle` e `yajra/laravel-datatables-html`. Il comando collega il progetto: pubblica la config se manca, scrive `routes/chikara.php` se manca, aggiunge il `require` e il JSON ajax in `bootstrap/app.php`, aggiunge il workspace npm, aggiunge gli input Vite e `preserveSymlinks`, poi esegue `npm install` se manca Bootstrap e `npm run build` se il manifest non contiene gli asset di Chikara. Una seconda esecuzione non sovrascrive config, rotte o file già collegati. `--no-npm` salta install e build.
+Composer installa anche `yajra/laravel-datatables-oracle` e `yajra/laravel-datatables-html`. Il comando collega il progetto: pubblica la config se manca, scrive `routes/chikara.php` se manca, aggiunge il `require` e il JSON ajax in `bootstrap/app.php`, aggiunge il workspace npm, aggiunge gli input Vite e `preserveSymlinks`, poi esegue `npm install` se manca Bootstrap o `@tabler/icons-webfont`, e `npm run build` se il manifest non contiene gli asset di Chikara. Una seconda esecuzione non sovrascrive config, rotte o file già collegati. `--no-npm` salta install e build.
 
 Spatie non viene installato dal comando.
 
@@ -114,11 +114,11 @@ Route::middleware(['web', SetLocale::class])
 
 I nomi `login`, `password.request`, `password.email`, `password.reset`, `password.update`, `logout` e `dashboard` restano questi: il layout, il broker delle password e il middleware li chiamano così. Le rotte di una risorsa si aggiungono dentro il gruppo autenticato, con i path fissi prima di `{id}`.
 
-A questo punto `GET /admin/login` mostra il login e, dopo l’accesso, `GET /admin` mostra il pannello vuoto. Il menu è vuoto finché `AppServiceProvider` non registra voci con `Chikara::menu()`.
+A questo punto `GET /admin/login` mostra il login e, dopo l’accesso, `GET /admin` mostra il pannello. Topbar e sidebar sono accese. I menu sono vuoti finché `AppServiceProvider` non registra voci con `Chikara::topbar()` e `Chikara::sidebar()`. `Chikara::menu()` registra sulla topbar.
 
 ### Frontend
 
-`packages/chikara/package.json` dichiara Bootstrap, jQuery, DataTables, Buttons, ColumnControl e JSZip. Il progetto non li ridichiara. `chikara:install` aggiunge nel `package.json` del progetto un solo workspace:
+`packages/chikara/package.json` dichiara Bootstrap, jQuery, DataTables, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. `chikara:install` aggiunge nel `package.json` del progetto un solo workspace:
 
 - sviluppo con repository `path`: `packages/chikara`
 - installazione in cui i file stanno in vendor: `vendor/dottwatson/chikara`
@@ -163,7 +163,7 @@ Il `composer.json` del progetto richiede `spatie/laravel-permission` `^8.5`. Que
 
 L’utente del progetto usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `$user->hasRole()` non esistono e i controlli di colonna per ruolo non passano.
 
-Il frontend della lista sta nel pacchetto: `packages/chikara/package.json` richiede Bootstrap 5, jQuery, DataTables 3, Buttons, ColumnControl e JSZip. Il progetto non li ridichiara. Il suo `package.json` ha il workspace `packages/chikara`, così `npm install` alla radice installa quelle dipendenze. Vite del progetto compila gli entry del pacchetto. `vite.config.js` ha `resolve.preserveSymlinks: true` e questi input:
+Il frontend della lista sta nel pacchetto: `packages/chikara/package.json` richiede Bootstrap 5, jQuery, DataTables 3, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. Il suo `package.json` ha il workspace `packages/chikara`, così `npm install` alla radice installa quelle dipendenze. Vite del progetto compila gli entry del pacchetto. `vite.config.js` ha `resolve.preserveSymlinks: true` e questi input:
 
 - `vendor/dottwatson/chikara/resources/css/chikara.css`
 - `vendor/dottwatson/chikara/resources/js/chikara.js`
@@ -178,13 +178,15 @@ Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`
 
 | Chiave | Default del pacchetto | Effetto |
 | --- | --- | --- |
-| `name` | `APP_NAME` oppure `Chikara` | Nome in navbar e nel titolo. Qui è `Bicasbia`. |
+| `name` | `APP_NAME` oppure `Chikara` | Nome nel titolo e accanto al logo. Con topbar e sidebar, sta nella cella a sinistra, larga come la sidebar. Qui è `Bicasbia`. |
 | `prefix` | `admin` | Prefisso URL di `routes/chikara.php`. |
 | `locale` | `null` | Stringa non vuota: `SetLocale` la applica alle rotte del pannello. `null`: resta la locale dell’applicazione. Qui è `it`. |
 | `theme` | `light` | Tema iniziale se il browser non ha `localStorage.chikara-theme`. |
 | `skin` | `neutral` | File PHP di variabili CSS. |
 | `logo` | `null` | URL del logo in tema chiaro. |
 | `logo_dark` | `null` | URL del logo in tema scuro. Se manca, si usa `logo`. |
+| `topbar` | `true` | Disegna la barra in alto. `false` la toglie. Le voci restano registrate. |
+| `sidebar` | `true` | Disegna la colonna a sinistra. `false` la toglie. Le voci restano registrate. |
 
 Logo e nome stanno nel config. La skin non li contiene.
 
@@ -197,7 +199,7 @@ Logo e nome stanno nel config. La skin non li contiene.
 
 Il file ritorna `light` e `dark`, ognuno una mappa di variabili CSS. Il layout le stampa in un `<style>` su `:root, [data-bs-theme="light"]` e `[data-bs-theme="dark"]`. Cambiare una skin non richiede una build Vite.
 
-La skin `neutral` del pacchetto definisce `--bs-primary`, `--bs-primary-rgb`, `--bs-secondary`, `--bs-secondary-rgb`, `--bs-body-bg`, `--bs-body-color`, `--bs-body-font-family`, `--chikara-navbar-bg`, `--chikara-navbar-color`.
+La skin `neutral` del pacchetto definisce `--bs-primary`, `--bs-primary-rgb`, `--bs-secondary`, `--bs-secondary-rgb`, `--bs-body-bg`, `--bs-body-color`, `--bs-body-font-family`, `--chikara-navbar-bg`, `--chikara-navbar-color`, `--chikara-sidebar-bg`, `--chikara-sidebar-color`.
 
 Il pulsante Tema alterna `data-bs-theme` tra `light` e `dark` e salva la scelta in `localStorage` con chiave `chikara-theme`. Lo script in testa al layout applica il valore prima del disegno della pagina.
 
@@ -543,26 +545,41 @@ La scheda stampa `label` e il valore per ogni campo visibile. Una select stampa 
 
 ## Menu
 
-Si registra in `AppServiceProvider::boot`. Il provider di Chikara svuota il menu in `register()`, quindi una registrazione va fatta nel `boot` dell’applicazione.
+Topbar e sidebar hanno ciascuna il proprio elenco. Una voce registrata in uno non compare nell’altro e non può essere spostata: la stessa istanza, o un suo figlio, passato all’altro menu solleva `InvalidArgumentException`. `Chikara::flush()` scioglie il legame. Il provider di Chikara lo chiama in `register()`, quindi le registrazioni stanno nel `boot` dell’applicazione.
+
+`Chikara::topbar()` riempie la barra in alto. `Chikara::sidebar()` riempie la colonna a sinistra. `Chikara::menu()` è la topbar: il codice già scritto, e il blocco scritto da `chikara:resource`, continuano a usare quel metodo. `topbarItems()` e `menuItems()` ritornano la topbar. `sidebarItems()` ritorna la sidebar. Registrare due volte la stessa istanza nello stesso menu non la duplica.
+
+`config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci dov’erano. Spegnere entrambe lascia il contenuto e una striscia con tema, account e uscita. Il login, da ospite, non mostra né l’una né l’altra.
 
 ```php
-Chikara::menu(
+Chikara::topbar(
     MenuItem::make('Magazzini')
+        ->icon('building-warehouse')
         ->can('manage_warehouses')
         ->children(
-            MenuItem::make('Elenco', fn () => route('chikara.warehouses.list')),
-            MenuItem::make('Aggiungi', fn () => route('chikara.warehouses.create')),
+            MenuItem::make('Elenco', fn () => route('chikara.warehouses.list'))->icon('list'),
+            MenuItem::make('Aggiungi', fn () => route('chikara.warehouses.create'))->icon('plus'),
         ),
+);
+
+Chikara::sidebar(
+    MenuItem::make('Pannello', fn () => route('dashboard'))->icon('layout-dashboard'),
 );
 ```
 
 `MenuItem::make($label, $url)`. `$url` è una stringa, una closure, o `null`. La closure viene chiamata al momento del render.
 
+`icon($name)` è facoltativo. `$name` è il nome di un’icona Tabler, per esempio `building-warehouse`. Vanno bene anche `ti-building-warehouse` e `ti ti-building-warehouse`. Il pacchetto toglie il prefisso e tiene lettere, numeri e trattini. Un nome vuoto o con altri caratteri solleva `InvalidArgumentException`. In pagina l’icona è `<i class="ti ti-{nome}">`. Il font è `@tabler/icons-webfont`, dipendenza di `packages/chikara/package.json`, importato da `chikara.css`. Il progetto non lo ridichiara.
+
 `can($ability)` usa la stessa regola dei campi: assenza di permesso vuol dire visibile, permesso inesistente vuol dire nascosto.
 
-Una voce senza figli è visibile se il permesso passa e l’URL non è `null`. Una voce con figli è visibile se il suo permesso passa e almeno un figlio è visibile. Il permesso del padre non si copia sui figli: un figlio senza `can()` è visibile a chiunque superi il padre. Un figlio con `can()` proprio sparisce per chi non ha quel permesso, e se spariscono tutti i figli sparisce anche il padre.
+Una voce senza figli è visibile se il permesso passa e l’URL non è `null`. Una voce con figli è visibile se il suo permesso passa e almeno un figlio è visibile. Il permesso del padre non si copia sui figli: un figlio senza `can()` è visibile a chiunque superi il padre. Un figlio con `can()` proprio sparisce per chi non ha quel permesso, e se spariscono tutti i figli sparisce anche il padre. Il figlio prende il menu del padre quando il padre viene registrato, o quando `children()` è chiamato su un padre già registrato.
 
-Il menu sta nella navbar, solo per un utente autenticato. Una voce con figli è un dropdown. Le altre sono link.
+Le barre si vedono solo con un utente autenticato. Nella topbar una voce con figli è un dropdown; le altre sono link. Nella sidebar una voce con figli è un gruppo apribile; le altre sono link. L’icona, se c’è, sta prima dell’etichetta. Senza icona la sidebar mostra la prima lettera. La voce il cui path coincide con la richiesta ha la classe `active` e `aria-current="page"`. Il gruppo che contiene quella voce parte aperto.
+
+Con topbar e sidebar insieme, il nome e il logo occupano la cella a sinistra della riga in alto, larga quanto la sidebar. Il menu della topbar parte dal bordo del contenuto. Se la sidebar è spenta, nome e logo tornano nella topbar. Se la topbar è spenta, stanno in cima alla sidebar.
+
+Da `lg` in su la sidebar è una colonna di 16rem. Il bottone in fondo la comprime a 4.25rem: restano le icone, e la cella del logo si restringe con lei. La scelta resta in `localStorage` con chiave `chikara-sidebar-collapsed`. Compressa, il mouse o il focus su un’icona apre un riquadro con l’etichetta e, se la voce ha figli, il sottomenu. Sotto `lg` la compressione non si applica: la sidebar è un offcanvas e un bottone nella topbar la apre. Tema, account e uscita stanno nella topbar. Se la topbar è spenta e la sidebar è accesa, stanno in fondo alla sidebar.
 
 ## Lista nel browser
 
@@ -620,7 +637,7 @@ Se la lista è no e non si sceglie nessuna operazione, il comando non scrive nul
 
 Scheda crea la rotta `show` e i campi in sola lettura. Crea aggiunge `create`, `store` e la voce Aggiungi. Modifica aggiunge `edit` e `update`. Crea e modifica insieme usano la Form Request. Cancella aggiunge `delete` e, se la tabella ha `deleted_at`, anche `softDelete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
 
-I file, se non esistono già, sono `app/Models/{Classe}.php`, `app/DataTables/{Classe}DataTable.php`, `app/Http/Controllers/Admin/{Classe}Controller.php` e, con crea o modifica, `app/Http/Requests/{Classe}Request.php`. Le rotte si inseriscono nel gruppo autenticato di `routes/chikara.php`, con i path fissi prima di `{id}`. Il menu si aggiunge in `AppServiceProvider::boot`. Uno slug già presente nelle rotte, o un file già presente, ferma il comando prima di scrivere.
+I file, se non esistono già, sono `app/Models/{Classe}.php`, `app/DataTables/{Classe}DataTable.php`, `app/Http/Controllers/Admin/{Classe}Controller.php` e, con crea o modifica, `app/Http/Requests/{Classe}Request.php`. Le rotte si inseriscono nel gruppo autenticato di `routes/chikara.php`, con i path fissi prima di `{id}`. Il menu si aggiunge nella topbar, in `AppServiceProvider::boot`, con `Chikara::menu()`. Uno slug già presente nelle rotte, o un file già presente, ferma il comando prima di scrivere.
 
 La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano campi. `deleted_at` aggiunge `SoftDeletes` e, se si è scelta la cancellazione, la rotta `softDelete`. Una chiave primaria diversa da `id` viene dichiarata sul modello. Se la chiave non è autoincrement, il modello ha `$incrementing = false`.
 
@@ -667,7 +684,7 @@ File dell’applicazione:
 | `app/Http/Controllers/Admin/WarehouseController.php` | Slug, modello, DataTable, etichette, permesso, Form Request, campi, override che chiamano `parent`. |
 | `app/Http/Requests/WarehouseRequest.php` | `authorize()` su `manage_warehouses`. Reference obbligatorio, nome obbligatorio fra 5 e 255 caratteri. |
 | `routes/chikara.php` | Le nove rotte della tabella sopra, path fissi prima di `{id}`. |
-| `app/Providers/AppServiceProvider.php` | Voce Magazzini con Elenco e Aggiungi, permesso `manage_warehouses`. |
+| `app/Providers/AppServiceProvider.php` | Topbar: Magazzini, con icone, permesso `manage_warehouses`, ed Elenco e Aggiungi. Sidebar: Pannello. |
 
 URL, con prefisso `admin`:
 

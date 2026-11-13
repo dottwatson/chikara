@@ -135,7 +135,9 @@ class InstallCommand extends Command
 
     private function installFrontend(bool $workspaceAdded): int
     {
-        $needsInstall = $workspaceAdded || ! is_file(base_path('node_modules/bootstrap/package.json'));
+        $needsInstall = $workspaceAdded
+            || ! is_file(base_path('node_modules/bootstrap/package.json'))
+            || ! is_file(base_path('node_modules/@tabler/icons-webfont/package.json'));
         $needsBuild = $needsInstall || ! $this->manifestHasChikara();
 
         if ($needsInstall && ! $this->runNpm(['install'])) {
