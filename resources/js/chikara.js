@@ -409,11 +409,90 @@ DataTable.ColumnControl.content.chikaraList = {
     },
 };
 
+const saveAfterValues = ['index', 'stay', 'create'];
+
+function applySaveChoice(group, value) {
+    const choice = group.querySelector(`[data-chikara-save-choice="${value}"]`);
+    const submit = group.querySelector('[data-chikara-save-submit]');
+
+    if (!choice || !submit) {
+        return;
+    }
+
+    submit.value = value;
+    submit.textContent = choice.textContent.trim();
+    group.querySelectorAll('[data-chikara-save-choice]').forEach((item) => {
+        const current = item === choice;
+        item.classList.toggle('active', current);
+
+        if (current) {
+            item.setAttribute('aria-current', 'true');
+        } else {
+            item.removeAttribute('aria-current');
+        }
+    });
+}
+
+document.querySelectorAll('[data-chikara-save]').forEach((group) => {
+    let saved = 'index';
+
+    try {
+        const stored = localStorage.getItem('chikara-save-after');
+
+        if (saveAfterValues.includes(stored)) {
+            saved = stored;
+        }
+    } catch {
+        saved = 'index';
+    }
+
+    applySaveChoice(group, saved);
+
+    const submit = group.querySelector('[data-chikara-save-submit]');
+    submit?.addEventListener('click', () => {
+        try {
+            localStorage.setItem('chikara-save-after', submit.value);
+        } catch {
+            // The choice still submits when storage is blocked.
+        }
+    });
+
+    group.querySelectorAll('[data-chikara-save-choice]').forEach((choice) => {
+        choice.addEventListener('click', () => {
+            const value = choice.dataset.chikaraSaveChoice;
+
+            if (!saveAfterValues.includes(value)) {
+                return;
+            }
+
+            try {
+                localStorage.setItem('chikara-save-after', value);
+            } catch {
+                // The choice still submits when storage is blocked.
+            }
+
+            applySaveChoice(group, value);
+            submit?.form?.requestSubmit(submit);
+        });
+    });
+});
+
 document.querySelectorAll('[data-chikara-theme]').forEach((button) => {
     button.addEventListener('click', () => {
         const next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-bs-theme', next);
         localStorage.setItem('chikara-theme', next);
+    });
+});
+
+document.querySelectorAll('select[data-chikara-skin]').forEach((select) => {
+    const current = document.documentElement.dataset.chikaraSkin;
+    if (current && [...select.options].some((option) => option.value === current)) {
+        select.value = current;
+    }
+    select.addEventListener('change', () => {
+        localStorage.setItem('chikara-skin', select.value);
+        window.chikaraApplySkin?.(select.value);
     });
 });
 
@@ -579,6 +658,25 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         }
     });
 
+    const editors = JSON.parse(element.dataset.chikaraEditors || '[]');
+
+    columns.forEach((column) => {
+        const editor = editors.find((item) => item.name === column.name);
+
+        if (!editor) {
+            return;
+        }
+
+        column.className = `${column.className || ''} chikara-inline-cell`.trim();
+        column.render = (data, type, row) => {
+            if (type !== 'display') {
+                return data ?? '';
+            }
+
+            return inlineCell(element, editor, data, row);
+        };
+    });
+
     if (element.dataset.chikaraEdit || element.dataset.chikaraShow || element.dataset.chikaraDestroy) {
         columns.push({
             data: 'id',
@@ -612,10 +710,10 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
             bottomEnd: 'paging',
         },
         buttons: [
-            { extend: 'copy', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
-            { extend: 'csv', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
-            { extend: 'excel', exportOptions: { columns: ':visible:not(.chikara-no-export)' } },
-            { extend: 'print', exportOptions: { columns: ':visible:not(.chikara-no-print)' } },
+            { extend: 'copy', exportOptions: { columns: ':visible:not(.chikara-no-export)', orthogonal: 'export' } },
+            { extend: 'csv', exportOptions: { columns: ':visible:not(.chikara-no-export)', orthogonal: 'export' } },
+            { extend: 'excel', exportOptions: { columns: ':visible:not(.chikara-no-export)', orthogonal: 'export' } },
+            { extend: 'print', exportOptions: { columns: ':visible:not(.chikara-no-print)', orthogonal: 'export' } },
             'colvis',
             ...(filters.length === 0 ? [] : [{
                 text: element.dataset.chikaraResetLabel || 'Azzera filtri',
@@ -627,15 +725,82 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         ],
     });
 
-    element.addEventListener('submit', (event) => {
-        const form = event.target.closest('form[data-chikara-delete]');
-
-        if (form && !window.confirm(element.dataset.chikaraConfirm || '')) {
-            event.preventDefault();
-        }
+    table.on('preDraw', () => {
+        table.table().container()?.querySelectorAll('[data-chikara-inline-picker]').forEach((input) => {
+            input._flatpickr?.destroy();
+        });
     });
 
     return table;
+});
+
+function chikaraTableElement(node) {
+    const table = node.closest('table');
+
+    return table?.closest('.dt-container')?.querySelector('[data-chikara-table]') || table;
+}
+
+document.addEventListener('click', (event) => {
+    const toggle = event.target instanceof Element ? event.target.closest('.chikara-inline-toggle') : null;
+
+    if (!toggle) {
+        return;
+    }
+
+    const cell = toggle.closest('[data-chikara-inline]');
+    const element = chikaraTableElement(toggle);
+
+    if (!cell || !element || cell.dataset.chikaraSaving === '1') {
+        return;
+    }
+
+    event.preventDefault();
+
+    if (cell.classList.contains('is-editing')) {
+        saveInline(element, $(toggle.closest('table')).DataTable(), cell);
+    } else {
+        openInline(cell);
+    }
+});
+
+document.addEventListener('keydown', (event) => {
+    const input = event.target instanceof Element ? event.target.closest('[data-chikara-inline-input]') : null;
+
+    if (!input) {
+        return;
+    }
+
+    const cell = input.closest('[data-chikara-inline]');
+    const element = chikaraTableElement(input);
+
+    if (!cell || !element) {
+        return;
+    }
+
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeInline(cell, true);
+
+        return;
+    }
+
+    if (event.key === 'Enter' && input.tagName !== 'TEXTAREA') {
+        event.preventDefault();
+        saveInline(element, $(toggleTable(input)).DataTable(), cell);
+    }
+});
+
+function toggleTable(node) {
+    return node.closest('table');
+}
+
+document.addEventListener('submit', (event) => {
+    const form = event.target instanceof Element ? event.target.closest('form[data-chikara-delete]') : null;
+    const element = form ? chikaraTableElement(form) : null;
+
+    if (form && element && !window.confirm(element.dataset.chikaraConfirm || '')) {
+        event.preventDefault();
+    }
 });
 
 function actions(element, row) {
@@ -656,6 +821,249 @@ function actions(element, row) {
     }
 
     return `<div class="d-flex justify-content-end flex-nowrap gap-1">${parts.join('')}</div>`;
+}
+
+function escapeInline(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+}
+
+function inlineInputValue(editor, data) {
+    if (data == null) {
+        return '';
+    }
+
+    const text = String(data);
+
+    if (editor.type === 'date') {
+        return text.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? '';
+    }
+
+    if (editor.type === 'datetime') {
+        const match = text.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+
+        return match ? `${match[1]}T${match[2]}` : '';
+    }
+
+    if (editor.type === 'time') {
+        return text.match(/(\d{2}:\d{2})/)?.[1] ?? '';
+    }
+
+    if (editor.type === 'boolean') {
+        return data === true || data === 1 || data === '1' ? '1' : '0';
+    }
+
+    return text;
+}
+
+function inlineShownValue(editor, data) {
+    if (data == null || data === '') {
+        return '';
+    }
+
+    if (editor.type === 'select' || editor.type === 'boolean') {
+        const current = editor.type === 'boolean' ? inlineInputValue(editor, data) : String(data);
+        const option = (editor.options || []).find((item) => item.value === current);
+
+        return option ? option.label : current;
+    }
+
+    return String(data);
+}
+
+function inlineControl(editor, value) {
+    if (editor.type === 'select' || editor.type === 'boolean') {
+        const choices = editor.nullable ? [{ value: '', label: '' }, ...(editor.options || [])] : (editor.options || []);
+        const options = choices.map((option) => {
+            const selected = option.value === value ? ' selected' : '';
+
+            return `<option value="${escapeInline(option.value)}"${selected}>${escapeInline(option.label)}</option>`;
+        }).join('');
+
+        return `<select class="form-select" data-chikara-inline-input>${options}</select>`;
+    }
+
+    if (editor.type === 'textarea') {
+        return `<textarea class="form-control" rows="2" data-chikara-inline-input>${escapeInline(value)}</textarea>`;
+    }
+
+    if (editor.type === 'date' || editor.type === 'datetime') {
+        return `<input class="form-control" type="text" value="${escapeInline(value)}" data-chikara-inline-input data-chikara-inline-picker="${editor.type}" autocomplete="off">`;
+    }
+
+    const types = { number: 'number', time: 'time' };
+    const inputType = types[editor.type] || 'text';
+    const step = editor.type === 'number' ? ' step="any"' : '';
+    const max = editor.max ? ` maxlength="${Number(editor.max)}"` : '';
+
+    return `<input class="form-control" type="${inputType}" value="${escapeInline(value)}"${step}${max} data-chikara-inline-input>`;
+}
+
+function inlineCell(element, editor, data, row) {
+    const value = inlineInputValue(editor, data);
+    const shown = inlineShownValue(editor, data);
+
+    return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}"><span class="chikara-inline-value">${escapeInline(shown)}</span><span class="chikara-inline-control">${inlineControl(editor, value)}<div class="chikara-inline-error" hidden></div></span><button type="button" class="chikara-inline-toggle" aria-pressed="false" aria-label="${escapeInline(element.dataset.chikaraEditValue || '')}"><i class="ti ti-pencil"></i></button></div>`;
+}
+
+function openInline(cell) {
+    const input = cell.querySelector('[data-chikara-inline-input]');
+    cell.dataset.chikaraOriginal = input?.value ?? '';
+    cell.classList.add('is-editing');
+    const toggle = cell.querySelector('.chikara-inline-toggle');
+    const icon = toggle?.querySelector('i');
+    toggle?.setAttribute('aria-pressed', 'true');
+
+    if (toggle && cell.closest('[data-chikara-table]')?.dataset.chikaraDoneEditing) {
+        toggle.setAttribute('aria-label', cell.closest('[data-chikara-table]').dataset.chikaraDoneEditing);
+    }
+
+    icon?.classList.remove('ti-pencil');
+    icon?.classList.add('ti-pencil-off');
+    const picker = attachInlinePicker(cell);
+    const focusTarget = picker?.altInput || cell.querySelector('[data-chikara-inline-input]');
+    focusTarget?.focus();
+    picker?.open();
+}
+
+function attachInlinePicker(cell) {
+    const input = cell.querySelector('[data-chikara-inline-input]');
+    const kind = input?.dataset.chikaraInlinePicker;
+
+    if (!input || (kind !== 'date' && kind !== 'datetime')) {
+        return null;
+    }
+
+    if (input._flatpickr) {
+        return input._flatpickr;
+    }
+
+    const datetime = kind === 'datetime';
+    const picker = flatpickr(input, {
+        locale: document.documentElement.lang.startsWith('it') ? Italian : undefined,
+        altInput: true,
+        altFormat: datetime ? 'd/m/Y H:i' : 'd/m/Y',
+        dateFormat: datetime ? 'Y-m-d\\TH:i' : 'Y-m-d',
+        enableTime: datetime,
+        time_24hr: true,
+        allowInput: false,
+        disableMobile: true,
+        appendTo: document.body,
+    });
+    picker.altInput?.setAttribute('data-chikara-inline-input', '');
+
+    return picker;
+}
+
+function closeInline(cell, restore) {
+    const input = cell.querySelector('[data-chikara-inline-input]');
+    const picker = input?._flatpickr;
+
+    if (restore && input && Object.hasOwn(cell.dataset, 'chikaraOriginal')) {
+        if (picker) {
+            if (cell.dataset.chikaraOriginal === '') {
+                picker.clear();
+            } else {
+                picker.setDate(cell.dataset.chikaraOriginal, false);
+            }
+        } else {
+            input.value = cell.dataset.chikaraOriginal;
+        }
+    }
+
+    picker?.close();
+
+    cell.classList.remove('is-editing');
+    const toggle = cell.querySelector('.chikara-inline-toggle');
+    const icon = toggle?.querySelector('i');
+    const error = cell.querySelector('.chikara-inline-error');
+    toggle?.setAttribute('aria-pressed', 'false');
+
+    if (toggle && cell.closest('[data-chikara-table]')?.dataset.chikaraEditValue) {
+        toggle.setAttribute('aria-label', cell.closest('[data-chikara-table]').dataset.chikaraEditValue);
+    }
+
+    icon?.classList.remove('ti-pencil-off');
+    icon?.classList.add('ti-pencil');
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = '';
+    }
+}
+
+async function saveInline(element, table, cell) {
+    const input = cell.querySelector('[data-chikara-inline-input]');
+    const error = cell.querySelector('.chikara-inline-error');
+    const url = element.dataset.chikaraInline?.replace('__ID__', encodeURIComponent(cell.dataset.chikaraId || ''));
+
+    if (!input || !url) {
+        return;
+    }
+
+    cell.dataset.chikaraSaving = '1';
+
+    try {
+        const response = await fetch(url, {
+            method: 'PATCH',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+                column: cell.dataset.chikaraInline,
+                value: input.value,
+            }),
+        });
+
+        if (response.status === 401 && window.chikara?.loginUrl) {
+            window.location.assign(window.chikara.loginUrl);
+
+            return;
+        }
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            const message = payload.errors?.value?.[0] || payload.message || element.dataset.chikaraInlineFailed || '';
+
+            if (error) {
+                error.hidden = false;
+                error.textContent = message;
+            }
+
+            return;
+        }
+
+        const returned = payload.data?.[cell.dataset.chikaraInline];
+        const rowData = table.row(cell.closest('tr')).data();
+
+        if (rowData) {
+            rowData[cell.dataset.chikaraInline] = returned;
+        }
+
+        const valueNode = cell.querySelector('.chikara-inline-value');
+
+        if (valueNode) {
+            valueNode.textContent = input.tagName === 'SELECT'
+                ? (input.selectedOptions[0]?.textContent ?? '')
+                : (returned == null ? '' : String(returned));
+        }
+
+        closeInline(cell);
+    } catch {
+        if (error) {
+            error.hidden = false;
+            error.textContent = element.dataset.chikaraInlineFailed || '';
+        }
+    } finally {
+        delete cell.dataset.chikaraSaving;
+    }
 }
 
 document.addEventListener('click', (event) => {

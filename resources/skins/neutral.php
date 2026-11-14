@@ -1,5 +1,10 @@
 <?php
 
+/*
+ * Stessi valori di resources/css/skins/neutral.css.
+ * Il pannello carica il CSS. Questo file resta per chi copia la palette in un progetto.
+ */
+
 return [
     'light' => [
         '--bs-primary' => '#3d4f63',
@@ -9,10 +14,6 @@ return [
         '--bs-body-bg' => '#f4f6f8',
         '--bs-body-color' => '#1c2430',
         '--bs-body-font-family' => 'system-ui, sans-serif',
-        '--chikara-navbar-bg' => '#243140',
-        '--chikara-navbar-color' => '#f4f6f8',
-        '--chikara-sidebar-bg' => '#1b2836',
-        '--chikara-sidebar-color' => '#f4f6f8',
     ],
     'dark' => [
         '--bs-primary' => '#8aa4c2',
@@ -22,9 +23,5 @@ return [
         '--bs-body-bg' => '#12171c',
         '--bs-body-color' => '#e6ebf0',
         '--bs-body-font-family' => 'system-ui, sans-serif',
-        '--chikara-navbar-bg' => '#0d1216',
-        '--chikara-navbar-color' => '#e6ebf0',
-        '--chikara-sidebar-bg' => '#0d1216',
-        '--chikara-sidebar-color' => '#e6ebf0',
     ],
 ];

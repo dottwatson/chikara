@@ -297,6 +297,7 @@ PHP);
         if ($this->has('update')) {
             $lines[] = "            Route::get('{$this->slug}/{id}/edit', [{$controller}::class, 'edit'])->name('chikara.{$this->slug}.edit');";
             $lines[] = "            Route::match(['put', 'patch'], '{$this->slug}/{id}', [{$controller}::class, 'update'])->name('chikara.{$this->slug}.update');";
+            $lines[] = "            Route::patch('{$this->slug}/{id}/inline', [{$controller}::class, 'inline'])->name('chikara.{$this->slug}.inline');";
         }
 
         if ($this->has('delete') && $this->softDeletes) {

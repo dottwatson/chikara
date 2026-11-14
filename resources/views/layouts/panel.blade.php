@@ -5,14 +5,57 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', config('chikara.name')) — {{ config('chikara.name') }}</title>
-    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        @vite(['vendor/dottwatson/chikara/resources/css/chikara.css', 'vendor/dottwatson/chikara/resources/js/chikara.js'])
-    @endif
-    <style>{!! \Chikara\Support\Skin::css() !!}</style>
     <script>
         (function () {
-            var stored = localStorage.getItem('chikara-theme');
-            var theme = stored || document.documentElement.dataset.defaultTheme || 'light';
+            var map = @json(\Chikara\Support\Skin::stylesheets());
+            var fallback = @json((string) config('chikara.skin', 'neutral'));
+            var first = true;
+
+            function cssUrl(href) {
+                return String(href).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+            }
+
+            function setLink(slot, href) {
+                var id = 'chikara-skin-' + slot;
+                var node = document.getElementById(id);
+                if (!href) {
+                    if (node) node.remove();
+                    return;
+                }
+                if (!node) {
+                    node = document.createElement('link');
+                    node.id = id;
+                    node.rel = 'stylesheet';
+                    var marker = document.getElementById('chikara-php-skin');
+                    if (marker) marker.before(node);
+                    else document.head.appendChild(node);
+                }
+                if (node.getAttribute('href') !== href) node.setAttribute('href', href);
+            }
+
+            window.chikaraApplySkin = function (name) {
+                if (!map[name]) name = map[fallback] ? fallback : 'neutral';
+                var skin = map[name];
+                if (!skin) return;
+                if (first) {
+                    first = false;
+                    if (skin.base) document.write('<link id="chikara-skin-base" rel="stylesheet" href="' + cssUrl(skin.base) + '">');
+                    if (skin.extra) document.write('<link id="chikara-skin-extra" rel="stylesheet" href="' + cssUrl(skin.extra) + '">');
+                } else {
+                    setLink('base', skin.base);
+                    setLink('extra', skin.extra);
+                }
+                window.chikaraSkinPhp = !!skin.php;
+                var marker = document.getElementById('chikara-php-skin');
+                if (marker) marker.disabled = !skin.php;
+                document.documentElement.dataset.chikaraSkin = name;
+            };
+
+            var storedSkin = localStorage.getItem('chikara-skin');
+            window.chikaraApplySkin(storedSkin && map[storedSkin] ? storedSkin : fallback);
+
+            var storedTheme = localStorage.getItem('chikara-theme');
+            var theme = storedTheme || document.documentElement.dataset.defaultTheme || 'light';
             document.documentElement.setAttribute('data-bs-theme', theme);
             if (localStorage.getItem('chikara-sidebar-collapsed') === '1') {
                 document.documentElement.classList.add('chikara-sidebar-collapsed');
@@ -20,6 +63,16 @@
         })();
         window.chikara = { loginUrl: @json(route('login')) };
     </script>
+    <style id="chikara-php-skin">{!! \Chikara\Support\Skin::css() !!}</style>
+    <script>
+        if (!window.chikaraSkinPhp) {
+            var chikaraPhpSkin = document.getElementById('chikara-php-skin');
+            if (chikaraPhpSkin) chikaraPhpSkin.disabled = true;
+        }
+    </script>
+    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
+        @vite(['vendor/dottwatson/chikara/resources/css/chikara.css', 'vendor/dottwatson/chikara/resources/js/chikara.js'])
+    @endif
 </head>
 <body>
     @auth

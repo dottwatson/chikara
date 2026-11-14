@@ -1,0 +1,37 @@
+/*! Chikara skin: linen. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+@import "functions";
+
+$gray-100: #f6f3ee;
+$gray-200: #efe8df;
+$gray-300: #e3d8cb;
+$gray-400: #cbbbaa;
+$gray-500: #a89280;
+$gray-600: #7d6858;
+$gray-700: #56483d;
+$gray-800: #3c322b;
+$gray-900: #211c18;
+
+$primary: #6e4636;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #f6f3ee;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Figtree", system-ui, sans-serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";

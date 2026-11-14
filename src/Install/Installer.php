@@ -96,20 +96,57 @@ class Installer
             }
         }
 
-        if (str_contains($contents, self::JS)) {
-            return $contents;
+        if (! str_contains($contents, self::JS)) {
+            foreach (["'resources/js/app.js'", '"resources/js/app.js"'] as $needle) {
+                if (! str_contains($contents, $needle)) {
+                    continue;
+                }
+
+                $quote = $needle[0];
+                $contents = str_replace(
+                    $needle,
+                    $needle.",\n                {$quote}".self::CSS."{$quote},\n                {$quote}".self::JS.$quote,
+                    $contents,
+                );
+
+                break;
+            }
         }
 
-        foreach (["'resources/js/app.js'", '"resources/js/app.js"'] as $needle) {
-            if (! str_contains($contents, $needle)) {
-                continue;
-            }
+        if (! str_contains($contents, 'chikaraSkinCss')) {
+            $contents = $this->addSkinInputs($contents);
+        }
 
-            $quote = $needle[0];
+        return $contents;
+    }
 
-            return str_replace(
+    private function addSkinInputs(string $contents): string
+    {
+        if (! str_contains($contents, "from 'node:fs'") && ! str_contains($contents, 'from "node:fs"')) {
+            $contents = "import { readdirSync } from 'node:fs';\n".$contents;
+        }
+
+        $catalog = <<<'JS'
+const chikaraSkinCss = readdirSync('vendor/dottwatson/chikara/resources/css/skins')
+    .filter((file) => file.endsWith('.css'))
+    .sort()
+    .map((file) => `vendor/dottwatson/chikara/resources/css/skins/${file}`);
+
+JS;
+
+        $contents = preg_replace(
+            '/export default defineConfig\(\{/',
+            $catalog.'export default defineConfig({',
+            $contents,
+            1,
+        ) ?? $contents;
+
+        $needle = "'".self::JS."'";
+
+        if (str_contains($contents, $needle)) {
+            $contents = str_replace(
                 $needle,
-                $needle.",\n                {$quote}".self::CSS."{$quote},\n                {$quote}".self::JS.$quote,
+                $needle.",\n                'node_modules/bootstrap/dist/css/bootstrap.min.css',\n                ...chikaraSkinCss",
                 $contents,
             );
         }

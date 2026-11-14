@@ -2,6 +2,7 @@
 
 namespace Chikara\DataTables;
 
+use Chikara\Console\ColumnField;
 use Chikara\Support\Authorizes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,21 @@ abstract class ResourceTable
     protected array $columnFilterLogics = [];
 
     /**
+     * @var array<string, array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}>
+     */
+    protected array $columnEditors = [];
+
+    /**
+     * @var array<string, array<string, mixed>>|null
+     */
+    private ?array $schemaColumns = null;
+
+    /**
+     * @var list<string>
+     */
+    private const EDITOR_TYPES = ['text', 'textarea', 'number', 'date', 'datetime', 'time', 'select', 'boolean'];
+
+    /**
      * @return list<Column>
      */
     abstract public function columns(): array;
@@ -46,6 +62,31 @@ abstract class ResourceTable
             $this->columnFilters,
             fn (array $filter): bool => in_array($filter['name'], $visible, true),
         ));
+    }
+
+    /**
+     * @return list<array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}>
+     */
+    public function editors(): array
+    {
+        $visible = $this->visibleColumns()->map(fn (Column $column) => $column->name)->all();
+        $model = $this->query()->getModel();
+        $schema = $this->schemaColumns($model);
+        $editors = [];
+
+        foreach ($this->columnEditors as $name => $definition) {
+            if (! in_array($name, $visible, true) || ! $this->allowsColumn($definition['rules'])) {
+                continue;
+            }
+
+            $editor = $this->resolveEditor($name, $definition, $model, $schema[$name] ?? null);
+
+            if ($editor !== null) {
+                $editors[] = $editor;
+            }
+        }
+
+        return $editors;
     }
 
     public function ajax(): JsonResponse
@@ -102,6 +143,12 @@ abstract class ResourceTable
 
         if (isset($options['render'])) {
             $this->columnRenders[$column->name] = $options['render'];
+        }
+
+        if (array_key_exists('editable', $options) && $options['editable'] !== false && $options['editable'] !== null) {
+            $this->columnEditors[$column->name] = $this->editorDefinition($options['editable']);
+        } else {
+            unset($this->columnEditors[$column->name]);
         }
 
         if (isset($options['filter']) && is_array($options['filter'])) {
@@ -460,6 +507,150 @@ abstract class ResourceTable
         }
 
         return is_numeric($value);
+    }
+
+    /**
+     * @return array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}
+     */
+    protected function editorDefinition(mixed $editable): array
+    {
+        if (is_string($editable)) {
+            $editable = ['type' => $editable];
+        }
+
+        if (! is_array($editable)) {
+            $editable = [];
+        }
+
+        $type = isset($editable['type']) ? strtolower((string) $editable['type']) : null;
+
+        return [
+            'type' => $type === '' ? null : $type,
+            'options' => $this->filterOptions(is_array($editable['options'] ?? null) ? $editable['options'] : []),
+            'rules' => $this->permissionRules($editable),
+        ];
+    }
+
+    /**
+     * @param  array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}  $definition
+     * @param  array<string, mixed>|null  $schema
+     * @return array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}|null
+     */
+    private function resolveEditor(string $name, array $definition, Model $model, ?array $schema): ?array
+    {
+        $type = $definition['type'];
+        $options = $definition['options'];
+        $nullable = (bool) ($schema['nullable'] ?? true);
+        $max = null;
+
+        if ($type === null) {
+            $fromCast = $this->typeFromCast($model, $name);
+
+            if ($fromCast !== null) {
+                $type = $fromCast;
+            }
+        }
+
+        if (($type === null || ($type === 'select' && $options === [])) && is_array($schema)) {
+            $column = $schema;
+            $column['auto_increment'] = (bool) ($schema['auto_increment'] ?? false);
+            $column['generation'] = $schema['generation'] ?? null;
+            $interpreted = ColumnField::interpret($column);
+
+            if ($interpreted !== null) {
+                $type ??= match ($interpreted->kind) {
+                    'money' => 'number',
+                    'enum' => 'select',
+                    'text' => $this->schemaIsLongText($schema) ? 'textarea' : 'text',
+                    default => $interpreted->kind,
+                };
+
+                if ($options === []) {
+                    $options = $this->filterOptions($interpreted->options);
+                }
+
+                $max = $interpreted->max;
+                $nullable = ! $interpreted->required;
+            }
+        }
+
+        if (! is_string($type) || ! in_array($type, self::EDITOR_TYPES, true)) {
+            return null;
+        }
+
+        if ($type === 'boolean' && $options === []) {
+            $options = $this->filterOptions(['0' => 'No', '1' => 'Sì']);
+        }
+
+        if ($type === 'select' && $options === []) {
+            return null;
+        }
+
+        return [
+            'name' => $name,
+            'type' => $type,
+            'nullable' => $nullable,
+            'max' => $max,
+            'options' => $options,
+        ];
+    }
+
+    private function typeFromCast(Model $model, string $name): ?string
+    {
+        $cast = $model->getCasts()[$name] ?? null;
+
+        if (! is_string($cast)) {
+            return null;
+        }
+
+        $cast = strtolower($cast);
+
+        if (str_starts_with($cast, 'decimal')) {
+            return 'number';
+        }
+
+        return match ($cast) {
+            'date', 'immutable_date' => 'date',
+            'datetime', 'immutable_datetime', 'timestamp', 'immutable_timestamp' => 'datetime',
+            'bool', 'boolean' => 'boolean',
+            'int', 'integer', 'float', 'double', 'real' => 'number',
+            'array', 'json', 'collection', 'object' => 'textarea',
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $schema
+     */
+    private function schemaIsLongText(array $schema): bool
+    {
+        return in_array(strtolower((string) ($schema['type_name'] ?? '')), ['text', 'tinytext', 'mediumtext', 'longtext', 'json'], true);
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function schemaColumns(Model $model): array
+    {
+        if ($this->schemaColumns !== null) {
+            return $this->schemaColumns;
+        }
+
+        $this->schemaColumns = [];
+
+        try {
+            $columns = $model->getConnection()->getSchemaBuilder()->getColumns($model->getTable());
+        } catch (\Throwable) {
+            return $this->schemaColumns;
+        }
+
+        foreach ($columns as $column) {
+            if (is_array($column) && isset($column['name'])) {
+                $this->schemaColumns[(string) $column['name']] = $column;
+            }
+        }
+
+        return $this->schemaColumns;
     }
 
     /**

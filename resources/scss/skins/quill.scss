@@ -1,0 +1,37 @@
+/*! Chikara skin: quill. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+@import "functions";
+
+$gray-100: #f7f7f7;
+$gray-200: #efefef;
+$gray-300: #e4e4e4;
+$gray-400: #cfcfcf;
+$gray-500: #a3a3a3;
+$gray-600: #737373;
+$gray-700: #404040;
+$gray-800: #1f1f1f;
+$gray-900: #111111;
+
+$primary: #111111;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #ffffff;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Source Serif 4", Georgia, serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";

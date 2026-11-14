@@ -1,0 +1,37 @@
+/*! Chikara skin: mist. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Karla:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+@import "functions";
+
+$gray-100: #f3f6f8;
+$gray-200: #e5eef2;
+$gray-300: #d2e0e6;
+$gray-400: #b3c6d0;
+$gray-500: #86a0ad;
+$gray-600: #5a7a88;
+$gray-700: #3c5966;
+$gray-800: #283d47;
+$gray-900: #152026;
+
+$primary: #2f5a72;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #f3f6f8;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Karla", system-ui, sans-serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";

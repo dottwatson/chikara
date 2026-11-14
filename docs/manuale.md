@@ -172,6 +172,8 @@ Il layout chiama `@vite` con le stesse chiavi. Senza `preserveSymlinks` la chiav
 
 `packages/chikara/resources/js/jquery.js` assegna `window.$` e `window.jQuery` ed è il primo import di `chikara.js`. DataTables 3 registra `$.fn.DataTable` nel momento in cui il suo modulo viene valutato. L’import di jQuery deve restare in un modulo eseguito prima.
 
+Oltre a quei due entry, `vite.config.js` compila `node_modules/bootstrap/dist/css/bootstrap.min.css` e ogni file in `vendor/dottwatson/chikara/resources/css/skins`. Sono i fogli della skin: il layout ne collega uno solo. `chikara.css` non importa più Bootstrap, perché la skin scelta è già un Bootstrap completo.
+
 ## Configurazione
 
 Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`. L’applicazione può pubblicare il file con il tag `chikara-config`. In questo progetto `config/chikara.php` sovrascrive solo `name` e `locale`. Le chiavi assenti restano quelle del pacchetto.
@@ -182,7 +184,7 @@ Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`
 | `prefix` | `admin` | Prefisso URL di `routes/chikara.php`. |
 | `locale` | `null` | Stringa non vuota: `SetLocale` la applica alle rotte del pannello. `null`: resta la locale dell’applicazione. Qui è `it`. |
 | `theme` | `light` | Tema iniziale se il browser non ha `localStorage.chikara-theme`. |
-| `skin` | `neutral` | File PHP di variabili CSS. |
+| `skin` | `neutral` | Skin di partenza se il browser non ha `localStorage.chikara-skin`. |
 | `logo` | `null` | URL del logo in tema chiaro. |
 | `logo_dark` | `null` | URL del logo in tema scuro. Se manca, si usa `logo`. |
 | `topbar` | `true` | Disegna la barra in alto. `false` la toglie. Le voci restano registrate. |
@@ -192,16 +194,19 @@ Logo e nome stanno nel config. La skin non li contiene.
 
 ### Skin
 
-`Chikara\Support\Skin` cerca, in ordine:
+La skin è il CSS di Bootstrap. Il tema chiaro/scuro sta sopra, con `data-bs-theme`.
 
-1. `resources/chikara/skins/{nome}.php` nell’applicazione
-2. `packages/chikara/resources/skins/{nome}.php`
+Nel pacchetto, `resources/css/skins/` tiene i CSS. `neutral.css` è solo la palette (colori, navbar, sidebar) e si carica dopo Bootstrap.
 
-Il file ritorna `light` e `dark`, ognuno una mappa di variabili CSS. Il layout le stampa in un `<style>` su `:root, [data-bs-theme="light"]` e `[data-bs-theme="dark"]`. Cambiare una skin non richiede una build Vite.
+Tredici skin sono compilate nel pacchetto, sopra Bootstrap 5.3, con chiaro e scuro nello stesso foglio. Sono volutamente sobrie: un accento, grigi della stessa temperatura, angoli stretti, niente ombre, e un carattere proprio. Nel select stanno subito dopo Neutral: Quill (bianco e nero, Source Serif 4), Quartz (Inter), Inkwell (IBM Plex Sans), Ledger (Source Sans 3), Harbor (Libre Franklin), North (Manrope), Mist (Karla), Atelier (Outfit), Grove (Nunito Sans), Vellum (Literata), Linen (Figtree), Cedar (Bitter), Parchment (Libre Baskerville). Le fonti Sass stanno in `resources/scss/skins/` e si ricompilano con `node packages/chikara/resources/scss/build-skins.mjs`.
 
-La skin `neutral` del pacchetto definisce `--bs-primary`, `--bs-primary-rgb`, `--bs-secondary`, `--bs-secondary-rgb`, `--bs-body-bg`, `--bs-body-color`, `--bs-body-font-family`, `--chikara-navbar-bg`, `--chikara-navbar-color`, `--chikara-sidebar-bg`, `--chikara-sidebar-color`.
+Le altre diciotto sono i temi Bootswatch 5.3.8, MIT, gli stessi della galleria di bootstrap.build: Superhero, Materia, Journal, Solar, Sandstone, Cerulean, Cyborg, Slate, United, Lumen, Pulse, Simplex, Cosmo, Flatly, Litera, Sketchy, Spacelab, Minty. Ognuna, studio o Bootswatch, è un `bootstrap.css` intero e sostituisce il foglio di Bootstrap. Cyborg, Slate, Solar e Superhero restano scuri anche col tema chiaro, perché la loro palette chiara è già scura. Le skin studio e le altre Bootswatch passano al scuro col pulsante Tema.
 
-Il pulsante Tema alterna `data-bs-theme` tra `light` e `dark` e salva la scelta in `localStorage` con chiave `chikara-theme`. Lo script in testa al layout applica il valore prima del disegno della pagina.
+Lo script in testa al layout legge `localStorage.chikara-skin` e, se manca, `config('chikara.skin')`. Scrive il `<link>` della skin prima del disegno. Per `neutral` i link sono due: Bootstrap e `neutral.css`. Il select Skin, accanto al pulsante Tema, salva la scelta e cambia il foglio senza ricaricare la pagina. La topbar usa `--bs-primary` della skin attiva. La sidebar usa lo stesso colore, scurito. Il testo delle barre è bianco, oppure il contrasto calcolato sul colore della skin. Cambiare skin cambia le barre, non solo la pagina.
+
+Una skin PHP resta possibile per un nome che non ha un CSS nel pacchetto. `Chikara\Support\Skin` la cerca in `resources/chikara/skins/{nome}.php` e poi in `packages/chikara/resources/skins/{nome}.php`. Il file ritorna `light` e `dark`. Il layout la stampa in `<style id="chikara-php-skin">` e la tiene attiva solo quando la scelta è quel nome. `neutral.php` ripete i valori di `neutral.css` per chi vuole copiarli: con la skin `neutral` il pannello usa il CSS.
+
+Il pulsante Tema alterna `data-bs-theme` tra `light` e `dark` e salva la scelta in `localStorage` con chiave `chikara-theme`. Lo stesso script in testa applica anche il tema e la sidebar compressa prima del disegno della pagina.
 
 ## Rotte
 
@@ -353,7 +358,7 @@ public function query(): Builder
 - aggiunge la colonna JSON `id` con `$model->getKey()`
 - limita l’output con `only()` ai `data` visibili più `id`, e la whitelist di ricerca/ordinamento ai `name` delle colonne `searchable` o `orderable`
 
-`columns()` viene chiamato più di una volta nella stessa richiesta (`tableColumns()` e `filters()`). Il metodo deve poter rieseguire senza accumulare stato. I filtri sono indicizzati per nome colonna, quindi una seconda chiamata sostituisce la definizione.
+`columns()` viene chiamato più di una volta nella stessa richiesta (`tableColumns()`, `filters()` e `editors()`). Il metodo deve poter rieseguire senza accumulare stato. Filtri e editor sono indicizzati per nome colonna, quindi una seconda chiamata sostituisce la definizione.
 
 ### `column()`
 
@@ -380,6 +385,7 @@ La colonna è un `Yajra\DataTables\Html\Column` creato con `Column::make($name)`
 | `permission` | stringa o lista | — | Scorciatoia storica. Si somma ai permessi di `permissions`. |
 | `render` | closure | valore grezzo del campo | Eseguita sul model, lato server, con `editColumn`. |
 | `filter` | array | colonna visibile, senza campo sotto l’header | Filtro di colonna. |
+| `editable` | `true`, stringa o array | colonna non modificabile in lista | Editing inline. Vedi sotto. |
 
 `exportable` e `printable` si leggono dall’oggetto `Column`. `toArray()` di Yajra li toglie dal JSON, insieme a `footer`.
 
@@ -482,6 +488,49 @@ La ricerca globale è il campo Cerca di DataTables, con `searchDelay: 400`. È i
 
 I filtri di colonna restano quando si torna sulla stessa pagina. Ogni widget scrive il proprio stato in `chikaraFilters`, indicizzato col nome della colonna: per testo, numero e data salva `logic`, `value`, `from` e `to`; per la tendina salva `list`. Al caricamento il widget rilegge quello stato e la prima richiesta lo rimanda. `stateDuration` è `0`, quindi lo stato non scade. Azzera filtri svuota questi valori e ridisegna.
 
+### Editing inline
+
+`editable` rende il valore modificabile nella lista. La cella resta in lettura. La matita apre il controllo e, premuta di nuovo, salva e lo chiude. Esc chiude senza salvare. Invio salva, tranne che nel testo lungo. Data e data con ora aprono lo stesso calendario dei filtri; la data con ora include anche l’orario.
+
+DataTables Editor non entra nel pacchetto: è un prodotto a parte, con licenza e con un protocollo diverso da quello di Yajra. Il salvataggio è una richiesta `PATCH` verso `chikara.{slug}.inline`, con `column` e `value`. Lo scaffold la registra insieme a `update`. Senza quella route, o senza il permesso di `update`, la matita non c’è.
+
+```php
+$this->column('title', [
+    'label' => 'Title',
+    'editable' => true,
+]);
+
+$this->column('status', [
+    'label' => 'Status',
+    'editable' => [
+        'type' => 'select',
+        'options' => [
+            'draft' => 'draft',
+            'published' => 'published',
+            'archived' => 'archived',
+        ],
+        'permission' => 'edit_status',
+    ],
+]);
+```
+
+`true` lascia scegliere il tipo al pacchetto. Una stringa è il tipo: `'editable' => 'textarea'`. L’array accetta `type`, `options`, `permission` e `permissions`. `permission` e `permissions` usano le stesse forme dei permessi di colonna e, se non passano, la matita non c’è e il `PATCH` risponde 404. Il permesso di `update` della risorsa resta necessario in ogni caso.
+
+Senza `type`, il tipo esce dal cast del model e, se il cast non dice nulla, dalla colonna sul database.
+
+| Origine | Tipo di editing |
+| --- | --- |
+| `varchar`, `char` | `text` |
+| `text`, `json` | `textarea` |
+| interi, decimali, `decimal:*` | `number` |
+| `date` | `date` |
+| `datetime`, `timestamp` | `datetime` |
+| `time` | `time` |
+| `tinyint(1)`, cast `boolean` | `boolean`, tendina No / Sì |
+| `enum` | `select`, con i valori dell’enum |
+
+`options` vale per `select` e, se c’è, sostituisce i valori dell’enum. Una `select` senza opzioni non diventa modificabile. Il valore inviato deve appartenere alle opzioni. Un testo rispetta la lunghezza della colonna, quando il database la dichiara. Un campo nullable accetta il vuoto; gli altri no. Si può scrivere solo una colonna `editable` e presente in `$fillable`.
+
 ## Form
 
 `fields()` ritorna i campi di creazione, modifica e scheda. Ogni campo è un `Chikara\Form\Field`. Il `type` sceglie la vista.
@@ -531,9 +580,9 @@ Il form, per ogni campo visibile, rende la vista del suo `type`. Il valore è `o
 
 `form.repeatable` disegna un blocco per riga. Il valore è un array di righe; se non è un array, non ci sono righe. Ogni riga è un array indicizzato col `name` del figlio. I nomi inviati sono `{campo}[{indice}][{figlio}]`. L’errore del figlio sta sulla chiave con i punti, `campo.indice.figlio`, e lo stesso vale per un input annidato dentro la riga. Aggiungi copia il template e sostituisce un segnaposto con l’indice successivo (`data-chikara-next`, che parte da zero o da `massimo indice + 1`). Rimuovi toglie quella riga e non rinumera le altre. Select2 non c’è: la riga nuova non reinizializza un widget.
 
-I tre submit mandano `after`:
+Il salvataggio è un pulsante con menu. Il pulsante invia `after` con l’ultima azione scelta. Il menu elenca le tre azioni: sceglierne una la esegue e la ricorda nel browser, chiave `chikara-save-after`. La stessa scelta torna su ogni form di risorsa, in creazione e in modifica. Senza una scelta precedente il pulsante è «Salva e torna».
 
-| Bottone | `after` |
+| Voce | `after` |
 | --- | --- |
 | Salva e torna | `index` |
 | Salva e continua | `stay` |

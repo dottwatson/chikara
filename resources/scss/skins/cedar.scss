@@ -1,0 +1,37 @@
+/*! Chikara skin: cedar. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Bitter:ital,wght@0,400;0,600;0,700;1,400&display=swap");
+
+@import "functions";
+
+$gray-100: #f6f4f1;
+$gray-200: #ebe6df;
+$gray-300: #ddd4c8;
+$gray-400: #c4b6a6;
+$gray-500: #a08e7c;
+$gray-600: #756555;
+$gray-700: #514538;
+$gray-800: #382f27;
+$gray-900: #1e1915;
+
+$primary: #5c4033;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #f6f4f1;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Bitter", Georgia, serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";

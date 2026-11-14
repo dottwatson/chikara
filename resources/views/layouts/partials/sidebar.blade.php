@@ -1,7 +1,7 @@
 <aside id="chikara-sidebar" class="chikara-sidebar offcanvas-lg offcanvas-start" tabindex="-1" aria-label="{{ config('chikara.name') }}">
     <div class="offcanvas-header">
         <span class="offcanvas-title">{{ config('chikara.name') }}</span>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#chikara-sidebar" aria-label="{{ __('chikara::chikara.close') }}"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#chikara-sidebar" aria-label="{{ __('chikara::chikara.close') }}"></button>
     </div>
     <div class="offcanvas-body">
         @unless ($chikaraTopbar)

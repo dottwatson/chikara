@@ -1,0 +1,37 @@
+/*! Chikara skin: atelier. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap");
+
+@import "functions";
+
+$gray-100: #f5f4f2;
+$gray-200: #e8e6e3;
+$gray-300: #d6d3ce;
+$gray-400: #b9b5ae;
+$gray-500: #8f8b84;
+$gray-600: #64615b;
+$gray-700: #45423e;
+$gray-800: #2f2d2a;
+$gray-900: #1a1917;
+
+$primary: #3e515c;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #f5f4f2;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Outfit", system-ui, sans-serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";

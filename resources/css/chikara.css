@@ -1,4 +1,3 @@
-@import 'bootstrap/dist/css/bootstrap.min.css';
 @import 'datatables.net-bs5/css/dataTables.bootstrap5.min.css';
 @import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css';
 @import 'datatables.net-columncontrol-bs5/css/columnControl.bootstrap5.min.css';
@@ -6,27 +5,136 @@
 @import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 
 .chikara-navbar {
-    --bs-navbar-color: var(--chikara-navbar-color);
-    --bs-navbar-hover-color: var(--chikara-navbar-color);
-    --bs-navbar-active-color: var(--chikara-navbar-color);
-    --bs-navbar-toggler-border-color: rgba(255, 255, 255, 0.35);
-    --bs-navbar-toggler-icon-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28255, 255, 255, 0.75%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e");
-    background: var(--chikara-navbar-bg);
-    color: var(--chikara-navbar-color);
+    --bs-navbar-color: var(--chikara-navbar-color, var(--bs-body-color));
+    --bs-navbar-hover-color: var(--chikara-navbar-color, var(--bs-body-color));
+    --bs-navbar-active-color: var(--chikara-navbar-color, var(--bs-body-color));
+    --bs-navbar-toggler-border-color: color-mix(in srgb, currentColor 35%, transparent);
+    background: var(--chikara-navbar-bg, var(--bs-body-bg));
+    color: var(--chikara-navbar-color, var(--bs-body-color));
 }
 
 .chikara-navbar .navbar-brand,
 .chikara-navbar .nav-link,
 .chikara-navbar .navbar-toggler {
-    color: var(--chikara-navbar-color);
+    color: var(--chikara-navbar-color, var(--bs-body-color));
+}
+
+.chikara-navbar .navbar-toggler-icon,
+.chikara-sidebar .btn-close {
+    background-color: currentColor;
+    background-image: none;
+    filter: none;
+    opacity: 0.75;
+}
+
+.chikara-navbar .navbar-toggler-icon {
+    -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23fff' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") center / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23fff' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") center / 100% 100% no-repeat;
+}
+
+.chikara-sidebar .btn-close {
+    -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='%23fff' d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3e%3c/svg%3e") center / 1em 1em no-repeat;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='%23fff' d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3e%3c/svg%3e") center / 1em 1em no-repeat;
+}
+
+[data-chikara-save] > .dropdown-menu {
+    min-width: 100%;
+}
+
+.chikara-inline {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.35rem;
+}
+
+.chikara-inline-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.chikara-inline-control {
+    display: none;
+    flex: 1;
+    min-width: 0;
+}
+
+.chikara-inline.is-editing .chikara-inline-value {
+    display: none;
+}
+
+.chikara-inline.is-editing .chikara-inline-control {
+    display: block;
+}
+
+.chikara-inline-control .form-control,
+.chikara-inline-control .form-select {
+    min-width: 6rem;
+    padding: 0.15rem 0.4rem;
+    font-size: inherit;
+}
+
+.chikara-inline-toggle {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0.1rem 0.25rem;
+    line-height: 1;
+    opacity: 0.3;
+}
+
+.chikara-inline-toggle:hover,
+.chikara-inline-toggle:focus-visible,
+.chikara-inline.is-editing .chikara-inline-toggle {
+    opacity: 1;
+}
+
+.chikara-inline-error {
+    margin-top: 0.15rem;
+    color: var(--bs-danger);
+    font-size: 0.75rem;
+}
+
+.chikara-tool {
+    color: inherit;
+    background: transparent;
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.chikara-tool:hover,
+.chikara-tool:focus {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.chikara-skin-choice {
+    width: 8.75rem;
+    max-width: 40vw;
+    color: inherit;
+    background-color: transparent;
+    border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+    border-radius: var(--bs-border-radius);
+    padding: 0.2rem 0.45rem;
+    font-size: 0.875rem;
 }
 
 .chikara-shell {
     --chikara-side-width: 16rem;
     --chikara-side-rail: 4.25rem;
+    --chikara-navbar-bg: var(--bs-primary);
+    --chikara-sidebar-bg: color-mix(in srgb, var(--bs-primary) 62%, black);
+    --chikara-navbar-color: #fff;
+    --chikara-sidebar-color: #fff;
     display: flex;
     flex-direction: column;
     min-height: 100vh;
+}
+
+@supports (color: contrast-color(#000)) {
+    .chikara-shell {
+        --chikara-navbar-color: contrast-color(var(--bs-primary));
+        --chikara-sidebar-color: contrast-color(color-mix(in srgb, var(--bs-primary) 62%, black));
+    }
 }
 
 html.chikara-sidebar-collapsed .chikara-shell {
@@ -36,8 +144,9 @@ html.chikara-sidebar-collapsed .chikara-shell {
 .chikara-header {
     display: flex;
     align-items: stretch;
-    background: var(--chikara-navbar-bg);
-    color: var(--chikara-navbar-color);
+    background: var(--chikara-navbar-bg, var(--bs-body-bg));
+    color: var(--chikara-navbar-color, var(--bs-body-color));
+    border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 }
 
 .chikara-brand-bar {
@@ -47,8 +156,8 @@ html.chikara-sidebar-collapsed .chikara-shell {
     width: var(--chikara-side-width);
     min-width: 0;
     padding: 0 1rem;
-    background: var(--chikara-navbar-bg);
-    color: var(--chikara-navbar-color);
+    background: var(--chikara-navbar-bg, var(--bs-body-bg));
+    color: var(--chikara-navbar-color, var(--bs-body-color));
 }
 
 .chikara-brand-link,
@@ -73,7 +182,7 @@ html.chikara-sidebar-collapsed .chikara-shell {
     width: 1.75rem;
     height: 1.75rem;
     border-radius: 0.4rem;
-    background: rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, currentColor 12%, transparent);
     font-weight: 700;
 }
 
@@ -96,7 +205,8 @@ html.chikara-sidebar-collapsed .chikara-shell {
     width: var(--chikara-side-width);
     min-width: 0;
     min-height: 0;
-    background: var(--chikara-sidebar-bg);
+    background: var(--chikara-sidebar-bg, var(--bs-body-bg));
+    border-right: 1px solid color-mix(in srgb, var(--chikara-sidebar-color, var(--bs-body-color)) 15%, transparent);
 }
 
 .chikara-content {
@@ -106,10 +216,10 @@ html.chikara-sidebar-collapsed .chikara-shell {
 
 .chikara-sidebar {
     --bs-offcanvas-width: 16rem;
-    --bs-offcanvas-bg: var(--chikara-sidebar-bg);
-    --bs-offcanvas-color: var(--chikara-sidebar-color);
-    background: var(--chikara-sidebar-bg);
-    color: var(--chikara-sidebar-color);
+    --bs-offcanvas-bg: var(--chikara-sidebar-bg, var(--bs-body-bg));
+    --bs-offcanvas-color: var(--chikara-sidebar-color, var(--bs-body-color));
+    background: var(--chikara-sidebar-bg, var(--bs-body-bg));
+    color: var(--chikara-sidebar-color, var(--bs-body-color));
 }
 
 .chikara-sidebar .offcanvas-body {
@@ -123,7 +233,7 @@ html.chikara-sidebar-collapsed .chikara-shell {
 }
 
 .chikara-sidebar-brand-link {
-    color: var(--chikara-sidebar-color);
+    color: var(--chikara-sidebar-color, var(--bs-body-color));
     font-weight: 600;
     text-decoration: none;
 }
@@ -184,7 +294,7 @@ html.chikara-sidebar-collapsed .chikara-shell {
 .chikara-sidebar-link:hover,
 .chikara-sidebar-link:focus,
 .chikara-sidebar-link.active {
-    background: rgba(255, 255, 255, 0.08);
+    background: color-mix(in srgb, currentColor 12%, transparent);
     color: inherit;
 }
 
@@ -218,8 +328,8 @@ html.chikara-sidebar-collapsed .chikara-shell {
 
 .chikara-tools-bar,
 .chikara-sidebar-toggle {
-    background: var(--chikara-navbar-bg);
-    color: var(--chikara-navbar-color);
+    background: var(--chikara-navbar-bg, var(--bs-body-bg));
+    color: var(--chikara-navbar-color, var(--bs-body-color));
     padding: 0.5rem 0.75rem;
 }
 
@@ -252,8 +362,8 @@ html.chikara-sidebar-collapsed .chikara-shell {
         flex-direction: column;
         flex: 1 1 auto;
         width: 100% !important;
-        background: var(--chikara-sidebar-bg) !important;
-        color: var(--chikara-sidebar-color);
+        background: var(--chikara-sidebar-bg, var(--bs-body-bg)) !important;
+        color: var(--chikara-sidebar-color, var(--bs-body-color));
         visibility: visible !important;
         transform: none !important;
     }
@@ -321,8 +431,8 @@ html.chikara-sidebar-collapsed .chikara-shell {
         z-index: 1045;
         min-width: 12rem;
         padding: 0.35rem 0;
-        background: var(--chikara-sidebar-bg);
-        color: var(--chikara-sidebar-color);
+        background: var(--chikara-sidebar-bg, var(--bs-body-bg));
+        color: var(--chikara-sidebar-color, var(--bs-body-color));
         border-radius: 0 0.4rem 0.4rem 0;
         box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.28);
     }

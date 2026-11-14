@@ -16,6 +16,10 @@ return [
     */
     'theme' => 'light',
 
+    /*
+    | Skin di partenza, se il browser non ha ancora una scelta.
+    | neutral è Bootstrap più la palette del pacchetto. Le altre sono i CSS Bootswatch.
+    */
     'skin' => 'neutral',
 
     'logo' => null,

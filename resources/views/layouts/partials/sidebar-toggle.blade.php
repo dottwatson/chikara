@@ -1,6 +1,6 @@
 <button
     type="button"
-    class="btn btn-sm btn-outline-light d-lg-none"
+    class="btn btn-sm chikara-tool d-lg-none"
     data-bs-toggle="offcanvas"
     data-bs-target="#chikara-sidebar"
     aria-controls="chikara-sidebar"

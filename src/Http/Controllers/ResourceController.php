@@ -11,6 +11,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 abstract class ResourceController
@@ -95,6 +98,8 @@ abstract class ResourceController
             'destroyUrl' => $this->allows('softDelete') && $this->usesSoftDeletes()
                 ? route($this->routeName('softDelete'), ['id' => '__ID__'])
                 : ($this->allows('delete') ? route($this->routeName('delete'), ['id' => '__ID__']) : null),
+            'editors' => $this->inlineUrl() === null ? [] : $table->editors(),
+            'inlineUrl' => $this->inlineUrl(),
         ]);
     }
 
@@ -152,6 +157,40 @@ abstract class ResourceController
             'action' => route($this->routeName('update'), ['id' => $id]),
             'method' => 'PUT',
             'cancelUrl' => route($this->routeName('list')),
+        ]);
+    }
+
+    public function inline(Request $request, string $id): JsonResponse
+    {
+        $this->authorizeOperation('update');
+
+        $name = (string) $request->input('column');
+        $editor = collect($this->makeDataTable()->editors())->firstWhere('name', $name);
+
+        abort_unless(is_array($editor), 404);
+
+        $model = $this->find($id);
+        abort_unless($model->isFillable($name), 404);
+
+        $value = $request->input('value');
+
+        if ($value === '') {
+            $value = null;
+        }
+
+        $validated = Validator::make(
+            ['value' => $value],
+            ['value' => $this->inlineRules($editor)],
+        )->validate();
+
+        $model->update([$name => $validated['value']]);
+        $model->refresh();
+
+        return response()->json([
+            'data' => [
+                'id' => $model->getKey(),
+                $name => $model->toArray()[$name] ?? null,
+            ],
         ]);
     }
 
@@ -299,6 +338,46 @@ abstract class ResourceController
             $this->fields(),
             fn (Field $field) => Authorizes::can($field->ability),
         ));
+    }
+
+    protected function inlineUrl(): ?string
+    {
+        $name = $this->routeName('inline');
+
+        if (! $this->allows('update') || ! Route::has($name)) {
+            return null;
+        }
+
+        return route($name, ['id' => '__ID__']);
+    }
+
+    /**
+     * @param  array{type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}  $editor
+     * @return list<mixed>
+     */
+    protected function inlineRules(array $editor): array
+    {
+        $rules = match ($editor['type']) {
+            'number' => ['numeric'],
+            'date' => ['date_format:Y-m-d'],
+            'datetime' => ['date'],
+            'time' => ['date_format:H:i'],
+            'boolean' => ['boolean'],
+            'select' => [Rule::in(array_map(fn (array $option): string => $option['value'], $editor['options']))],
+            default => ['string'],
+        };
+
+        if ($editor['nullable']) {
+            array_unshift($rules, 'nullable');
+        } else {
+            array_unshift($rules, 'required');
+        }
+
+        if (in_array($editor['type'], ['text', 'textarea'], true) && is_int($editor['max'])) {
+            $rules[] = 'max:'.$editor['max'];
+        }
+
+        return $rules;
     }
 
     protected function routeName(string $action): string

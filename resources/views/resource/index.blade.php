@@ -26,6 +26,13 @@
                 data-chikara-confirm="{{ __('chikara::chikara.delete_confirm') }}"
                 data-chikara-actions-label="{{ __('chikara::chikara.actions') }}"
                 data-chikara-reset-label="{{ __('chikara::chikara.reset_filters') }}"
+                @if ($inlineUrl)
+                    data-chikara-inline="{{ $inlineUrl }}"
+                    data-chikara-editors='@json($editors)'
+                    data-chikara-edit-value="{{ __('chikara::chikara.edit_value') }}"
+                    data-chikara-done-editing="{{ __('chikara::chikara.done_editing') }}"
+                    data-chikara-inline-failed="{{ __('chikara::chikara.inline_failed') }}"
+                @endif
             ></table>
         </div>
     </div>

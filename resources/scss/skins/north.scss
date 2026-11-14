@@ -1,0 +1,37 @@
+/*! Chikara skin: north. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap");
+
+@import "functions";
+
+$gray-100: #f2f5f8;
+$gray-200: #e4eaf1;
+$gray-300: #d0dae6;
+$gray-400: #b0c0d2;
+$gray-500: #8499b0;
+$gray-600: #58708a;
+$gray-700: #3a5168;
+$gray-800: #263646;
+$gray-900: #141c26;
+
+$primary: #2c4a6e;
+$secondary: $gray-600;
+$success: #2f6f4e;
+$info: #3e6a7a;
+$warning: #8d6a2f;
+$danger: #9d3b34;
+$light: $gray-100;
+$dark: $gray-900;
+
+$body-bg: #f2f5f8;
+$body-color: $gray-900;
+$border-radius: 0.25rem;
+$border-radius-sm: 0.175rem;
+$border-radius-lg: 0.4rem;
+$enable-shadows: false;
+$link-decoration: none;
+$link-hover-decoration: underline;
+$font-family-sans-serif: "Manrope", system-ui, sans-serif;
+$headings-font-weight: 600;
+
+@import "bootstrap";
