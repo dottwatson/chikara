@@ -383,7 +383,7 @@ La colonna è un `Yajra\DataTables\Html\Column` creato con `Column::make($name)`
 | `responsivePriority` | int | assente | Viene inoltrato a DataTables. L’estensione Responsive non è caricata: il numero non cambia il layout. |
 | `permissions` | stringa oppure array | nessun vincolo | Vedi sotto. |
 | `permission` | stringa o lista | — | Scorciatoia storica. Si somma ai permessi di `permissions`. |
-| `render` | closure | valore grezzo del campo | Eseguita sul model, lato server, con `editColumn`. |
+| `render` | closure | valore grezzo del campo | Eseguita sul model, lato server, con `editColumn`. Il testo lungo si accorcia qui. |
 | `filter` | array | colonna visibile, senza campo sotto l’header | Filtro di colonna. |
 | `editable` | `true`, stringa o array | colonna non modificabile in lista | Editing inline. Vedi sotto. |
 
@@ -396,6 +396,8 @@ La colonna è un `Yajra\DataTables\Html\Column` creato con `Column::make($name)`
 ```
 
 La closure non va messa tra gli attributi del `Column`, perché finirebbe nel JSON della pagina. `ResourceTable` la conserva a parte e la applica solo se la colonna resta visibile.
+
+Ogni colonna modificabile in lista porta anche `{nome}__chikara_raw` con l’attributo del model. È il valore dell’input e quello che il `PATCH` salva. `{nome}` resta il testo mostrato, già passato da `render` quando c’è. Senza editor inline il campo grezzo non c’è. Il `PATCH` di ritorno ha la stessa forma: `{nome}` è il testo della cella, `{nome}__chikara_raw` è l’attributo salvato.
 
 ### Permessi di colonna
 
@@ -514,7 +516,15 @@ $this->column('status', [
 ]);
 ```
 
-`true` lascia scegliere il tipo al pacchetto. Una stringa è il tipo: `'editable' => 'textarea'`. L’array accetta `type`, `options`, `permission` e `permissions`. `permission` e `permissions` usano le stesse forme dei permessi di colonna e, se non passano, la matita non c’è e il `PATCH` risponde 404. Il permesso di `update` della risorsa resta necessario in ogni caso.
+`true` lascia scegliere il tipo al pacchetto. Una stringa è il tipo: `'editable' => 'textarea'`. Se la stringa è una sottoclasse di `Chikara\DataTables\InlineEditor`, quella classe è l’editor: disegna il controllo e salva il valore. L’array accetta `type`, `options`, `permission` e `permissions`. `permission` e `permissions` usano le stesse forme dei permessi di colonna e, se non passano, la matita non c’è e il `PATCH` risponde 404. Il permesso di `update` della risorsa resta necessario in ogni caso.
+
+`php artisan chikara:inline-editor nomeMioEditor` crea `app/DataTables/InlineEditor/NomeMioEditor.php` e `resources/views/chikara/inline-editor/nome-mio-editor.blade.php`. Nel costruttore, dopo `parent::__construct()`, si sceglie la finestra. `modal()` apre una modale; l’argomento opzionale è `sm`, `lg` o `xl`. `offcanvas()` apre un pannello; il primo argomento opzionale è il lato (`start` / `sx` / `left`, oppure `end` / `dx` / `right`, default a destra) e il secondo è la larghezza in percentuale, da 1 a 100. Senza una chiamata resta la modale a misura predefinita. L’ultima chiamata vince.
+
+`render()` restituisce l’HTML del controllo. Lo stub rende quella view, con `name`, `label` e `value`. Il pacchetto non sceglie l’editor visuale: la view è una textarea, e il progetto ci mette quello che gli serve (Summernote, Dropzone, jsTree, uno script proprio). I tag `script` e `link` della view, compreso `@vite`, non restano nel corpo della finestra: la pagina li stampa in fondo, e solo nelle liste che usano quell’editor.
+
+Un elemento con `data-chikara-editor-input` riceve il valore salvato (`{nome}__chikara_raw`) prima dell’apertura. Subito dopo la pagina emette `chikara-inline-open`, con `detail.name`, `detail.label`, `detail.pane`, `detail.input` e `detail.value`. Al salvataggio emette `chikara-inline-sync`: lo script copia lo stato del widget dentro l’input, poi il pacchetto legge `input.value`. Alla chiusura emette `chikara-inline-close`. Senza uno script, il valore resta quello della textarea. `validate()` sono le regole Laravel di quel valore. `save()` scrive sul model.
+
+La matita apre la finestra. Salva chiude la finestra e ricarica la pagina della tabella, così la cella mostra il `render` aggiornato. Annulla chiude senza scrivere.
 
 Senza `type`, il tipo esce dal cast del model e, se il cast non dice nulla, dalla colonna sul database.
 

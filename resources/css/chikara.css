@@ -559,6 +559,10 @@ table.dataTable td.chikara-actions {
     border-color: #646c8c;
 }
 
+.chikara-surface-body {
+    min-height: 8rem;
+}
+
 [data-bs-theme='dark'] .flatpickr-day.selected,
 [data-bs-theme='dark'] .flatpickr-day.startRange,
 [data-bs-theme='dark'] .flatpickr-day.endRange {

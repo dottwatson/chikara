@@ -2,6 +2,7 @@
 
 namespace Chikara;
 
+use Chikara\Console\InlineEditorCommand;
 use Chikara\Console\InstallCommand;
 use Chikara\Console\ResourceCommand;
 use Chikara\Exceptions\Renderer;
@@ -36,6 +37,7 @@ class ChikaraServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole()) {
             $this->commands([
                 InstallCommand::class,
+                InlineEditorCommand::class,
                 ResourceCommand::class,
             ]);
         }

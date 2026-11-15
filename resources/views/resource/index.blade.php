@@ -32,8 +32,14 @@
                     data-chikara-edit-value="{{ __('chikara::chikara.edit_value') }}"
                     data-chikara-done-editing="{{ __('chikara::chikara.done_editing') }}"
                     data-chikara-inline-failed="{{ __('chikara::chikara.inline_failed') }}"
+                    data-chikara-save="{{ __('chikara::chikara.save') }}"
+                    data-chikara-close="{{ __('chikara::chikara.close') }}"
                 @endif
             ></table>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    {!! $editorAssets ?? '' !!}
+@endpush

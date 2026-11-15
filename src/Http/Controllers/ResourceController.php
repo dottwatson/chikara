@@ -99,6 +99,7 @@ abstract class ResourceController
                 ? route($this->routeName('softDelete'), ['id' => '__ID__'])
                 : ($this->allows('delete') ? route($this->routeName('delete'), ['id' => '__ID__']) : null),
             'editors' => $this->inlineUrl() === null ? [] : $table->editors(),
+            'editorAssets' => $this->inlineUrl() === null ? '' : $table->editorAssets(),
             'inlineUrl' => $this->inlineUrl(),
         ]);
     }
@@ -165,7 +166,8 @@ abstract class ResourceController
         $this->authorizeOperation('update');
 
         $name = (string) $request->input('column');
-        $editor = collect($this->makeDataTable()->editors())->firstWhere('name', $name);
+        $table = $this->makeDataTable();
+        $editor = collect($table->editors())->firstWhere('name', $name);
 
         abort_unless(is_array($editor), 404);
 
@@ -173,24 +175,32 @@ abstract class ResourceController
         abort_unless($model->isFillable($name), 404);
 
         $value = $request->input('value');
+        $inline = $table->inlineEditor($name);
 
-        if ($value === '') {
-            $value = null;
+        if ($inline !== null) {
+            $validated = Validator::make(
+                ['value' => $value],
+                ['value' => $inline->validate()],
+            )->validate();
+
+            $inline->save($model, $validated['value']);
+        } else {
+            if ($value === '') {
+                $value = null;
+            }
+
+            $validated = Validator::make(
+                ['value' => $value],
+                ['value' => $this->inlineRules($editor)],
+            )->validate();
+
+            $model->update([$name => $validated['value']]);
         }
 
-        $validated = Validator::make(
-            ['value' => $value],
-            ['value' => $this->inlineRules($editor)],
-        )->validate();
-
-        $model->update([$name => $validated['value']]);
         $model->refresh();
 
         return response()->json([
-            'data' => [
-                'id' => $model->getKey(),
-                $name => $model->toArray()[$name] ?? null,
-            ],
+            'data' => $table->inlinePayload($model, $name),
         ]);
     }
 
@@ -289,8 +299,10 @@ abstract class ResourceController
      */
     protected function tableColumns(object $table): array
     {
-        return collect($table->columns())
-            ->filter(fn (object $column): bool => $column->isAuthorized())
+        $columns = collect($table->columns())
+            ->filter(fn (object $column): bool => $column->isAuthorized());
+
+        return $columns
             ->map(function (object $column): array {
                 $attributes = $column->toArray();
                 $mapped = [

@@ -1,6 +1,6 @@
 import './jquery.js';
 import $ from 'jquery';
-import 'bootstrap';
+import { Modal, Offcanvas } from 'bootstrap';
 import DataTable from 'datatables.net-bs5';
 import 'datatables.net-buttons-bs5';
 import 'datatables.net-buttons/js/buttons.html5';
@@ -756,8 +756,16 @@ document.addEventListener('click', (event) => {
 
     event.preventDefault();
 
+    const table = $(toggle.closest('table')).DataTable();
+
+    if (cell.dataset.chikaraSurface === '1') {
+        openSurface(element, table, cell);
+
+        return;
+    }
+
     if (cell.classList.contains('is-editing')) {
-        saveInline(element, $(toggle.closest('table')).DataTable(), cell);
+        saveInline(element, table, cell);
     } else {
         openInline(cell);
     }
@@ -902,11 +910,31 @@ function inlineControl(editor, value) {
     return `<input class="form-control" type="${inputType}" value="${escapeInline(value)}"${step}${max} data-chikara-inline-input>`;
 }
 
-function inlineCell(element, editor, data, row) {
-    const value = inlineInputValue(editor, data);
-    const shown = inlineShownValue(editor, data);
+function sameStored(left, right) {
+    if (Object.is(left, right)) {
+        return true;
+    }
 
-    return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}"><span class="chikara-inline-value">${escapeInline(shown)}</span><span class="chikara-inline-control">${inlineControl(editor, value)}<div class="chikara-inline-error" hidden></div></span><button type="button" class="chikara-inline-toggle" aria-pressed="false" aria-label="${escapeInline(element.dataset.chikaraEditValue || '')}"><i class="ti ti-pencil"></i></button></div>`;
+    if (left == null || right == null) {
+        return left == null && right == null;
+    }
+
+    return String(left) === String(right);
+}
+
+function inlineCell(element, editor, data, row) {
+    const rawKey = `${editor.name}__chikara_raw`;
+    const hasRaw = row && Object.hasOwn(row, rawKey);
+    const source = hasRaw ? row[rawKey] : data;
+    const value = inlineInputValue(editor, source);
+    const shown = inlineShownValue(editor, hasRaw ? data : source);
+    const pencil = `<button type="button" class="chikara-inline-toggle" aria-pressed="false" aria-label="${escapeInline(element.dataset.chikaraEditValue || '')}"><i class="ti ti-pencil"></i></button>`;
+
+    if (editor.type === 'surface') {
+        return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}" data-chikara-surface="1"><span class="chikara-inline-value">${escapeInline(shown)}</span>${pencil}</div>`;
+    }
+
+    return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}"><span class="chikara-inline-value">${escapeInline(shown)}</span><span class="chikara-inline-control">${inlineControl(editor, value)}<div class="chikara-inline-error" hidden></div></span>${pencil}</div>`;
 }
 
 function openInline(cell) {
@@ -1042,15 +1070,22 @@ async function saveInline(element, table, cell) {
 
         const returned = payload.data?.[cell.dataset.chikaraInline];
         const rowData = table.row(cell.closest('tr')).data();
+        const rawKey = `${cell.dataset.chikaraInline}__chikara_raw`;
+        const hasRaw = payload.data && Object.hasOwn(payload.data, rawKey);
 
         if (rowData) {
             rowData[cell.dataset.chikaraInline] = returned;
+
+            if (hasRaw) {
+                rowData[rawKey] = payload.data[rawKey];
+            }
         }
 
         const valueNode = cell.querySelector('.chikara-inline-value');
 
         if (valueNode) {
-            valueNode.textContent = input.tagName === 'SELECT'
+            const shaped = hasRaw && !sameStored(returned, payload.data[rawKey]);
+            valueNode.textContent = !shaped && input.tagName === 'SELECT'
                 ? (input.selectedOptions[0]?.textContent ?? '')
                 : (returned == null ? '' : String(returned));
         }
@@ -1063,6 +1098,237 @@ async function saveInline(element, table, cell) {
         }
     } finally {
         delete cell.dataset.chikaraSaving;
+    }
+}
+
+const surfaceState = {
+    element: null,
+    table: null,
+    editor: null,
+    id: '',
+    pane: null,
+};
+
+function surfaceHost(element) {
+    let host = document.getElementById('chikara-surface');
+
+    if (host) {
+        return host;
+    }
+
+    host = document.createElement('div');
+    host.id = 'chikara-surface';
+    host.innerHTML = `
+        <div class="modal fade" data-chikara-surface-modal tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" data-chikara-surface-title></h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="${escapeInline(element.dataset.chikaraClose || '')}"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="alert alert-danger" data-chikara-surface-error hidden></div>
+                        <div class="chikara-surface-body" data-chikara-surface-body></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeInline(element.dataset.chikaraClose || '')}</button>
+                        <button type="button" class="btn btn-primary" data-chikara-surface-save>${escapeInline(element.dataset.chikaraSave || '')}</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="offcanvas" data-chikara-surface-offcanvas tabindex="-1" aria-hidden="true">
+            <div class="offcanvas-header">
+                <h2 class="offcanvas-title h5" data-chikara-surface-title></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="${escapeInline(element.dataset.chikaraClose || '')}"></button>
+            </div>
+            <div class="offcanvas-body d-flex flex-column gap-3">
+                <div class="alert alert-danger" data-chikara-surface-error hidden></div>
+                <div class="chikara-surface-body" data-chikara-surface-body></div>
+                <div class="d-flex justify-content-end gap-2 mt-auto">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">${escapeInline(element.dataset.chikaraClose || '')}</button>
+                    <button type="button" class="btn btn-primary" data-chikara-surface-save>${escapeInline(element.dataset.chikaraSave || '')}</button>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(host);
+    host.querySelectorAll('[data-chikara-surface-save]').forEach((button) => {
+        button.addEventListener('click', () => {
+            saveSurface();
+        });
+    });
+    host.querySelector('[data-chikara-surface-modal]')?.addEventListener('hidden.bs.modal', (event) => {
+        releaseSurface(event.currentTarget);
+    });
+    host.querySelector('[data-chikara-surface-offcanvas]')?.addEventListener('hidden.bs.offcanvas', (event) => {
+        releaseSurface(event.currentTarget);
+    });
+
+    return host;
+}
+
+function surfaceDetail(pane, name, label, value) {
+    return {
+        name,
+        label,
+        pane,
+        input: pane.querySelector('[data-chikara-editor-input]'),
+        value,
+    };
+}
+
+function releaseSurface(pane) {
+    const name = pane.dataset.chikaraSurfaceName || '';
+
+    pane.dispatchEvent(new CustomEvent('chikara-inline-close', {
+        bubbles: true,
+        detail: surfaceDetail(pane, name, '', pane.querySelector('[data-chikara-editor-input]')?.value ?? ''),
+    }));
+    delete pane.dataset.chikaraSurfaceName;
+}
+
+function openSurface(element, table, cell) {
+    const editors = JSON.parse(element.dataset.chikaraEditors || '[]');
+    const editor = editors.find((item) => item.name === cell.dataset.chikaraInline);
+
+    if (!editor) {
+        return;
+    }
+
+    const row = table.row(cell.closest('tr')).data() || {};
+    const rawKey = `${editor.name}__chikara_raw`;
+    const stored = Object.hasOwn(row, rawKey) ? row[rawKey] : row[editor.name];
+    const host = surfaceHost(element);
+    const modal = host.querySelector('[data-chikara-surface-modal]');
+    const canvas = host.querySelector('[data-chikara-surface-offcanvas]');
+    const pane = editor.surface === 'offcanvas' ? canvas : modal;
+    const body = pane.querySelector('[data-chikara-surface-body]');
+    const error = pane.querySelector('[data-chikara-surface-error]');
+    const title = pane.querySelector('[data-chikara-surface-title]');
+
+    if (title) {
+        title.textContent = editor.label || editor.name;
+    }
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = '';
+    }
+
+    if (body) {
+        body.innerHTML = editor.body || '';
+    }
+
+    const input = body?.querySelector('[data-chikara-editor-input]');
+
+    if (input) {
+        input.value = stored == null ? '' : String(stored);
+    }
+
+    const dialog = modal.querySelector('.modal-dialog');
+    dialog.className = `modal-dialog modal-dialog-scrollable${editor.size ? ` modal-${editor.size}` : ''}`;
+    canvas.classList.remove('offcanvas-start', 'offcanvas-end');
+    canvas.classList.add(editor.side === 'start' ? 'offcanvas-start' : 'offcanvas-end');
+
+    if (editor.width) {
+        canvas.style.setProperty('--bs-offcanvas-width', `${editor.width}%`);
+    } else {
+        canvas.style.removeProperty('--bs-offcanvas-width');
+    }
+
+    surfaceState.element = element;
+    surfaceState.table = table;
+    surfaceState.editor = editor;
+    surfaceState.id = cell.dataset.chikaraId || '';
+    surfaceState.pane = pane;
+    pane.dataset.chikaraSurfaceName = editor.name;
+
+    const storedText = stored == null ? '' : String(stored);
+
+    pane.dispatchEvent(new CustomEvent('chikara-inline-open', {
+        bubbles: true,
+        detail: surfaceDetail(pane, editor.name, editor.label || editor.name, storedText),
+    }));
+
+    if (editor.surface === 'offcanvas') {
+        Modal.getInstance(modal)?.hide();
+        Offcanvas.getOrCreateInstance(canvas).show();
+    } else {
+        Offcanvas.getInstance(canvas)?.hide();
+        Modal.getOrCreateInstance(modal).show();
+    }
+}
+
+async function saveSurface() {
+    const { element, table, editor, id, pane } = surfaceState;
+
+    if (!element || !table || !editor || !pane || pane.dataset.chikaraSaving === '1') {
+        return;
+    }
+
+    const input = pane.querySelector('[data-chikara-editor-input]');
+    const error = pane.querySelector('[data-chikara-surface-error]');
+    const url = element.dataset.chikaraInline?.replace('__ID__', encodeURIComponent(id));
+
+    pane.dispatchEvent(new CustomEvent('chikara-inline-sync', {
+        bubbles: true,
+        detail: surfaceDetail(pane, editor.name, editor.label || editor.name, input?.value ?? ''),
+    }));
+
+    const value = input?.value ?? '';
+
+    if (!url) {
+        return;
+    }
+
+    pane.dataset.chikaraSaving = '1';
+
+    try {
+        const response = await fetch(url, {
+            method: 'PATCH',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+                column: editor.name,
+                value,
+            }),
+        });
+
+        if (response.status === 401 && window.chikara?.loginUrl) {
+            window.location.assign(window.chikara.loginUrl);
+
+            return;
+        }
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            if (error) {
+                error.hidden = false;
+                error.textContent = payload.errors?.value?.[0] || payload.message || element.dataset.chikaraInlineFailed || '';
+            }
+
+            return;
+        }
+
+        if (editor.surface === 'offcanvas') {
+            Offcanvas.getInstance(pane)?.hide();
+        } else {
+            Modal.getInstance(pane)?.hide();
+        }
+
+        table.ajax.reload(null, false);
+    } catch {
+        if (error) {
+            error.hidden = false;
+            error.textContent = element.dataset.chikaraInlineFailed || '';
+        }
+    } finally {
+        delete pane.dataset.chikaraSaving;
     }
 }
 

@@ -30,7 +30,7 @@ abstract class ResourceTable
     protected array $columnFilterLogics = [];
 
     /**
-     * @var array<string, array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}>
+     * @var array<string, array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>}>
      */
     protected array $columnEditors = [];
 
@@ -38,6 +38,15 @@ abstract class ResourceTable
      * @var array<string, array<string, mixed>>|null
      */
     private ?array $schemaColumns = null;
+
+    private string $surfaceAssets = '';
+
+    private ?Model $storedModel = null;
+
+    /**
+     * @var array<string, mixed>
+     */
+    private array $storedRow = [];
 
     /**
      * @var list<string>
@@ -69,6 +78,7 @@ abstract class ResourceTable
      */
     public function editors(): array
     {
+        $this->surfaceAssets = '';
         $visible = $this->visibleColumns()->map(fn (Column $column) => $column->name)->all();
         $model = $this->query()->getModel();
         $schema = $this->schemaColumns($model);
@@ -79,7 +89,11 @@ abstract class ResourceTable
                 continue;
             }
 
-            $editor = $this->resolveEditor($name, $definition, $model, $schema[$name] ?? null);
+            $column = $this->visibleColumns()->first(fn (Column $column): bool => $column->name === $name);
+            $label = (string) ($column->title ?? $name);
+            $editor = is_string($definition['class'] ?? null)
+                ? $this->surfaceEditor($name, $label, $definition['class'])
+                : $this->resolveEditor($name, $definition, $model, $schema[$name] ?? null);
 
             if ($editor !== null) {
                 $editors[] = $editor;
@@ -89,9 +103,49 @@ abstract class ResourceTable
         return $editors;
     }
 
+    /**
+     * Script and stylesheet tags lifted out of inline-editor views.
+     * They belong on the page, not inside the modal body.
+     */
+    public function editorAssets(): string
+    {
+        $this->editors();
+
+        return $this->surfaceAssets;
+    }
+
     public function ajax(): JsonResponse
     {
         return $this->prepare($this->dataTable($this->query()))->toJson();
+    }
+
+    /**
+     * Values the inline editor writes back into the row.
+     *
+     * The column key is what the cell shows. Every inline editor also receives
+     * `{name}__chikara_raw`, the stored attribute.
+     *
+     * @return array<string, mixed>
+     */
+    public function inlinePayload(Model $model, string $name): array
+    {
+        $this->visibleColumns();
+
+        $stored = $this->storedAttribute($model, $name);
+        $payload = [
+            'id' => $model->getKey(),
+            $name => $stored,
+        ];
+
+        if (! $this->inlineEditorShows($name)) {
+            return $payload;
+        }
+
+        $render = $this->columnRenders[$name] ?? null;
+        $payload[$name.'__chikara_raw'] = $stored;
+        $payload[$name] = $render instanceof \Closure ? $render($model) : $stored;
+
+        return $payload;
     }
 
     public function dataTable(Builder $query): EloquentDataTable
@@ -260,9 +314,20 @@ abstract class ResourceTable
     protected function prepare(EloquentDataTable $dataTable): EloquentDataTable
     {
         $columns = $this->visibleColumns();
+        $raw = [];
 
-        foreach ($this->columnRenders as $name => $render) {
-            if ($columns->contains(fn (Column $column): bool => $column->name === $name)) {
+        foreach ($columns as $column) {
+            $name = $column->name;
+            $render = $this->columnRenders[$name] ?? null;
+
+            if ($this->inlineEditorShows($name)) {
+                $raw[] = $name.'__chikara_raw';
+                $dataTable->addColumn($name.'__chikara_raw', function (Model $model) use ($name) {
+                    return $this->storedAttribute($model, $name);
+                });
+            }
+
+            if ($render instanceof \Closure) {
                 $dataTable->editColumn($name, $render);
             }
         }
@@ -271,6 +336,7 @@ abstract class ResourceTable
             ->addColumn('id', fn (Model $model) => $model->getKey())
             ->only([
                 ...$columns->map(fn (Column $column) => $column->data)->all(),
+                ...$raw,
                 'id',
             ])
             ->whitelist(
@@ -509,11 +575,37 @@ abstract class ResourceTable
         return is_numeric($value);
     }
 
+    public function inlineEditor(string $name): ?InlineEditor
+    {
+        $this->visibleColumns();
+
+        $class = $this->columnEditors[$name]['class'] ?? null;
+
+        if (! is_string($class) || ! is_subclass_of($class, InlineEditor::class)) {
+            return null;
+        }
+
+        $column = $this->visibleColumns()->first(fn (Column $column): bool => $column->name === $name);
+
+        return new $class($name, (string) ($column->title ?? $name));
+    }
+
     /**
-     * @return array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}
+     * @return array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>}
      */
     protected function editorDefinition(mixed $editable): array
     {
+        $class = $this->inlineEditorClass($editable);
+
+        if ($class !== null) {
+            return [
+                'type' => null,
+                'options' => [],
+                'rules' => ['roles' => [], 'permissions' => []],
+                'class' => $class,
+            ];
+        }
+
         if (is_string($editable)) {
             $editable = ['type' => $editable];
         }
@@ -528,6 +620,72 @@ abstract class ResourceTable
             'type' => $type === '' ? null : $type,
             'options' => $this->filterOptions(is_array($editable['options'] ?? null) ? $editable['options'] : []),
             'rules' => $this->permissionRules($editable),
+        ];
+    }
+
+    /**
+     * @return array{body: string, assets: string}
+     */
+    private function splitSurfaceMarkup(string $html): array
+    {
+        $assets = '';
+
+        foreach (['/<script\b[^>]*>.*?<\/script>/is', '/<link\b[^>]*>/is'] as $pattern) {
+            $html = preg_replace_callback($pattern, function (array $match) use (&$assets): string {
+                $assets .= $match[0];
+
+                return '';
+            }, $html) ?? $html;
+        }
+
+        return [
+            'body' => trim($html),
+            'assets' => $assets,
+        ];
+    }
+
+    /**
+     * @return class-string<InlineEditor>|null
+     */
+    private function inlineEditorClass(mixed $editable): ?string
+    {
+        if ($editable instanceof InlineEditor) {
+            return $editable::class;
+        }
+
+        if (! is_string($editable) || ! class_exists($editable) || ! is_subclass_of($editable, InlineEditor::class)) {
+            return null;
+        }
+
+        return $editable;
+    }
+
+    /**
+     * @param  class-string<InlineEditor>  $class
+     * @return array{name: string, label: string, type: string, nullable: bool, max: null, options: list<empty>, surface: string, size: ?string, side: ?string, width: ?int, body: string}|null
+     */
+    private function surfaceEditor(string $name, string $label, string $class): ?array
+    {
+        if (! is_subclass_of($class, InlineEditor::class)) {
+            return null;
+        }
+
+        $instance = new $class($name, $label);
+        $markup = $this->splitSurfaceMarkup($instance->render(null));
+        $this->surfaceAssets .= $markup['assets'];
+
+        return [
+            'name' => $name,
+            'label' => $instance->label,
+            'type' => 'surface',
+            'nullable' => true,
+            'max' => null,
+            'options' => [],
+            'surface' => $instance->surface(),
+            'size' => $instance->size(),
+            'side' => $instance->side(),
+            'width' => $instance->width(),
+            'body' => $markup['body'],
         ];
     }
 
@@ -651,6 +809,29 @@ abstract class ResourceTable
         }
 
         return $this->schemaColumns;
+    }
+
+    private function storedAttribute(Model $model, string $name): mixed
+    {
+        if ($this->storedModel !== $model) {
+            $this->storedModel = $model;
+            $this->storedRow = $model->toArray();
+        }
+
+        return $this->storedRow[$name] ?? null;
+    }
+
+    private function inlineEditorShows(string $name): bool
+    {
+        $definition = $this->columnEditors[$name] ?? null;
+
+        if ($definition === null || ! $this->allowsColumn($definition['rules'])) {
+            return false;
+        }
+
+        $model = $this->query()->getModel();
+
+        return $this->resolveEditor($name, $definition, $model, $this->schemaColumns($model)[$name] ?? null) !== null;
     }
 
     /**
