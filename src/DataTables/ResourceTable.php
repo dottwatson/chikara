@@ -4,6 +4,7 @@ namespace Chikara\DataTables;
 
 use Chikara\Console\ColumnField;
 use Chikara\Support\Authorizes;
+use Chikara\Support\LocaleFormat;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -143,7 +144,9 @@ abstract class ResourceTable
 
         $render = $this->columnRenders[$name] ?? null;
         $payload[$name.'__chikara_raw'] = $stored;
-        $payload[$name] = $render instanceof \Closure ? $render($model) : $stored;
+        $payload[$name] = $render instanceof \Closure
+            ? $render($model)
+            : $this->presentStored($model, $name, $stored);
 
         return $payload;
     }
@@ -314,6 +317,7 @@ abstract class ResourceTable
     protected function prepare(EloquentDataTable $dataTable): EloquentDataTable
     {
         $columns = $this->visibleColumns();
+        $model = $this->query()->getModel();
         $raw = [];
 
         foreach ($columns as $column) {
@@ -328,8 +332,17 @@ abstract class ResourceTable
             }
 
             if ($render instanceof \Closure) {
+                $raw[] = $name;
                 $dataTable->editColumn($name, $render);
+            } elseif ($this->displayKind($name, $model) !== null) {
+                $dataTable->editColumn($name, function (Model $row) use ($name) {
+                    return $this->presentStored($row, $name, $this->storedAttribute($row, $name));
+                });
             }
+        }
+
+        if ($raw !== []) {
+            $dataTable->rawColumns($raw);
         }
 
         $prepared = $dataTable
@@ -809,6 +822,89 @@ abstract class ResourceTable
         }
 
         return $this->schemaColumns;
+    }
+
+    private function presentStored(Model $model, string $name, mixed $stored): mixed
+    {
+        $kind = $this->displayKind($name, $model);
+
+        if ($kind === null) {
+            return $stored;
+        }
+
+        return LocaleFormat::present(
+            $kind,
+            $stored,
+            $kind === 'decimal' ? $this->decimalScale($model, $name) : 0,
+        );
+    }
+
+    private function displayKind(string $name, Model $model): ?string
+    {
+        if (isset($this->columnRenders[$name]) || $name === $model->getKeyName() || str_ends_with($name, '_id')) {
+            return null;
+        }
+
+        $schema = $this->schemaColumns($model)[$name] ?? null;
+
+        if (is_array($schema) && ($schema['auto_increment'] ?? false)) {
+            return null;
+        }
+
+        $cast = strtolower((string) ($model->getCasts()[$name] ?? ''));
+
+        if (str_starts_with($cast, 'decimal')) {
+            return 'decimal';
+        }
+
+        $fromCast = match ($cast) {
+            'date', 'immutable_date' => 'date',
+            'datetime', 'immutable_datetime', 'timestamp', 'immutable_timestamp' => 'datetime',
+            'int', 'integer' => 'integer',
+            'float', 'double', 'real' => 'decimal',
+            default => null,
+        };
+
+        if ($fromCast !== null) {
+            return $fromCast;
+        }
+
+        if (! is_array($schema)) {
+            return null;
+        }
+
+        $typeName = strtolower((string) ($schema['type_name'] ?? ''));
+        $type = strtolower((string) ($schema['type'] ?? ''));
+
+        if ($typeName === 'tinyint' || str_starts_with($type, 'tinyint')) {
+            return null;
+        }
+
+        return match ($typeName) {
+            'date' => 'date',
+            'datetime', 'timestamp' => 'datetime',
+            'time' => 'time',
+            'decimal', 'numeric', 'float', 'double', 'real' => 'decimal',
+            'int', 'integer', 'bigint', 'smallint', 'mediumint' => 'integer',
+            default => null,
+        };
+    }
+
+    private function decimalScale(Model $model, string $name): int
+    {
+        $cast = strtolower((string) ($model->getCasts()[$name] ?? ''));
+
+        if (preg_match('/^decimal:(\d+)/', $cast, $match)) {
+            return (int) $match[1];
+        }
+
+        $type = strtolower((string) ($this->schemaColumns($model)[$name]['type'] ?? ''));
+
+        if (preg_match('/(?:decimal|numeric)\(\d+,\s*(\d+)\)/', $type, $match)) {
+            return (int) $match[1];
+        }
+
+        return 2;
     }
 
     private function storedAttribute(Model $model, string $name): mixed

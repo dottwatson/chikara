@@ -10,7 +10,12 @@ class SetLocale
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $locale = config('chikara.locale');
+        $user = $request->user();
+        $locale = is_object($user) ? ($user->locale ?? null) : null;
+
+        if (! is_string($locale) || $locale === '') {
+            $locale = config('chikara.locale');
+        }
 
         if (is_string($locale) && $locale !== '') {
             app()->setLocale($locale);

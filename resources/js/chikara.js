@@ -8,10 +8,68 @@ import 'datatables.net-buttons/js/buttons.print';
 import 'datatables.net-buttons/js/buttons.colVis';
 import 'datatables.net-columncontrol-bs5';
 import flatpickr from 'flatpickr';
-import { Italian } from 'flatpickr/dist/esm/l10n/it.js';
 import jszip from 'jszip';
 
 window.JSZip = jszip;
+
+let calendarLocaleCache;
+
+function calendarLocale() {
+    if (calendarLocaleCache !== undefined) {
+        return calendarLocaleCache;
+    }
+
+    const locale = document.documentElement.lang;
+
+    if (!locale) {
+        calendarLocaleCache = undefined;
+
+        return undefined;
+    }
+
+    const names = (options, count, dateAt) => Array.from({ length: count }, (_, index) => new Intl.DateTimeFormat(locale, {
+        ...options,
+        timeZone: 'UTC',
+    }).format(dateAt(index)));
+    let firstDay = 1;
+
+    try {
+        const week = new Intl.Locale(locale).weekInfo;
+
+        if (week && Number.isInteger(week.firstDay)) {
+            firstDay = week.firstDay === 7 ? 0 : week.firstDay;
+        }
+    } catch (error) {
+        firstDay = 1;
+    }
+
+    calendarLocaleCache = {
+        firstDayOfWeek: firstDay,
+        weekdays: {
+            shorthand: names({ weekday: 'short' }, 7, (index) => new Date(Date.UTC(2020, 5, 7 + index))),
+            longhand: names({ weekday: 'long' }, 7, (index) => new Date(Date.UTC(2020, 5, 7 + index))),
+        },
+        months: {
+            shorthand: names({ month: 'short' }, 12, (index) => new Date(Date.UTC(2020, index, 15))),
+            longhand: names({ month: 'long' }, 12, (index) => new Date(Date.UTC(2020, index, 15))),
+        },
+        time_24hr: true,
+    };
+
+    return calendarLocaleCache;
+}
+
+function calendarAltFormat(withTime) {
+    const sample = new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2001, 1, 3)));
+    const date = sample.replace('2001', 'Y').replace('02', 'm').replace('03', 'd');
+
+    return withTime ? `${date} H:i` : date;
+}
 
 const languages = {
     it: {
@@ -179,9 +237,9 @@ DataTable.ColumnControl.content.chikaraCompare = {
             }
         };
         const pickerOptions = {
-            locale: document.documentElement.lang.startsWith('it') ? Italian : undefined,
+            locale: calendarLocale(),
             altInput: true,
-            altFormat: 'd/m/Y',
+            altFormat: calendarAltFormat(false),
             dateFormat: 'Y-m-d',
             allowInput: false,
             disableMobile: true,
@@ -670,7 +728,9 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         column.className = `${column.className || ''} chikara-inline-cell`.trim();
         column.render = (data, type, row) => {
             if (type !== 'display') {
-                return data ?? '';
+                const rawKey = `${editor.name}__chikara_raw`;
+
+                return row && Object.hasOwn(row, rawKey) ? (row[rawKey] ?? '') : (data ?? '');
             }
 
             return inlineCell(element, editor, data, row);
@@ -922,19 +982,31 @@ function sameStored(left, right) {
     return String(left) === String(right);
 }
 
+function shownMarkup(value, html) {
+    const text = value == null ? '' : String(value);
+
+    if (html && /<\/?[a-z][^>]*>/i.test(text)) {
+        return text;
+    }
+
+    return escapeInline(text);
+}
+
 function inlineCell(element, editor, data, row) {
     const rawKey = `${editor.name}__chikara_raw`;
     const hasRaw = row && Object.hasOwn(row, rawKey);
     const source = hasRaw ? row[rawKey] : data;
     const value = inlineInputValue(editor, source);
-    const shown = inlineShownValue(editor, hasRaw ? data : source);
+    const rewritten = hasRaw && !sameStored(data, source);
+    const shown = rewritten ? data : inlineShownValue(editor, hasRaw ? data : source);
+    const markup = shownMarkup(shown, rewritten);
     const pencil = `<button type="button" class="chikara-inline-toggle" aria-pressed="false" aria-label="${escapeInline(element.dataset.chikaraEditValue || '')}"><i class="ti ti-pencil"></i></button>`;
 
     if (editor.type === 'surface') {
-        return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}" data-chikara-surface="1"><span class="chikara-inline-value">${escapeInline(shown)}</span>${pencil}</div>`;
+        return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}" data-chikara-surface="1"><span class="chikara-inline-value">${markup}</span>${pencil}</div>`;
     }
 
-    return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}"><span class="chikara-inline-value">${escapeInline(shown)}</span><span class="chikara-inline-control">${inlineControl(editor, value)}<div class="chikara-inline-error" hidden></div></span>${pencil}</div>`;
+    return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}"><span class="chikara-inline-value">${markup}</span><span class="chikara-inline-control">${inlineControl(editor, value)}<div class="chikara-inline-error" hidden></div></span>${pencil}</div>`;
 }
 
 function openInline(cell) {
@@ -971,9 +1043,9 @@ function attachInlinePicker(cell) {
 
     const datetime = kind === 'datetime';
     const picker = flatpickr(input, {
-        locale: document.documentElement.lang.startsWith('it') ? Italian : undefined,
+        locale: calendarLocale(),
         altInput: true,
-        altFormat: datetime ? 'd/m/Y H:i' : 'd/m/Y',
+        altFormat: calendarAltFormat(datetime),
         dateFormat: datetime ? 'Y-m-d\\TH:i' : 'Y-m-d',
         enableTime: datetime,
         time_24hr: true,
@@ -1085,9 +1157,14 @@ async function saveInline(element, table, cell) {
 
         if (valueNode) {
             const shaped = hasRaw && !sameStored(returned, payload.data[rawKey]);
-            valueNode.textContent = !shaped && input.tagName === 'SELECT'
-                ? (input.selectedOptions[0]?.textContent ?? '')
-                : (returned == null ? '' : String(returned));
+
+            if (shaped) {
+                valueNode.innerHTML = shownMarkup(returned, true);
+            } else if (input.tagName === 'SELECT') {
+                valueNode.textContent = input.selectedOptions[0]?.textContent ?? '';
+            } else {
+                valueNode.textContent = returned == null ? '' : String(returned);
+            }
         }
 
         closeInline(cell);

@@ -182,7 +182,7 @@ Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`
 | --- | --- | --- |
 | `name` | `APP_NAME` oppure `Chikara` | Nome nel titolo e accanto al logo. Con topbar e sidebar, sta nella cella a sinistra, larga come la sidebar. Qui è `Bicasbia`. |
 | `prefix` | `admin` | Prefisso URL di `routes/chikara.php`. |
-| `locale` | `null` | Stringa non vuota: `SetLocale` la applica alle rotte del pannello. `null`: resta la locale dell’applicazione. Qui è `it`. |
+| `locale` | `null` | Lingua del pannello se l’utente non ne ha una. `SetLocale` usa prima `users.locale` (per esempio `fr_FR`), poi questa chiave, poi la locale dell’applicazione. Date, ore e numeri delle colonne senza `render` proprio seguono quel codice tramite Intl. Un `render` resta com’è. Il valore salvato, filtri e ordinamento restano nel formato macchina. |
 | `theme` | `light` | Tema iniziale se il browser non ha `localStorage.chikara-theme`. |
 | `skin` | `neutral` | Skin di partenza se il browser non ha `localStorage.chikara-skin`. |
 | `logo` | `null` | URL del logo in tema chiaro. |
@@ -326,220 +326,21 @@ Il bottone Elimina della lista punta a `softDelete` quando il modello usa `SoftD
 
 URL di scheda, modifica e cancellazione usano il segnaposto `__ID__`. Il JS lo sostituisce con la chiave della riga, già codificata.
 
-## DataTable
+## Tabella
 
-La lista sta in una classe che estende `Chikara\DataTables\ResourceTable`. Due metodi sono astratti: `columns()` e `query()`.
+La lista si costruisce come descritto in `packages/chikara/docs/tabella/`. Ogni capitolo dice cosa scrivere e cosa ottiene chi usa il pannello.
 
-```php
-public function columns(): array
-{
-    return [
-        $this->column('warehouse_reference', [
-            'label' => 'Riferimento',
-            'filter' => [
-                'type' => 'text',
-                'placeholder' => 'Riferimento',
-            ],
-        ]),
-    ];
-}
-
-public function query(): Builder
-{
-    return Warehouse::query();
-}
-```
-
-`dataTable(Builder $query)` ritorna `DataTables::eloquent($query)`. Si sovrascrive per chiamare un metodo Yajra (`filterColumn`, `orderColumn`, `addColumn`). Ricerca globale, ordinamento e paginazione restano di Yajra. `ajax()` passa comunque il risultato da `prepare()`.
-
-`prepare()` fa tre cose sulle colonne ancora visibili:
-
-- applica le closure `render` con `editColumn`
-- aggiunge la colonna JSON `id` con `$model->getKey()`
-- limita l’output con `only()` ai `data` visibili più `id`, e la whitelist di ricerca/ordinamento ai `name` delle colonne `searchable` o `orderable`
-
-`columns()` viene chiamato più di una volta nella stessa richiesta (`tableColumns()`, `filters()` e `editors()`). Il metodo deve poter rieseguire senza accumulare stato. Filtri e editor sono indicizzati per nome colonna, quindi una seconda chiamata sostituisce la definizione.
-
-### `column()`
-
-```php
-protected function column(string $name, array|string $options = []): Column
-```
-
-Una stringa al posto dell’array vale come etichetta: `$this->column('name', 'Nome')` è `['label' => 'Nome']`.
-
-La colonna è un `Yajra\DataTables\Html\Column` creato con `Column::make($name)`. Yajra imposta `searchable`, `orderable`, `exportable` e `printable` a `true` quando la chiave non c’è. `data` e `name` partono dal nome passato a `column()`.
-
-| Chiave | Tipo | Se manca | Effetto |
-| --- | --- | --- | --- |
-| `label` | stringa | il titolo resta il nome colonna | `title` della colonna. |
-| `data` | stringa | uguale a `$name` | Campo JSON e attributo letto da `only()`. |
-| `searchable` | bool | `true` | Ricerca globale Yajra. `false` toglie la colonna anche dalla whitelist, salvo che sia `orderable`. |
-| `orderable` | bool | `true` | Ordinamento. `false` toglie la colonna dalla whitelist, salvo che sia `searchable`. |
-| `exportable` | bool | `true` | `false` aggiunge la classe `chikara-no-export`. Copia, CSV ed Excel saltano quella colonna. |
-| `printable` | bool | `true` | `false` aggiunge la classe `chikara-no-print`. La stampa la salta. |
-| `width` | stringa | nessuna larghezza | Attributo `width` di DataTables, per esempio `12rem`. |
-| `addClass` | stringa | nessuna classe | Yajra la accoda a `className`. |
-| `responsivePriority` | int | assente | Viene inoltrato a DataTables. L’estensione Responsive non è caricata: il numero non cambia il layout. |
-| `permissions` | stringa oppure array | nessun vincolo | Vedi sotto. |
-| `permission` | stringa o lista | — | Scorciatoia storica. Si somma ai permessi di `permissions`. |
-| `render` | closure | valore grezzo del campo | Eseguita sul model, lato server, con `editColumn`. Il testo lungo si accorcia qui. |
-| `filter` | array | colonna visibile, senza campo sotto l’header | Filtro di colonna. |
-| `editable` | `true`, stringa o array | colonna non modificabile in lista | Editing inline. Vedi sotto. |
-
-`exportable` e `printable` si leggono dall’oggetto `Column`. `toArray()` di Yajra li toglie dal JSON, insieme a `footer`.
-
-`render` riceve il model. Yajra invoca la closure con la riga Eloquent come primo parametro:
-
-```php
-'render' => fn (Warehouse $warehouse) => strtoupper((string) $warehouse->warehouse_reference),
-```
-
-La closure non va messa tra gli attributi del `Column`, perché finirebbe nel JSON della pagina. `ResourceTable` la conserva a parte e la applica solo se la colonna resta visibile.
-
-Ogni colonna modificabile in lista porta anche `{nome}__chikara_raw` con l’attributo del model. È il valore dell’input e quello che il `PATCH` salva. `{nome}` resta il testo mostrato, già passato da `render` quando c’è. Senza editor inline il campo grezzo non c’è. Il `PATCH` di ritorno ha la stessa forma: `{nome}` è il testo della cella, `{nome}__chikara_raw` è l’attributo salvato.
-
-### Permessi di colonna
-
-La colonna resta se l’utente ha uno dei ruoli oppure uno dei permessi. Le due liste sono in OR. Se è presente solo una delle due chiavi, si controlla solo quella.
-
-```php
-$this->column('warehouse_reference', [
-    'label' => 'Riferimento',
-    'permissions' => [
-        'roles' => 'admin',
-        'permissions' => ['see_warehouse_reference', 'manage_warehouses'],
-    ],
-]);
-```
-
-Forme accettate:
-
-| Scrittura | Significato |
-| --- | --- |
-| `'permissions' => ['roles' => 'admin', 'permissions' => 'see_x']` | Un ruolo e un permesso. |
-| `'permissions' => ['roles' => ['admin', 'buyer']]` | Solo ruoli. |
-| `'permissions' => ['permissions' => ['see_x', 'see_y']]` | Solo permessi. |
-| `'permissions' => 'see_x'` | Un solo permesso, nessun ruolo. |
-| `'permission' => 'see_x'` | Stesso effetto, chiave singolare. |
-| liste vuote, o chiavi assenti | Nessun vincolo: la colonna resta. |
-
-`roles` e `permissions` accettano una stringa o una lista di stringhe. Le stringhe vuote si scartano.
-
-Senza utente autenticato, e con almeno un ruolo o un permesso richiesto, la colonna sparisce. Un ruolo inesistente (`Spatie\Permission\Exceptions\RoleDoesNotExist`) conta come non posseduto. I ruoli si controllano uno per uno: un nome mancante non impedisce di riconoscere un altro ruolo della lista. Un permesso inesistente (`PermissionDoesNotExist`) conta come non posseduto. Un’eccezione diversa risale.
-
-Il controllo gira quando `columns()` costruisce la colonna. Yajra esegue subito la closure di `authorized()` e conserva il bool. Assegnare il ruolo dopo quella chiamata non cambia la colonna già costruita.
-
-Il controller, in `tableColumns()`, tiene le colonne con `isAuthorized()` vero. `filters()` fa lo stesso: il filtro di una colonna nascosta non arriva alla pagina. Il JSON di `data` non include i campi delle colonne nascoste, perché `only()` elenca solo le colonne visibili, più `id`.
-
-Le colonne dei magazzini non hanno questo vincolo. La schermata intera è già dietro `manage_warehouses`.
-
-### Filtri
-
-`filter` è opzionale. Senza questa chiave la colonna c’è e non ha un input sotto l’header. La ricerca globale Cerca continua a interrogarla finché `searchable` è `true`.
-
-```php
-'filter' => [
-    'type' => 'text',
-    'placeholder' => 'Riferimento',
-],
-```
-
-| Chiave | Default | Effetto |
+| Aspetto | File | Cosa ci si trova |
 | --- | --- | --- |
-| `type` | `text` | `text` è l’input di testo. `number` e `date` sono il confronto, con la voce «Compreso tra». `list` è la tendina a selezione multipla. Un tipo sconosciuto non disegna nulla. |
-| `placeholder` | stringa vuota | Placeholder dell’input singolo. Numero e data lo usano. L’elenco no. |
-| `options` | lista vuota | Solo per `list`. Mappa valore → etichetta, oppure una lista di `{value, label}`. |
-| `logic` | assente | Closure PHP. Non entra nel JSON della pagina. Sostituisce la query di Yajra per quella colonna. |
+| Colonne | [tabella/colonne.md](tabella/colonne.md) | `columns()`, `query()`, le chiavi di `column()`, relazione, colonna calcolata. |
+| Permessi | [tabella/permessi.md](tabella/permessi.md) | Schermata (`permission`, `abilities`), colonna, matita, campo di form, menu, Form Request. |
+| Filtri | [tabella/filtri.md](tabella/filtri.md) | Testo, numero, data, elenco, `logic`, ricerca globale, stato. |
+| Render e locale | [tabella/render.md](tabella/render.md) | Testo e HTML della cella, date e numeri nella lingua dell’utente. |
+| Ordinamento | [tabella/ordinamento.md](tabella/ordinamento.md) | `orderable`, ordine iniziale, colonna calcolata, ordinare una relazione. |
+| Export | [tabella/export.md](tabella/export.md) | Copia, CSV, Excel, stampa, colonne escluse, valore esportato. |
+| Editing inline | [tabella/editing.md](tabella/editing.md) | Tipi, editor a classe, finestre, eventi, salvataggio. |
 
-L’etichetta del filtro è `label` della colonna, altrimenti il titolo Yajra.
-
-Gli input stanno nella seconda riga di `<thead>`. ColumnControl, in questa applicazione, non inserisce quella riga da solo. `chikara.js`, sull’evento `i18n.dt`, aggiunge un `<tr data-dt-order="disable">` con una `<td>` per colonna quando una colonna ha `columnControl` con `target: 1` e la seconda riga manca. Quel listener resta.
-
-Testo, numero e data usano lo stesso blocco, su due righe: il menu del confronto sta sopra, i valori sotto. Il testo parte con Invio. Le voci sono contiene, non contiene, uguale, diverso, inizia con, finisce con, vuoto, non vuoto. Il menu applica al cambio.
-
-Il numero parte con Invio. Le voci sono uguale, diverso, maggiore, maggiore o uguale, minore, minore o uguale, compreso tra, vuoto, non vuoto. «Compreso tra» mostra due campi, Da e A, sulla riga dei valori: un solo estremo lascia l’altro lato aperto.
-
-La data e la data-ora usano Flatpickr, dipendenza di `packages/chikara`. Il confronto resta sul giorno, anche se la colonna ha l’ora. Le voci sono uguale, diverso, dopo, prima, compreso tra, vuoto, non vuoto. Una data singola apre un calendario. «Compreso tra» apre due calendari affiancati e parte quando sono scelti entrambi i giorni. La data mostrata è `gg/mm/aaaa`; il valore inviato resta `aaaa-mm-gg`.
-
-Un enum, come un sì/no, usa una tendina a selezione multipla. Chiusa mostra «Tutti», oppure quanti valori sono segnati; sotto compaiono le etichette scelte. Si possono segnare più voci. Nessuna voce segnata non filtra. Il protocollo è `columns[i][columnControl][list]` e Yajra lo applica con `whereIn`.
-
-Il protocollo del valore singolo è `columns[i][columnControl][search]` con `value`, `logic` e `type`. La logica predefinita del testo è `contains`. Yajra 13 la applica in `columnControlSearch()`. Non si aggiunge un `LIKE` manuale sullo stesso campo: filtrerebbe due volte. L’intervallo manda `search.value` uguale a `range` e i due estremi in `columns[i][columnControl][range]`, con `from` e `to`. `ResourceTable` registra `filterColumn` solo in quel caso, così Yajra non confronta la colonna con la parola `range`.
-
-`logic` è una closure e resta sul server. Il widget non cambia: testo, numero, data e tendina restano quelli del `type`. Quando il filtro di colonna ha un valore, la closure viene chiamata una volta. Yajra non applica anche il confronto standard sulla stessa colonna, e l’intervallo predefinito non si somma al `between` della closure. Senza valore, oppure con la tendina su Tutti, la closure non parte. La ricerca globale Cerca non passa dalla closure: su quella colonna resta il contiene, insieme alle altre colonne.
-
-```php
-'filter' => [
-    'type' => 'text',
-    'placeholder' => 'Code',
-    'logic' => function ($query, string $type, string $name, string $condition, string|array|null $value) {
-        $query->where($name, 'like', '%'.$value.'%');
-    },
-],
-```
-
-Gli argomenti, dopo la query, sono il tipo di filtro, il nome della colonna, la condizione e il valore. Il ritorno è ignorato: i vincoli si scrivono sulla query ricevuta.
-
-| Caso | Condizione | Valore |
-| --- | --- | --- |
-| Testo, numero, data | la voce del menu: `contains`, `equal`, `greater`, `empty`, … | stringa. `empty` e `notEmpty` passano `null` |
-| Compreso tra | `between` | array `[from, to]`. L’estremo non compilato è `''` |
-| Tendina | `in` | array dei valori segnati |
-
-La ricerca globale è il campo Cerca di DataTables, con `searchDelay: 400`. È indipendente dai filtri di colonna.
-
-I filtri di colonna restano quando si torna sulla stessa pagina. Ogni widget scrive il proprio stato in `chikaraFilters`, indicizzato col nome della colonna: per testo, numero e data salva `logic`, `value`, `from` e `to`; per la tendina salva `list`. Al caricamento il widget rilegge quello stato e la prima richiesta lo rimanda. `stateDuration` è `0`, quindi lo stato non scade. Azzera filtri svuota questi valori e ridisegna.
-
-### Editing inline
-
-`editable` rende il valore modificabile nella lista. La cella resta in lettura. La matita apre il controllo e, premuta di nuovo, salva e lo chiude. Esc chiude senza salvare. Invio salva, tranne che nel testo lungo. Data e data con ora aprono lo stesso calendario dei filtri; la data con ora include anche l’orario.
-
-DataTables Editor non entra nel pacchetto: è un prodotto a parte, con licenza e con un protocollo diverso da quello di Yajra. Il salvataggio è una richiesta `PATCH` verso `chikara.{slug}.inline`, con `column` e `value`. Lo scaffold la registra insieme a `update`. Senza quella route, o senza il permesso di `update`, la matita non c’è.
-
-```php
-$this->column('title', [
-    'label' => 'Title',
-    'editable' => true,
-]);
-
-$this->column('status', [
-    'label' => 'Status',
-    'editable' => [
-        'type' => 'select',
-        'options' => [
-            'draft' => 'draft',
-            'published' => 'published',
-            'archived' => 'archived',
-        ],
-        'permission' => 'edit_status',
-    ],
-]);
-```
-
-`true` lascia scegliere il tipo al pacchetto. Una stringa è il tipo: `'editable' => 'textarea'`. Se la stringa è una sottoclasse di `Chikara\DataTables\InlineEditor`, quella classe è l’editor: disegna il controllo e salva il valore. L’array accetta `type`, `options`, `permission` e `permissions`. `permission` e `permissions` usano le stesse forme dei permessi di colonna e, se non passano, la matita non c’è e il `PATCH` risponde 404. Il permesso di `update` della risorsa resta necessario in ogni caso.
-
-`php artisan chikara:inline-editor nomeMioEditor` crea `app/DataTables/InlineEditor/NomeMioEditor.php` e `resources/views/chikara/inline-editor/nome-mio-editor.blade.php`. Nel costruttore, dopo `parent::__construct()`, si sceglie la finestra. `modal()` apre una modale; l’argomento opzionale è `sm`, `lg` o `xl`. `offcanvas()` apre un pannello; il primo argomento opzionale è il lato (`start` / `sx` / `left`, oppure `end` / `dx` / `right`, default a destra) e il secondo è la larghezza in percentuale, da 1 a 100. Senza una chiamata resta la modale a misura predefinita. L’ultima chiamata vince.
-
-`render()` restituisce l’HTML del controllo. Lo stub rende quella view, con `name`, `label` e `value`. Il pacchetto non sceglie l’editor visuale: la view è una textarea, e il progetto ci mette quello che gli serve (Summernote, Dropzone, jsTree, uno script proprio). I tag `script` e `link` della view, compreso `@vite`, non restano nel corpo della finestra: la pagina li stampa in fondo, e solo nelle liste che usano quell’editor.
-
-Un elemento con `data-chikara-editor-input` riceve il valore salvato (`{nome}__chikara_raw`) prima dell’apertura. Subito dopo la pagina emette `chikara-inline-open`, con `detail.name`, `detail.label`, `detail.pane`, `detail.input` e `detail.value`. Al salvataggio emette `chikara-inline-sync`: lo script copia lo stato del widget dentro l’input, poi il pacchetto legge `input.value`. Alla chiusura emette `chikara-inline-close`. Senza uno script, il valore resta quello della textarea. `validate()` sono le regole Laravel di quel valore. `save()` scrive sul model.
-
-La matita apre la finestra. Salva chiude la finestra e ricarica la pagina della tabella, così la cella mostra il `render` aggiornato. Annulla chiude senza scrivere.
-
-Senza `type`, il tipo esce dal cast del model e, se il cast non dice nulla, dalla colonna sul database.
-
-| Origine | Tipo di editing |
-| --- | --- |
-| `varchar`, `char` | `text` |
-| `text`, `json` | `textarea` |
-| interi, decimali, `decimal:*` | `number` |
-| `date` | `date` |
-| `datetime`, `timestamp` | `datetime` |
-| `time` | `time` |
-| `tinyint(1)`, cast `boolean` | `boolean`, tendina No / Sì |
-| `enum` | `select`, con i valori dell’enum |
-
-`options` vale per `select` e, se c’è, sostituisce i valori dell’enum. Una `select` senza opzioni non diventa modificabile. Il valore inviato deve appartenere alle opzioni. Un testo rispetta la lunghezza della colonna, quando il database la dichiara. Un campo nullable accetta il vuoto; gli altri no. Si può scrivere solo una colonna `editable` e presente in `$fillable`.
+La classe estende `Chikara\DataTables\ResourceTable` e implementa `columns()` e `query()`. Il controller la nomina in `$dataTable`.
 
 ## Form
 
@@ -662,11 +463,11 @@ Il layout è `topStart: buttons`, `topEnd: search`, `bottomStart: info`, `bottom
 
 Lo stato salvato scrive `data.chikara = 6` e, se ci sono filtri, `data.chikaraFilters`. Al caricamento lo stato si tiene solo se quel valore è `6` e il numero di colonne salvate coincide con quelle della pagina. Uno stato di una versione precedente della tabella viene scartato.
 
-I bottoni sono Copia, CSV, Excel, Stampa, Colonne. Se la tabella ha almeno un filtro di colonna, dopo Colonne c’è Azzera filtri. Svuota confronti e tendine e ridisegna la tabella. Non tocca la ricerca globale né l’ordinamento. Excel usa `window.JSZip`, assegnato in `chikara.js`. Copia, CSV ed Excel esportano le colonne visibili senza la classe `chikara-no-export`. La stampa esporta le visibili senza `chikara-no-print`. Il pdf non c’è.
+I bottoni e le colonne che entrano nel file sono in [tabella/export.md](tabella/export.md). Azzera filtri, se c’è almeno un filtro di colonna, svuota confronti e tendine e ridisegna. Non tocca la ricerca globale né l’ordinamento.
 
 Se almeno uno tra scheda, modifica e cancellazione è consentito, il JS aggiunge in coda la colonna Azioni. `data` è `id`, non è ordinabile né ricercabile, classi `text-end text-nowrap chikara-actions chikara-no-export chikara-no-print`. I bottoni stanno a destra. L’ordine è Scheda, Modifica, Elimina. Elimina è un form `POST` con `_method=DELETE` e il token CSRF. Il confirm usa `chikara::chikara.delete_confirm` («Eliminare questo record?»).
 
-La lingua della tabella è italiana quando `document.documentElement.lang` inizia con `it`. Altrimenti usa le etichette inglesi di ricerca e bottoni. Le etichette del filtro di colonna in italiano sono: Contiene, Non contiene, Uguale, Diverso, Inizia con, Finisce con, Vuoto, Non vuoto.
+Le etichette di DataTables sono italiane quando `document.documentElement.lang` inizia con `it`. Altrimenti sono quelle inglesi. Date, numeri e nomi del calendario seguono la locale dell’utente, anche quando le etichette restano in inglese: vedi [tabella/render.md](tabella/render.md).
 
 ## Login, account, errori, lingua
 
@@ -726,7 +527,10 @@ Questi pezzi sono assenti. Una schermata non li simula dentro il proprio control
 
 - Select2, ricerca ajax, Flatpickr nei form
 - un filtro per le colonne `time`
-- modifica in cella, azioni di massa, modal di create e update
+- un’abilità che nasconde i bottoni Copia, CSV, Excel e Stampa: li vede chi può aprire la lista
+- una chiave di `column()` per l’ordine iniziale: a stato vuoto parte la prima colonna, crescente
+- un permesso sull’editor a classe, distinto dal permesso della colonna
+- azioni di massa, modal di create e update
 - DataTables Responsive, FixedHeader, pdf
 - effetto visivo di `responsivePriority`
 
