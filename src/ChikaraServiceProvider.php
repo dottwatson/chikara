@@ -26,7 +26,7 @@ class ChikaraServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');
 
-        foreach (['input', 'select', 'date', 'money', 'repeatable', 'field'] as $component) {
+        foreach (['input', 'select', 'date', 'money', 'switch', 'repeatable', 'field'] as $component) {
             Blade::component('chikara::components.form.'.$component, 'form.'.$component);
         }
 

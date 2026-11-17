@@ -43,6 +43,8 @@ return [
     'expand_sidebar' => 'Espandi il menu',
     'close' => 'Chiudi',
     'choose' => 'Scegli',
+    'yes' => 'Sì',
+    'no' => 'No',
     'add_row' => 'Aggiungi riga',
     'remove_row' => 'Rimuovi riga',
 ];

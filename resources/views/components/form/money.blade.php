@@ -11,7 +11,11 @@
 @endphp
 
 <div class="mb-3">
-    <label class="form-label" for="{{ $fieldId }}">{{ $label }}</label>
+    <label class="form-label" for="{{ $fieldId }}">{{ $label }}
+        @if ($required)
+            <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
+        @endif
+    </label>
     <input
         type="text"
         inputmode="decimal"

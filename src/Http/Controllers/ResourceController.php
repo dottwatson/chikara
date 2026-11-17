@@ -3,6 +3,7 @@
 namespace Chikara\Http\Controllers;
 
 use Chikara\Form\Field;
+use Chikara\Form\Layout;
 use Chikara\Support\Authorizes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +42,11 @@ abstract class ResourceController
      * @return list<Field>
      */
     abstract protected function fields(): array;
+
+    protected function layout(): ?string
+    {
+        return null;
+    }
 
     protected function permission(): ?string
     {
@@ -115,10 +121,13 @@ abstract class ResourceController
     {
         $this->authorizeOperation('create');
 
+        $fields = $this->visibleFields();
+
         return view('chikara::resource.form', [
             'title' => __('chikara::chikara.create').' '.$this->singular,
             'model' => null,
-            'fields' => $this->visibleFields(),
+            'fields' => $fields,
+            'layout' => Layout::resolve($this->layout(), $fields),
             'action' => route($this->routeName('store')),
             'method' => 'POST',
             'cancelUrl' => route($this->routeName('list')),
@@ -151,10 +160,13 @@ abstract class ResourceController
     {
         $this->authorizeOperation('update');
 
+        $fields = $this->visibleFields();
+
         return view('chikara::resource.form', [
             'title' => __('chikara::chikara.edit').' '.$this->singular,
             'model' => $this->find($id),
-            'fields' => $this->visibleFields(),
+            'fields' => $fields,
+            'layout' => Layout::resolve($this->layout(), $fields),
             'action' => route($this->routeName('update'), ['id' => $id]),
             'method' => 'PUT',
             'cancelUrl' => route($this->routeName('list')),

@@ -492,7 +492,8 @@ PHP;
         $expression = match ($column->kind) {
             'money' => "Field::money({$name}, {$label})",
             'date' => "Field::date({$name}, {$label})",
-            'boolean', 'enum' => "Field::select({$name}, {$label}, ".$this->shortArray($column->options).')',
+            'boolean' => "Field::boolean({$name}, {$label})",
+            'enum' => "Field::select({$name}, {$label}, ".$this->shortArray($column->options).')',
             'number' => "new Field({$name}, {$label}, 'number')",
             'datetime' => "new Field({$name}, {$label}, 'datetime-local')",
             'time' => "new Field({$name}, {$label}, 'time')",

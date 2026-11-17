@@ -49,6 +49,11 @@ class Field
         return new self($name, $label, 'money');
     }
 
+    public static function boolean(string $name, string $label): self
+    {
+        return new self($name, $label, 'boolean');
+    }
+
     /**
      * @param  list<self>  $fields
      */
@@ -80,6 +85,7 @@ class Field
             'select' => 'form.select',
             'date' => 'form.date',
             'money' => 'form.money',
+            'boolean' => 'form.switch',
             'repeatable' => 'form.repeatable',
             default => 'form.input',
         };
@@ -106,6 +112,16 @@ class Field
             return substr($value, 0, 10);
         }
 
+        if ($this->type === 'boolean') {
+            if ($value === null || $value === '') {
+                return '';
+            }
+
+            $label = self::isOn($value) ? __('chikara::chikara.yes') : __('chikara::chikara.no');
+
+            return is_string($label) ? $label : '';
+        }
+
         if ($this->type === 'select') {
             if ($value === null || $value === '') {
                 return '';
@@ -119,5 +135,10 @@ class Field
         }
 
         return (string) ($value ?? '');
+    }
+
+    public static function isOn(mixed $value): bool
+    {
+        return in_array($value, [true, 1, '1', 'on', 'true'], true);
     }
 }

@@ -4,14 +4,41 @@
 
 @section('content')
     <h1 class="h3 mb-3">{{ $title }}</h1>
-    <form method="POST" action="{{ $action }}" class="col-lg-7">
+    @php($formLayout = $layout ?? null)
+    <form method="POST" action="{{ $action }}"@if ($formLayout === null) class="col-lg-7"@endif>
         @csrf
         @if ($method !== 'POST')
             @method($method)
         @endif
-        @foreach ($fields as $field)
-            <x-form.field :field="$field" :value="old($field->name, $model?->{$field->name})" />
-        @endforeach
+        @if ($formLayout === null)
+            @foreach ($fields as $field)
+                <x-form.field :field="$field" :value="old($field->name, $model?->{$field->name})" />
+            @endforeach
+        @else
+            @foreach ($formLayout as $row)
+                <div class="row">
+                    @foreach ($row as $column)
+                        <div class="col-12 col-lg">
+                            @foreach ($column as $group)
+                                @if (count($group) > 1)
+                                    <div class="row">
+                                        @foreach ($group as $field)
+                                            <div class="col-12 col-lg">
+                                                <x-form.field :field="$field" :value="old($field->name, $model?->{$field->name})" />
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    @foreach ($group as $field)
+                                        <x-form.field :field="$field" :value="old($field->name, $model?->{$field->name})" />
+                                    @endforeach
+                                @endif
+                            @endforeach
+                        </div>
+                    @endforeach
+                </div>
+            @endforeach
+        @endif
         <div class="d-flex flex-wrap gap-2">
             <div class="btn-group" data-chikara-save>
                 <button class="btn btn-primary" type="submit" name="after" value="index" data-chikara-save-submit>{{ __('chikara::chikara.save_back') }}</button>
@@ -59,6 +86,22 @@
                 </script>
             </div>
             <a class="btn btn-link" href="{{ $cancelUrl }}">{{ __('chikara::chikara.back') }}</a>
+            <script>
+                (function () {
+                    var form = document.currentScript.closest('form');
+
+                    if (!form) {
+                        return;
+                    }
+
+                    form.addEventListener('submit', function (event) {
+                        if (!form.checkValidity()) {
+                            event.preventDefault();
+                            form.reportValidity();
+                        }
+                    });
+                })();
+            </script>
         </div>
     </form>
 @endsection

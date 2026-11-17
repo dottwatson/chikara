@@ -1409,6 +1409,80 @@ async function saveSurface() {
     }
 }
 
+function formPickerOptions(datetime) {
+    const options = {
+        locale: calendarLocale(),
+        altInput: true,
+        altFormat: calendarAltFormat(datetime),
+        dateFormat: datetime ? 'Y-m-d\\TH:i' : 'Y-m-d',
+        time_24hr: true,
+        allowInput: false,
+        disableMobile: true,
+        appendTo: document.body,
+    };
+
+    if (datetime) {
+        options.enableTime = true;
+    }
+
+    return options;
+}
+
+function attachFormPicker(input) {
+    const kind = input.dataset.chikaraPicker;
+
+    if (kind !== 'date' && kind !== 'datetime') {
+        return null;
+    }
+
+    if (input._flatpickr) {
+        return input._flatpickr;
+    }
+
+    const picker = flatpickr(input, formPickerOptions(kind === 'datetime'));
+    const visible = picker.altInput;
+
+    if (!visible) {
+        return picker;
+    }
+
+    if (input.id) {
+        visible.id = input.id;
+        input.removeAttribute('id');
+    }
+
+    if (input.required) {
+        visible.required = true;
+        input.required = false;
+    }
+
+    if (input.classList.contains('is-invalid')) {
+        visible.classList.add('is-invalid');
+    }
+
+    // A readonly control is skipped by constraint validation, so an empty required field would submit.
+    visible.readOnly = false;
+    visible.addEventListener('beforeinput', (event) => {
+        event.preventDefault();
+    });
+
+    const autocomplete = input.getAttribute('autocomplete');
+
+    if (autocomplete !== null) {
+        visible.setAttribute('autocomplete', autocomplete);
+    }
+
+    return picker;
+}
+
+function initFormPickers(root) {
+    root.querySelectorAll('[data-chikara-picker]').forEach((input) => {
+        attachFormPicker(input);
+    });
+}
+
+initFormPickers(document);
+
 document.addEventListener('click', (event) => {
     const add = event.target instanceof Element ? event.target.closest('[data-chikara-add-row]') : null;
 
@@ -1430,10 +1504,20 @@ document.addEventListener('click', (event) => {
 
         rows.insertAdjacentHTML('beforeend', template.innerHTML.replaceAll(token, String(next)));
         root.dataset.chikaraNext = String(next + 1);
+        const inserted = rows.lastElementChild;
+
+        if (inserted) {
+            initFormPickers(inserted);
+        }
 
         return;
     }
 
     const remove = event.target instanceof Element ? event.target.closest('[data-chikara-remove-row]') : null;
-    remove?.closest('[data-chikara-row]')?.remove();
+    const row = remove?.closest('[data-chikara-row]');
+
+    row?.querySelectorAll('[data-chikara-picker]').forEach((input) => {
+        input._flatpickr?.destroy();
+    });
+    row?.remove();
 });

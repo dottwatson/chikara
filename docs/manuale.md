@@ -283,6 +283,7 @@ Metodi che la schermata implementa:
 | --- | --- | --- |
 | `initialize()` | astratto | Assegna le cinque proprietà. |
 | `fields()` | astratto | Elenco di `Chikara\Form\Field` per form e scheda. |
+| `layout()` | opzionale, default `null` | Stringa schema della disposizione dei campi in crea e modifica. |
 | `permission()` | opzionale, default `null` | Un permesso Spatie per tutta la schermata. |
 | `abilities()` | opzionale | Mappa operazione → permesso. Il default usa `permission()` per tutte. |
 | `formRequest()` | opzionale, default `null` | Class-string della Form Request. |
@@ -300,10 +301,10 @@ I metodi pubblici sono `list`, `data`, `create`, `store`, `show`, `edit`, `updat
 | --- | --- |
 | `list` | Autorizza `list`. Costruisce la DataTable, passa a `chikara::resource.index` colonne visibili, filtri delle colonne visibili, URL dati e URL delle azioni consentite. |
 | `data` | Autorizza `list`. Ritorna `$this->makeDataTable()->ajax()`. |
-| `create` | Autorizza `create`. Form vuoto, `POST` verso `store`. |
+| `create` | Autorizza `create`. Form vuoto, griglia da `layout()` se c’è, `POST` verso `store`. |
 | `store` | Autorizza `create`. Crea con i campi validati e visibili. |
 | `show` | Autorizza `show`. Scheda in sola lettura sui campi visibili. |
-| `edit` | Autorizza `update`. Form compilato, `PUT` verso `update`. |
+| `edit` | Autorizza `update`. Form compilato, stessa griglia di `create`, `PUT` verso `update`. |
 | `update` | Autorizza `update`. Aggiorna il record trovato. |
 | `delete` | Autorizza `delete`. Se il modello usa `SoftDeletes`, chiama `forceDelete()`. Altrimenti `delete()`. |
 | `softDelete` | Autorizza `softDelete`. Se il modello non usa `SoftDeletes`, risponde 404. Altrimenti chiama `delete()`, che valorizza `deleted_at`. |
@@ -349,8 +350,9 @@ La classe estende `Chikara\DataTables\ResourceTable` e implementa `columns()` e 
 | Costruttore | `type` | Vista |
 | --- | --- | --- |
 | `Field::text($name, $label)` | `text` | `form.input` |
-| `new Field($name, $label, $type)` | terzo argomento, default `text` | `form.input`, se `type` non è `select`, `date`, `money` o `repeatable`. Quel valore diventa il `type` dell’`<input>` (`email`, `password`, `number`). |
+| `new Field($name, $label, $type)` | terzo argomento, default `text` | `form.input`, se `type` non è `select`, `date`, `money`, `boolean` o `repeatable`. Quel valore diventa il `type` dell’`<input>` (`email`, `password`, `number`). |
 | `Field::select($name, $label, $options = [])` | `select` | `form.select` |
+| `Field::boolean($name, $label)` | `boolean` | `form.switch` |
 | `Field::date($name, $label)` | `date` | `form.date` |
 | `Field::money($name, $label)` | `money` | `form.money` |
 | `Field::repeatable($name, $label, $fields)` | `repeatable` | `form.repeatable` |
@@ -361,10 +363,36 @@ La classe estende `Chikara\DataTables\ResourceTable` e implementa `columns()` e 
 
 | Metodo | Effetto |
 | --- | --- |
-| `required()` | Attributo HTML `required` su input, select, data e money. Su `repeatable` la proprietà resta impostata e la vista non la usa. Le regole server stanno nella Form Request. |
+| `required(bool $required = true)` | Su `Field`, default `false`. Se vero: attributo HTML `required` su input, select, date e money; accanto all’etichetta, uno `span` con classe `text-danger`, `data-chikara-required` e `aria-hidden="true"` che mostra `*`. Su `boolean` non mette né attributo `required` né asterisco: lo switch invia sempre `0` o `1` e un `required` HTML obbligherebbe ad accenderlo. Su `repeatable` il contenitore non mette asterisco né `required` sull’etichetta di gruppo; i figli con `required()` si comportano come gli altri tipi. Le regole server della Form Request restano sul server. |
 | `can($ability)` | `null` o stringa vuota: il campo si vede. Altrimenti serve `$user->can($ability)`. Un permesso inesistente nasconde il campo. |
 
 `visibleFields()` toglie i campi il cui permesso non passa. Quei campi non compaiono nel form, non compaiono in scheda, e il loro nome non entra nei dati passati a `create()` o `update()`.
+
+Lo schema riguarda solo la disposizione in crea e modifica. `fields()` resta il catalogo: tipo, etichetta, `required`, permesso. Accanto a `fields()`, `layout()` è opzionale e ritorna `?string`; sul `ResourceController` il default è `null`. `create` e `edit` passano a `chikara::resource.form` la struttura già risolta da `Chikara\Form\Layout::resolve($this->layout(), $fields)`; la vista non interpreta la stringa.
+
+Nello schema i nomi sono quelli del `Field` (`$name`), case-sensitive, non le etichette. Una riga di testo è una riga del form; le righe vuote si ignorano. `;` separa le colonne. `&` mette i campi affiancati sulla stessa riga, dentro la colonna. `,` impila il gruppo successivo sotto, a tutta la larghezza di quella colonna. Gli spazi intorno ai nomi vengono tagliati. Un `;` o una `,` finale non creano colonna o gruppo vuoto.
+
+Esempio generico:
+
+```
+campoA;campoB;campoC&campoD,campoE
+campoF;campoG
+campoH
+```
+
+Risultato: `campoA` | `campoB` | colonna con `campoC` e `campoD` affiancati e `campoE` sotto; poi `campoF` | `campoG`; poi `campoH` a tutta larghezza.
+
+Il parser parte dai campi di `visibleFields()`: se `can()` non passa, il campo non esiste nello schema né in coda e non lascia un buco. Un nome nello schema che non corrisponde a un campo visibile non disegna una cella. Un nome ripetuto vale solo la prima volta. I campi visibili non citati nello schema vanno in fondo, uno per riga a tutta larghezza, nell’ordine di `fields()`. Se dopo il filtro una riga, una colonna o un gruppo `&` resta vuoto, si toglie e le colonne rimaste della riga si dividono lo spazio in parti uguali.
+
+Senza schema (`layout()` a `null` o stringa vuota, quindi `resolve` ritorna `null`) il form ha classe `col-lg-7` e i campi visibili sono impilati. Con schema il form non usa `col-lg-7` e occupa la larghezza del contenuto. Sotto `lg` le colonne vanno in pila; da `lg` in su stanno affiancate con larghezze uguali (`col-12 col-lg`). I gruppi `&` sono una riga annidata con le stesse regole. La scheda `show` non usa lo schema: resta l’elenco etichetta/valore. Salvataggio, menu `after` e Annulla restano sotto la griglia, invariati. Un campo `repeatable` occupa la sua cella come gli altri.
+
+Field Samples (`field-samples`, `ProvaCampiController`) usa questo schema; `notes` è fuori di proposito e finisce in coda a tutta larghezza:
+
+```
+code;title;quantity&amount,starts_on
+user_id;published_at
+active&status
+```
 
 Con `formRequest()` a `null`, `store` e `update` salvano `$request->only(...)` sui nomi dei campi visibili, senza altre regole.
 
@@ -385,13 +413,17 @@ Il form, per ogni campo visibile, rende la vista del suo `type`. Il valore è `o
 
 `form.select` è un `<select class="form-select">`. L’opzione il cui valore, confrontato come stringa, coincide con quello corrente è selezionata. Un valore assente dalle opzioni resta in una opzione aggiunta in coda, con il valore stesso come testo.
 
-`form.date` è un `<input type="date">`. Un `DateTimeInterface` diventa `Y-m-d`. Una stringa usa i primi 10 caratteri. Flatpickr non c’è.
+`form.date` è un `<input type="text">` con `data-chikara-picker="date"` e `autocomplete="off"`. Un `DateTimeInterface` diventa `Y-m-d`; una stringa usa i primi 10 caratteri. All’avvio, `chikara.js` aggancia Flatpickr (`altInput: true`): il testo visibile segue la lingua di `document.documentElement.lang` (formato di `calendarAltFormat`); il valore inviato resta `Y-m-d`. Con `altInput`, `name` resta sull’input originale (valore per il POST); `id` e `required` passano sull’input visibile perché il browser non valida un campo nascosto. Sul `Field` con `type` `datetime-local`, `form.input` rende un controllo `type="text"` con `data-chikara-picker="datetime"`: Flatpickr mostra anche l’ora e invia `Y-m-d\TH:i` con la stessa logica di lingua e di `altInput`.
 
 `form.money` è un `<input type="text" inputmode="decimal">`. Non arrotonda e non aggiunge un simbolo: stampa il valore del modello o di `old()`.
 
+`form.switch` è uno switch Bootstrap (`div.mb-3`, `form-check form-switch`). Invia sempre un valore: un `input` nascosto con lo stesso `name` e valore `0`, più una `checkbox` con `role="switch"`, stesso `name`, valore `1`, e `label.form-check-label` legata all’`id` del controllo. Se accesa, il POST porta `1`; se spenta, solo il nascosto e quindi `0`. Lo stato iniziale segue `Field::isOn()` (`true`, `1`, `'1'`, `'on'`, `'true'`). Riceve `required` da `form.field` ma non mette asterisco né attributo `required` sul controllo. L’errore di validazione usa la stessa chiave degli altri campi.
+
 `form.repeatable` disegna un blocco per riga. Il valore è un array di righe; se non è un array, non ci sono righe. Ogni riga è un array indicizzato col `name` del figlio. I nomi inviati sono `{campo}[{indice}][{figlio}]`. L’errore del figlio sta sulla chiave con i punti, `campo.indice.figlio`, e lo stesso vale per un input annidato dentro la riga. Aggiungi copia il template e sostituisce un segnaposto con l’indice successivo (`data-chikara-next`, che parte da zero o da `massimo indice + 1`). Rimuovi toglie quella riga e non rinumera le altre. Select2 non c’è: la riga nuova non reinizializza un widget.
 
-Il salvataggio è un pulsante con menu. Il pulsante invia `after` con l’ultima azione scelta. Il menu elenca le tre azioni: sceglierne una la esegue e la ricorda nel browser, chiave `chikara-save-after`. La stessa scelta torna su ogni form di risorsa, in creazione e in modifica. Senza una scelta precedente il pulsante è «Salva e torna».
+All’invio il form resta sulla pagina finché i controlli HTML visibili non sono validi: attributo `required` e i vincoli del `type` dell’input (`email`, `number`, `date`, `datetime-local`, `time`, `url`). Un listener su `submit`, se `checkValidity()` è falso, chiama `preventDefault()` e `reportValidity()`. Il `<form>` non ha `novalidate`. Regole della Form Request come `max`, `exists`, `in` e `boolean` si applicano solo sul server dopo l’invio. In un `repeatable`, il markup del template sta in `<template>` e non è nel documento: i `required` lì non bloccano l’invio; sulle righe già in pagina sì.
+
+Il salvataggio è un pulsante con menu. Il pulsante invia `after` con l’ultima azione scelta. Scegliere una voce del menu chiama `requestSubmit` sul pulsante submit principale, quindi passa dallo stesso controllo HTML5. Il menu elenca le tre azioni: sceglierne una la esegue e la ricorda nel browser, chiave `chikara-save-after`. La stessa scelta torna su ogni form di risorsa, in creazione e in modifica. Senza una scelta precedente il pulsante è «Salva e torna».
 
 | Voce | `after` |
 | --- | --- |
@@ -399,9 +431,9 @@ Il salvataggio è un pulsante con menu. Il pulsante invia `after` con l’ultima
 | Salva e continua | `stay` |
 | Salva e nuovo | `create` |
 
-Annulla torna alla lista. I componenti registrati sono `form.input`, `form.select`, `form.date`, `form.money`, `form.repeatable` e `form.field`. `form.field` è il passaggio dal `Field` alla vista del type: il form della risorsa e la riga ripetibile passano da lì.
+Annulla torna alla lista. I componenti registrati sono `form.input`, `form.select`, `form.date`, `form.money`, `form.switch`, `form.repeatable` e `form.field`. `form.field` è il passaggio dal `Field` alla vista del type: il form della risorsa e la riga ripetibile passano da lì.
 
-La scheda stampa `label` e il valore per ogni campo visibile. Una select stampa l’etichetta dell’opzione, se la chiave c’è, altrimenti il valore. Una data stampa `Y-m-d` quando il valore è un `DateTimeInterface` o una stringa che inizia con quella forma; un altro `DateTimeInterface` stampa `Y-m-d H:i:s`. Una riga ripetibile stampa, per ogni riga che è un array, etichetta e valore dei figli visibili. Gli altri tipi stampano il valore. Se l’update è consentito, mostra il link Modifica.
+La scheda stampa `label` e il valore per ogni campo visibile, senza schema di disposizione. Un booleano stampa `chikara::chikara.yes` o `chikara::chikara.no` (nelle linghe del pacchetto, per esempio Sì/No o Yes/No). `null` e stringa vuota restano vuoti; i valori non «accesi» (tra cui `0` e `false`) stampano il no; `true`, `1`, `'1'`, `'on'` e `'true'` stampano il sì. Una select stampa l’etichetta dell’opzione, se la chiave c’è, altrimenti il valore. Una data stampa `Y-m-d` quando il valore è un `DateTimeInterface` o una stringa che inizia con quella forma; un altro `DateTimeInterface` stampa `Y-m-d H:i:s`. Una riga ripetibile stampa, per ogni riga che è un array, etichetta e valore dei figli visibili. Gli altri tipi stampano il valore. Se l’update è consentito, mostra il link Modifica.
 
 ## Menu
 
@@ -508,7 +540,7 @@ Il permesso non viene impostato: `permission()` resta quello del controller base
 | `varchar`, `char` | `Field::text` | `string` e `max` pari alla lunghezza |
 | `text` e `json` | `Field::text` | `string`, senza `max`. Non c’è un’area di testo. |
 | interi, `year`, `tinyint` che non è `(1)` | `new Field(..., 'number')` | `integer` |
-| `tinyint(1)` | `Field::select` con `0` → `No` e `1` → `Sì` | `boolean` |
+| `tinyint(1)` | `Field::boolean` | `boolean` |
 | `decimal`, `numeric` | `Field::money` | `numeric`. Il cast è `decimal:{scala}`. |
 | `float`, `double` | `Field::money` | `numeric`, senza cast |
 | `date` | `Field::date` | `date`. Cast `date`. |
@@ -525,7 +557,7 @@ Se manca almeno una fra scheda, crea, modifica e cancella, il controller consent
 
 Questi pezzi sono assenti. Una schermata non li simula dentro il proprio controller.
 
-- Select2, ricerca ajax, Flatpickr nei form
+- Select2, ricerca ajax
 - un filtro per le colonne `time`
 - un’abilità che nasconde i bottoni Copia, CSV, Excel e Stampa: li vede chi può aprire la lista
 - una chiave di `column()` per l’ordine iniziale: a stato vuoto parte la prima colonna, crescente

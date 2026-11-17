@@ -22,16 +22,24 @@
     } elseif ($value instanceof \DateTimeInterface && $type === 'date') {
         $printed = $value->format('Y-m-d');
     }
+
+    $picker = $type === 'datetime-local';
+    $control = $picker ? 'text' : $type;
 @endphp
 
 <div class="mb-3">
-    <label class="form-label" for="{{ $fieldId }}">{{ $label }}</label>
+    <label class="form-label" for="{{ $fieldId }}">{{ $label }}
+        @if ($required)
+            <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
+        @endif
+    </label>
     <input
-        type="{{ $type }}"
+        type="{{ $control }}"
         name="{{ $name }}"
         id="{{ $fieldId }}"
         value="{{ $printed }}"
         class="form-control @error($errorKey) is-invalid @enderror"
+        @if ($picker) data-chikara-picker="datetime" autocomplete="off" @endif
         @if ($required) required @endif
         {{ $attributes }}
     >

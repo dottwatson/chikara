@@ -30,6 +30,13 @@
         :value="$value"
         :required="$field->required"
     />
+@elseif ($field->component() === 'form.switch')
+    <x-form.switch
+        :name="$name"
+        :label="$field->label"
+        :value="$value"
+        :required="$field->required"
+    />
 @elseif ($field->component() === 'form.repeatable')
     <x-form.repeatable
         :name="$name"
