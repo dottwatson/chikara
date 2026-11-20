@@ -1,18 +1,29 @@
 # Export
 
-Sopra la lista ci sono Copia, CSV, Excel, Stampa e Colonne. Se almeno una colonna ha un filtro, dopo Colonne c’è Azzera filtri. Il pdf non c’è.
+Sopra la lista, DataTables mostra pulsanti in `topStart`. **Colonne** e **Azzera filtri** (se c’è almeno un filtro di colonna) ci sono sempre. **Copia**, **CSV**, **Excel** e **Stampa** compaiono solo se sulla tabella c’è `data-chikara-export="1"`.
 
-Questi pulsanti li vede chi può aprire la lista. Non c’è un permesso separato per l’export.
+Il componente `<x-chikara.table>` riceve `:export` dal controller. Default del componente è `false`: senza attributo non si imposta `data-chikara-export`. Con `:export="true"` l’attributo vale `1`.
 
-Il file contiene le righe della pagina corrente, non l’intero archivio.
+| Origine lista | Valore di `:export` |
+| --- | --- |
+| Da entity | `true` se `EntityList::exportable()` è vero, altrimenti `false`. |
+| Scritta a mano (senza `entity()`) | sempre `true`. |
+
+`EntityList::exportable()` chiama `allows()` su `crud.export` dell'entity. Ability assente o `null` consente l’export. Ability stringa vuota solleva in `crud()->export()`. Un permesso negato toglie solo Copia, CSV, Excel e Stampa: Colonne e Azzera filtri restano.
+
+Nel browser, `chikara.js` legge `element.dataset.chikaraExport === '1'`. Qualsiasi altro valore, o attributo mancante, nasconde i quattro pulsanti di export.
+
+Il file contiene le righe della pagina corrente, non l’intero archivio. Il pdf non c’è.
 
 ## Quali colonne
 
 | Pulsante | Entra nel risultato |
 | --- | --- |
-| Copia, CSV, Excel | Le colonne visibili con `exportable` diverso da `false`. |
-| Stampa | Le colonne visibili con `printable` diverso da `false`. |
+| Copia, CSV, Excel | Colonne visibili senza classe `chikara-no-export`. |
+| Stampa | Colonne visibili senza classe `chikara-no-print`. |
 | Colonne | Mostra o nasconde una colonna in pagina. Una colonna nascosta da qui esce anche dal file. |
+
+Su una tabella da entity, `exportable(false)` sulla colonna imposta `exportable` false in Yajra; `tableColumns()` aggiunge `chikara-no-export` se manca. La colonna Azioni ha già `exportable` e `printable` false.
 
 `exportable` e `printable` sono indipendenti. Una colonna può stare nel CSV ed essere assente dalla stampa.
 
@@ -24,9 +35,17 @@ $this->column('notes', [
 ]);
 ```
 
-La colonna Azioni non entra nel file. Una colonna tolta da un permesso non è in pagina, quindi non entra nel file.
+Da entity: `$list->column('notes')->exportable(false)`.
+
+Una colonna tolta da un permesso non è in pagina, quindi non entra nel file.
 
 Colonne cambia la vista di quell’utente e la ricorda nel browser. Non è un permesso: un altro utente vede di nuovo tutte le colonne che gli spettano.
+
+## Permesso export
+
+Si dichiara in `crud(Crud $crud)` con `$crud->export('nome_permesso')` o `$crud->export(null)` per lasciare l’export aperto a chi passa `list`. Senza chiamata, `exportAbility` resta `null` e l’export è consentito come le altre ability `null`.
+
+Non è lo stesso permesso di `list`: si può aprire la lista e non esportare, se `export` chiede un permesso che l’utente non ha.
 
 ## Quale valore
 

@@ -118,7 +118,7 @@ A questo punto `GET /admin/login` mostra il login e, dopo l’accesso, `GET /adm
 
 ### Frontend
 
-`packages/chikara/package.json` dichiara Bootstrap, jQuery, DataTables, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. `chikara:install` aggiunge nel `package.json` del progetto un solo workspace:
+`packages/chikara/package.json` dichiara Bootstrap, jQuery, DataTables, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. jQuery sta nel client DataTables (`datatables.js`), non in `chikara.js`. `chikara:install` aggiunge nel `package.json` del progetto un solo workspace:
 
 - sviluppo con repository `path`: `packages/chikara`
 - installazione in cui i file stanno in vendor: `vendor/dottwatson/chikara`
@@ -129,8 +129,10 @@ In `vite.config.js` il comando imposta `resolve.preserveSymlinks` a `true` e agg
 
 - `vendor/dottwatson/chikara/resources/css/chikara.css`
 - `vendor/dottwatson/chikara/resources/js/chikara.js`
+- `vendor/dottwatson/chikara/resources/css/datatables.css`
+- `vendor/dottwatson/chikara/resources/js/datatables.js`
 
-Il layout chiede a `@vite` queste stesse chiavi. `npm run build` (o `npm run dev`) produce il manifest. Senza manifest e senza `public/hot`, il layout non emette i tag e la pagina resta senza CSS e senza DataTables.
+Il layout del pannello chiede a `@vite` solo `chikara.css` e `chikara.js` (shell, menu, form, Flatpickr). Il componente `<x-chikara.table>` carica `datatables.css` e `datatables.js`. Login, dashboard e form non includono DataTables. Un motore custom che estende `chikara::layouts.panel` non deve includere l’entry DataTables. `npm run build` (o `npm run dev`) produce il manifest. Senza manifest e senza `public/hot`, il layout non emette i tag e la pagina resta senza CSS del pannello.
 
 ### Permessi
 
@@ -148,35 +150,37 @@ Senza Spatie il pannello parte lo stesso. `permission()` a `null` consente l’o
 
 ### Prima schermata
 
-La lista e il form non arrivano con l’installazione. Il progetto aggiunge modello, `app/DataTables`, controller che estende `ResourceController`, Form Request, rotte `chikara.{slug}.*` e, se serve, la voce di menu. L’esempio completo è la sezione «Esempio: magazzini».
+La lista e il form non arrivano con l’installazione. Il progetto aggiunge modello, `app/DataTables`, l'entity in `app/Entities`, un controller per verbo e uno per pagina, Form Request, rotte `chikara.{slug}.*` e, se serve, la voce di menu. L’esempio completo è la sezione «Esempio: magazzini».
 
 ## Dipendenze
 
-`packages/chikara/composer.json` richiede:
+`packages/chikara/composer.json` suggerisce, ma non richiede:
 
-- `yajra/laravel-datatables-oracle` `^13.0`
-- `yajra/laravel-datatables-html` `^13.0`
+- `yajra/laravel-datatables-oracle`
+- `yajra/laravel-datatables-html`
 
-Installare Chikara installa questi due pacchetti. `ResourceTable` importa `Column`, `DataTables` e `EloquentDataTable`: senza di loro la classe della lista non parte. La config pubblicata di Yajra sta nel progetto, in `config/datatables.php`; `max_length` è `100`.
+`DatatablesAdapter` importa `Column`, `DataTables` e `EloquentDataTable`: un progetto che usa quel motore li mette nel `require` del proprio `composer.json`. Un’altra classe che implementa solo `Chikara\Http\Lists\Engine` senza `DatatablesAdapter` non li richiede. La config pubblicata di Yajra sta nel progetto, in `config/datatables.php`; `max_length` è `100`.
 
-Il `composer.json` del progetto richiede `spatie/laravel-permission` `^8.5`. Questo progetto richiede anche i due pacchetti Yajra, perché `app/DataTables` importa `Column`.
+Il `composer.json` del progetto richiede `spatie/laravel-permission` `^8.5`. Questo progetto richiede anche i due pacchetti Yajra, perché `app/DataTables` estende `DatatablesAdapter`.
 
 L’utente del progetto usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `$user->hasRole()` non esistono e i controlli di colonna per ruolo non passano.
 
-Il frontend della lista sta nel pacchetto: `packages/chikara/package.json` richiede Bootstrap 5, jQuery, DataTables 3, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. Il suo `package.json` ha il workspace `packages/chikara`, così `npm install` alla radice installa quelle dipendenze. Vite del progetto compila gli entry del pacchetto. `vite.config.js` ha `resolve.preserveSymlinks: true` e questi input:
+Il frontend sta nel pacchetto: `packages/chikara/package.json` richiede Bootstrap 5, jQuery, DataTables 3, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara. Il suo `package.json` ha il workspace `packages/chikara`, così `npm install` alla radice installa quelle dipendenze. Vite del progetto compila gli entry del pacchetto. `vite.config.js` ha `resolve.preserveSymlinks: true` e questi input, oltre a skin Bootstrap e file in `resources/css/skins`:
 
 - `vendor/dottwatson/chikara/resources/css/chikara.css`
 - `vendor/dottwatson/chikara/resources/js/chikara.js`
+- `vendor/dottwatson/chikara/resources/css/datatables.css`
+- `vendor/dottwatson/chikara/resources/js/datatables.js`
 
-Il layout chiama `@vite` con le stesse chiavi. Senza `preserveSymlinks` la chiave del manifest non coincide con la chiave chiesta da Blade, perché Composer espone il pacchetto come symlink sotto `vendor/dottwatson/chikara`. Il layout emette i tag Vite solo se esistono `public/build/manifest.json` oppure `public/hot`.
+Il layout del pannello chiama `@vite` solo con `chikara.css` e `chikara.js`. La pagina lista DataTables carica il secondo bundle dal componente tabella. Senza `preserveSymlinks` la chiave del manifest non coincide con la chiave chiesta da Blade, perché Composer espone il pacchetto come symlink sotto `vendor/dottwatson/chikara`. Il layout emette i tag Vite solo se esistono `public/build/manifest.json` oppure `public/hot`.
 
-`packages/chikara/resources/js/jquery.js` assegna `window.$` e `window.jQuery` ed è il primo import di `chikara.js`. DataTables 3 registra `$.fn.DataTable` nel momento in cui il suo modulo viene valutato. L’import di jQuery deve restare in un modulo eseguito prima.
+`packages/chikara/resources/js/jquery.js` assegna `window.$` e `window.jQuery` ed è il primo import di `datatables.js`. DataTables 3 registra `$.fn.DataTable` nel momento in cui il suo modulo viene valutato.
 
 Oltre a quei due entry, `vite.config.js` compila `node_modules/bootstrap/dist/css/bootstrap.min.css` e ogni file in `vendor/dottwatson/chikara/resources/css/skins`. Sono i fogli della skin: il layout ne collega uno solo. `chikara.css` non importa più Bootstrap, perché la skin scelta è già un Bootstrap completo.
 
 ## Configurazione
 
-Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`. L’applicazione può pubblicare il file con il tag `chikara-config`. In questo progetto `config/chikara.php` sovrascrive solo `name` e `locale`. Le chiavi assenti restano quelle del pacchetto.
+Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`. L’applicazione può pubblicare il file con il tag `chikara-config`. In questo progetto `config/chikara.php` è la copia pubblicata: stesse chiavi del pacchetto, con `name` `Bicasbia` e `locale` `it`.
 
 | Chiave | Default del pacchetto | Effetto |
 | --- | --- | --- |
@@ -189,6 +193,26 @@ Il pacchetto unisce `packages/chikara/config/chikara.php` sulla chiave `chikara`
 | `logo_dark` | `null` | URL del logo in tema scuro. Se manca, si usa `logo`. |
 | `topbar` | `true` | Disegna la barra in alto. `false` la toglie. Le voci restano registrate. |
 | `sidebar` | `true` | Disegna la colonna a sinistra. `false` la toglie. Le voci restano registrate. |
+| `log.enabled` | `true` | Accende il canale di log del pacchetto. `false` lo spegne. Valore letterale nel config del pacchetto, non env. |
+| `log.retention` | `14` | Numero di file giornalieri tenuti quando il log è attivo. Intero letterale nel config del pacchetto, non env. |
+
+All’avvio `ChikaraServiceProvider::boot()` chiama `Chikara\Logging\Channel::register()`. Il pacchetto registra da solo il canale Laravel `logging.channels.chikara`. Non si modifica `config/logging.php` dell’applicazione e `chikara:install` non lo patcha.
+
+Con `chikara.log.enabled` a `true` (default) il driver è `daily`, il path è `storage_path('logs/chikara.log')`, il livello è `debug`. Laravel scrive in `storage/logs/chikara-YYYY-MM-DD.log`. La chiave `days` del canale è l’intero `config('chikara.log.retention')` (default `14`). Non c’è una chiave di configurazione per il livello.
+
+Con `chikara.log.enabled` a `false` il canale `chikara` esiste comunque e il driver è `null`. `Log::channel('chikara')` non scrive file e non lancia un’eccezione per canale mancante. Laravel non ha un driver `null` nativo: il pacchetto registra un creator per quel nome così i messaggi si scartano e non finiscono nel log di emergenza.
+
+In questo progetto `config/chikara.php` riporta anche `log.enabled` e `log.retention`, con gli stessi valori del pacchetto. Per questa API non è stata aggiunta una chiave di configurazione nuova; `config/logging.php` e `config/chikara.php` dell’applicazione non sono stati modificati.
+
+La classe `Chikara` espone cinque metodi statici che scrivono sul canale già registrato (`Chikara\Logging\Channel::NAME`, valore `chikara`), equivalenti a `Log::channel('chikara')` con il livello indicato:
+
+- `Chikara::logDebug(string|\Stringable $message, array $context = []): void` — livello `debug`
+- `Chikara::logInfo(string|\Stringable $message, array $context = []): void` — livello `info`
+- `Chikara::logWarning(string|\Stringable $message, array $context = []): void` — livello `warning`
+- `Chikara::logError(string|\Stringable $message, array $context = []): void` — livello `error`
+- `Chikara::log(string|\Stringable $message, array $context = []): void` — livello preso da `logging.channels.chikara.level`; se la chiave manca, il fallback è `debug`. Oggi il canale attivo ha livello `debug` (come sopra).
+
+Con `chikara.log.enabled` a `false` i metodi chiamano comunque il canale a driver `null`: non scrivono file e non lanciano eccezioni, come `Log::channel('chikara')`.
 
 Logo e nome stanno nel config. La skin non li contiene.
 
@@ -238,80 +262,90 @@ Il login riuscito rigenera la sessione e va a `redirect()->intended(route('dashb
 
 Per lo slug `warehouses` i nomi sono `chikara.warehouses.{azione}`. L’ordine nel file conta: i path fissi stanno prima di `{id}`.
 
-| Metodo e path | Metodo del controller | Nome |
+| Metodo e path | Controller | Nome |
 | --- | --- | --- |
-| `GET {slug}/data` | `data` | `chikara.{slug}.data` |
-| `GET {slug}` | `list` | `chikara.{slug}.list` |
-| `GET {slug}/create` | `create` | `chikara.{slug}.create` |
-| `POST {slug}` | `store` | `chikara.{slug}.store` |
-| `GET {slug}/{id}/edit` | `edit` | `chikara.{slug}.edit` |
-| `PUT` o `PATCH {slug}/{id}` | `update` | `chikara.{slug}.update` |
-| `DELETE {slug}/{id}/soft` | `softDelete` | `chikara.{slug}.softDelete` |
-| `DELETE {slug}/{id}` | `delete` | `chikara.{slug}.delete` |
-| `GET {slug}/{id}` | `show` | `chikara.{slug}.show` |
+| `GET {slug}/list` | `{Classe}ListController` | `chikara.{slug}.list` |
+| `GET {slug}/view/list` | `{Classe}ViewListController` | `chikara.{slug}.view.list` |
+| `GET {slug}/create` | `{Classe}CreateController` | `chikara.{slug}.create` |
+| `GET {slug}/view/create` | `{Classe}ViewCreateController` | `chikara.{slug}.view.create` |
+| `POST {slug}/store` | `{Classe}StoreController` | `chikara.{slug}.store` |
+| `GET {slug}/edit/{id}` | `{Classe}EditController` | `chikara.{slug}.edit` |
+| `GET {slug}/view/edit/{id}` | `{Classe}ViewEditController` | `chikara.{slug}.view.edit` |
+| `PUT` o `PATCH {slug}/update/{id}` | `{Classe}UpdateController` | `chikara.{slug}.update` |
+| `PATCH {slug}/inline/{id}` | `{Classe}UpdateController@inline` | `chikara.{slug}.inline` |
+| `DELETE {slug}/soft-delete/{id}` | `{Classe}SoftDeleteController` | `chikara.{slug}.soft-delete` |
+| `DELETE {slug}/delete/{id}` | `{Classe}DeleteController` | `chikara.{slug}.delete` |
+| `GET {slug}/show/{id}` | `{Classe}ShowController` | `chikara.{slug}.show` |
+| `GET {slug}/view/show/{id}` | `{Classe}ViewShowController` | `chikara.{slug}.view.show` |
 
 Il parametro si chiama `{id}` ed è una stringa. Non c’è implicit binding. Il controller cerca con la chiave primaria del modello (`warehouse_id` per i magazzini).
 
-`bootstrap/app.php` rende JSON le risposte di errore quando il path è `api/*`, la richiesta si aspetta JSON, oppure è ajax. L’endpoint `data` è ajax e quindi riceve JSON.
+`bootstrap/app.php` rende JSON le risposte di errore quando il path è `api/*`, la richiesta si aspetta JSON, oppure è ajax. L’endpoint `list` è ajax e quindi riceve JSON. Gli endpoint `view/*` disegnano le pagine.
 
-## Controller di risorsa
+## Entity e controller
 
-La classe dell’applicazione estende `Chikara\Http\Controllers\ResourceController`. Il costruttore chiama `initialize()`. Le proprietà si assegnano lì, non con metodi getter.
+L'entity, `app/Entities/{Classe}Entity.php`, implementa `Chikara\Http\Entities\Screen`. Descrive il soggetto: slug, modello, motore di lista, permesso, Form Request, operazioni, etichette, campi e layout. Non disegna pagine e non risponde alle rotte.
 
-```php
-protected function initialize(): void
-{
-    $this->slug = 'warehouses';
-    $this->model = Warehouse::class;
-    $this->dataTable = WarehouseDataTable::class;
-    $this->singular = 'Magazzino';
-    $this->plural = 'Magazzini';
-}
-```
+Ogni verbo e ogni pagina è un controller invocabile che estende l’astratto di Chikara e dichiara solo `entity()`. Gli stub sono `packages/chikara/stubs/entities/entity.stub` e `operation.controller.stub`.
 
-| Proprietà | Ruolo |
+| File | Astratto |
 | --- | --- |
-| `$slug` | Segmento URL e parte centrale del nome rotta `chikara.{slug}.{azione}`. |
-| `$model` | Class-string Eloquent. `newModel()` fa `new $class`. |
-| `$dataTable` | Class-string risolta con `app()`. |
-| `$singular` | Titolo di scheda, crea e modifica. |
-| `$plural` | Titolo della lista. |
+| `app/Http/Entities/{Classe}/{Classe}ListController.php` | `Chikara\Http\Entities\ListController` |
+| `.../ShowController.php` | `ShowController` |
+| `.../CreateController.php` | `CreateController` |
+| `.../StoreController.php` | `StoreController` |
+| `.../EditController.php` | `EditController` |
+| `.../UpdateController.php` | `UpdateController` |
+| `.../DeleteController.php` | `DeleteController` |
+| `.../SoftDeleteController.php` | `SoftDeleteController` |
+| `app/Http/Entities/{Classe}/View/{Classe}ViewListController.php` | `Chikara\Http\Entities\View\ViewListController` |
+| `.../ViewShowController.php` | `ViewShowController` |
+| `.../ViewCreateController.php` | `ViewCreateController` |
+| `.../ViewEditController.php` | `ViewEditController` |
 
-Metodi che la schermata implementa:
+I verbi `list`, `show`, `create` e `edit` rispondono JSON. `store`, `update`, `delete` e `soft-delete` reindirizzano. `view/*` rendono le viste piene. `inline` sta su `UpdateController`.
 
-| Metodo | Obbligo | Ruolo |
-| --- | --- | --- |
-| `initialize()` | astratto | Assegna le cinque proprietà. |
-| `fields()` | astratto | Elenco di `Chikara\Form\Field` per form e scheda. |
-| `layout()` | opzionale, default `null` | Stringa schema della disposizione dei campi in crea e modifica. |
-| `permission()` | opzionale, default `null` | Un permesso Spatie per tutta la schermata. |
-| `abilities()` | opzionale | Mappa operazione → permesso. Il default usa `permission()` per tutte. |
-| `formRequest()` | opzionale, default `null` | Class-string della Form Request. |
-| `query()` | opzionale | Query di lettura e scrittura del controller. Il default è `newModel()->newQuery()`. |
+| Metodo di `Screen` | Ruolo |
+| --- | --- |
+| `slug()` | Segmento URL e parte centrale del nome rotta `chikara.{slug}.{azione}`. |
+| `model()` | Class-string Eloquent. |
+| `listing()` | Class-string di `Chikara\Http\Lists\Engine`, risolta con `app()`. |
+| `permission()` | Un permesso Spatie per tutta la schermata. `null` consente ogni operazione a chi è autenticato. |
+| `formRequest()` | Class-string della Form Request, oppure `null`. |
+| `operations()` | Elenco di operazioni consentite. `null` le consente tutte. |
+| `singular()` / `plural()` | Titolo di scheda e form, titolo della lista. |
+| `fields()` | Elenco di `Chikara\Form\Field` per form e scheda. |
+| `layout()` | Stringa schema della disposizione, oppure `null`. |
 
-`permission()` a `null` rende consentite tutte le operazioni: `Authorizes::can(null)` ritorna vero. Le rotte restano dietro l’autenticazione. Un permesso inesistente è negato e non produce un 500.
+`abilities()` riconosce le chiavi `list`, `create`, `update`, `delete`, `softDelete`, `show`. Il default usa `permission()` per tutte. Per permessi diversi si sovrascrive `abilities()` sull’astratto `Operation`. `store` usa l’abilità `create`. `list` usa l’abilità `list`.
 
-`abilities()` riconosce le chiavi `list`, `create`, `update`, `delete`, `softDelete`, `show`. Per dare permessi diversi alle operazioni si sovrascrive questo metodo. `store` usa l’abilità `create`. `data` usa l’abilità `list`.
+### Azioni dell’astratto
 
-### Azioni pubbliche
-
-I metodi pubblici sono `list`, `data`, `create`, `store`, `show`, `edit`, `update`, `delete`, `softDelete`. Si sovrascrivono quando la schermata deve fare qualcosa di diverso. Il controller dei magazzini li riscrive tutti e chiama `parent`, così il file mostra l’intera superficie. Chiamare `parent` è il comportamento standard.
+`Chikara\Http\Entities\Operation` non è una rotta. I controller di verbo e di pagina lo estendono. Non importa Yajra né `DatatablesAdapter`.
 
 | Azione | Cosa fa |
 | --- | --- |
-| `list` | Autorizza `list`. Costruisce la DataTable, passa a `chikara::resource.index` colonne visibili, filtri delle colonne visibili, URL dati e URL delle azioni consentite. |
-| `data` | Autorizza `list`. Ritorna `$this->makeDataTable()->ajax()`. |
-| `create` | Autorizza `create`. Form vuoto, griglia da `layout()` se c’è, `POST` verso `store`. |
-| `store` | Autorizza `create`. Crea con i campi validati e visibili. |
-| `show` | Autorizza `show`. Scheda in sola lettura sui campi visibili. |
-| `edit` | Autorizza `update`. Form compilato, stessa griglia di `create`, `PUT` verso `update`. |
-| `update` | Autorizza `update`. Aggiorna il record trovato. |
-| `delete` | Autorizza `delete`. Se il modello usa `SoftDeletes`, chiama `forceDelete()`. Altrimenti `delete()`. |
-| `softDelete` | Autorizza `softDelete`. Se il modello non usa `SoftDeletes`, risponde 404. Altrimenti chiama `delete()`, che valorizza `deleted_at`. |
+| `table` | Autorizza `list`. Ritorna l'array della tabella. Le `EntityAction` passate come argomenti entrano nell'header, accanto a quelle dell'entity. |
+| `rows` | Autorizza `list`. Se il motore non implementa `Chikara\Http\Lists\ServesRows`, risponde 404. Altrimenti imposta `Chikara\Http\Lists\Context` sulla richiesta e ritorna `rows()`. |
+| `form` | Autorizza `create`, oppure `update` se riceve un id. Ritorna campi, disposizione, URL e metodo. |
+| `record` | Autorizza `show`. Ritorna titolo, modello e campi visibili. |
+| `inlineRecord` | Autorizza `update`. Se il motore non implementa `Chikara\Http\Lists\EditsCells`, risponde 404. Altrimenti `saveCell()` sul modello trovato con `find()`. |
+| `storeRecord` | Autorizza `create`. Crea con i campi validati e visibili. |
+| `updateRecord` | Autorizza `update`. Aggiorna il record trovato. |
+| `deleteRecord` | Autorizza `delete`. Se il modello usa `SoftDeletes`, chiama `forceDelete()`. Altrimenti `delete()`. |
+| `softDeleteRecord` | Autorizza `softDelete`. Se il modello non usa `SoftDeletes`, risponde 404. Altrimenti chiama `delete()`, che valorizza `deleted_at`. |
+
+Gli hook `alterFields`, `alterQuery`, `alterAttributes`, `saved`, `deleting` e `headerActions` partono dall’identità. Si sovrascrivono sul controller del verbo o della pagina.
 
 `find()` esegue `query()->where(chiavePrimaria, $id)->firstOrFail()`. Un record soft-deleted non viene trovato, perché la query Eloquent lo esclude.
 
-La query della lista è `query()` della DataTable. La query di scheda, crea, modifica e cancellazione è `query()` del controller. Sono due metodi. Un vincolo che deve valere in entrambi i posti si scrive in entrambi, oppure si mette un global scope sul modello.
+`listingContext()` passa al motore il titolo plurale, `query()` e gli URL già filtrati dai permessi: le pagine `view.create`, `view.show` e `view.edit`, la cancellazione `soft-delete` o `delete`, il JSON `list` e `inline`, con `__ID__` dove serve. Non passa colonne, filtri, classi o `responsivePriority`.
+
+`ViewListController` chiama `table(...headerActions())` e disegna `chikara::entity.index`. Le azioni di `headerActions()` si sommano all'header dell'entity. `blank()` apre il link in una nuova scheda.
+
+Il form della pagina scrive `return_index`, `return_stay` e `return_create` verso le pagine `view.list`, `view.edit` e `view.create`. Dopo `store` e `update` il redirect va all'URL scelto da `after`, se appartiene all'host della richiesta. `__ID__` diventa la chiave del record salvato. `delete` e `soft-delete` usano `return` se c'è, altrimenti la pagina precedente sullo stesso host.
+
+La query della lista, con motore DataTables, è `query()` della classe che estende `DatatablesAdapter`. La query di scheda, crea, modifica e cancellazione è `query()` del controller. Sono due metodi. Un vincolo che deve valere in entrambi i posti si scrive in entrambi, oppure si mette un global scope sul modello.
 
 Dopo `store` e `update` il campo `after` del form decide il redirect:
 
@@ -333,15 +367,19 @@ La lista si costruisce come descritto in `packages/chikara/docs/tabella/`. Ogni 
 
 | Aspetto | File | Cosa ci si trova |
 | --- | --- | --- |
-| Colonne | [tabella/colonne.md](tabella/colonne.md) | `columns()`, `query()`, le chiavi di `column()`, relazione, colonna calcolata. |
-| Permessi | [tabella/permessi.md](tabella/permessi.md) | Schermata (`permission`, `abilities`), colonna, matita, campo di form, menu, Form Request. |
-| Filtri | [tabella/filtri.md](tabella/filtri.md) | Testo, numero, data, elenco, `logic`, ricerca globale, stato. |
+| Colonne e azioni | [tabella/colonne.md](tabella/colonne.md) | `entity()` o `columns()`/`query()`, opzioni colonna, `EntityAction`, default azioni. |
+| Permessi | [tabella/permessi.md](tabella/permessi.md) | Schermata (`permission`, `abilities`), colonna, `see`, export dell'entity, matita, campo di form, menu, Form Request. |
+| Filtri | [tabella/filtri.md](tabella/filtri.md) | `column(filter)` o `listFilters`, contenitore `options`, `logic`, `select`/`boolean` → `list`. |
 | Render e locale | [tabella/render.md](tabella/render.md) | Testo e HTML della cella, date e numeri nella lingua dell’utente. |
 | Ordinamento | [tabella/ordinamento.md](tabella/ordinamento.md) | `orderable`, ordine iniziale, colonna calcolata, ordinare una relazione. |
-| Export | [tabella/export.md](tabella/export.md) | Copia, CSV, Excel, stampa, colonne escluse, valore esportato. |
+| Export | [tabella/export.md](tabella/export.md) | `crud.export`, `:export`, `data-chikara-export`, colonne escluse, valore esportato. |
 | Editing inline | [tabella/editing.md](tabella/editing.md) | Tipi, editor a classe, finestre, eventi, salvataggio. |
 
-La classe estende `Chikara\DataTables\ResourceTable` e implementa `columns()` e `query()`. Il controller la nomina in `$dataTable`.
+Il contratto lista sta in `Chikara\Http\Lists`: `Engine` (`page(Context)`), `ServesRows` (`rows(Request)`), `EditsCells` (`saveCell(Request, Model)`). Il controller assegna `$listing` a una class-string che implementa almeno `Engine`.
+
+Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`, che implementa le tre interfacce. Una schermata con entity lo estende e implementa solo `entity()`. Una schermata scritta a mano implementa `columns()` e `query()`. `page()` rende `chikara::entity.index`; `rows()` è l’ajax; `saveCell()` è la modifica in cella (regole per tipo di editor incluse). `Entity`, `Listing` e `EntityList` non cambiano ruolo: il motore li legge quando la schermata nasce da un'entity. Lo scaffolder, per una lista DataTables, genera una sottoclasse di `DatatablesAdapter` e assegna `$this->listing`.
+
+La vista lista usa `<x-chikara.table>` con colonne JSON, filtri, URL dati, URL show/edit/destroy per le tabelle manuali, editor inline e `:export` (boolean). Con lista da entity, `createUrl` nel titolo è sostituito da `headerActions` HTML dall’adapter (`renderHeader()`).
 
 ## Form
 
@@ -368,7 +406,7 @@ La classe estende `Chikara\DataTables\ResourceTable` e implementa `columns()` e 
 
 `visibleFields()` toglie i campi il cui permesso non passa. Quei campi non compaiono nel form, non compaiono in scheda, e il loro nome non entra nei dati passati a `create()` o `update()`.
 
-Lo schema riguarda solo la disposizione in crea e modifica. `fields()` resta il catalogo: tipo, etichetta, `required`, permesso. Accanto a `fields()`, `layout()` è opzionale e ritorna `?string`; sul `ResourceController` il default è `null`. `create` e `edit` passano a `chikara::resource.form` la struttura già risolta da `Chikara\Form\Layout::resolve($this->layout(), $fields)`; la vista non interpreta la stringa.
+Lo schema riguarda solo la disposizione in crea e modifica. `fields()` resta il catalogo: tipo, etichetta, `required`, permesso. Accanto a `fields()`, `layout()` è opzionale e ritorna `?string`; sull'entity il default è `null`. Le pagine `view/create` e `view/edit` passano a `chikara::entity.form` la struttura già risolta da `Chikara\Form\Layout::resolve($this->layout(), $fields)`; la vista non interpreta la stringa.
 
 Nello schema i nomi sono quelli del `Field` (`$name`), case-sensitive, non le etichette. Una riga di testo è una riga del form; le righe vuote si ignorano. `;` separa le colonne. `&` mette i campi affiancati sulla stessa riga, dentro la colonna. `,` impila il gruppo successivo sotto, a tutta la larghezza di quella colonna. Gli spazi intorno ai nomi vengono tagliati. Un `;` o una `,` finale non creano colonna o gruppo vuoto.
 
@@ -386,7 +424,7 @@ Il parser parte dai campi di `visibleFields()`: se `can()` non passa, il campo n
 
 Senza schema (`layout()` a `null` o stringa vuota, quindi `resolve` ritorna `null`) il form ha classe `col-lg-7` e i campi visibili sono impilati. Con schema il form non usa `col-lg-7` e occupa la larghezza del contenuto. Sotto `lg` le colonne vanno in pila; da `lg` in su stanno affiancate con larghezze uguali (`col-12 col-lg`). I gruppi `&` sono una riga annidata con le stesse regole. La scheda `show` non usa lo schema: resta l’elenco etichetta/valore. Salvataggio, menu `after` e Annulla restano sotto la griglia, invariati. Un campo `repeatable` occupa la sua cella come gli altri.
 
-Field Samples (`field-samples`, `ProvaCampiController`) usa questo schema; `notes` è fuori di proposito e finisce in coda a tutta larghezza:
+Field Samples (`field-samples`, `FieldSamplesEntity`) usa questo schema; `notes` è fuori di proposito e finisce in coda a tutta larghezza:
 
 ```
 code;title;quantity&amount,starts_on
@@ -431,7 +469,7 @@ Il salvataggio è un pulsante con menu. Il pulsante invia `after` con l’ultima
 | Salva e continua | `stay` |
 | Salva e nuovo | `create` |
 
-Annulla torna alla lista. I componenti registrati sono `form.input`, `form.select`, `form.date`, `form.money`, `form.switch`, `form.repeatable` e `form.field`. `form.field` è il passaggio dal `Field` alla vista del type: il form della risorsa e la riga ripetibile passano da lì.
+Annulla torna alla lista. I componenti registrati sono `form.input`, `form.select`, `form.date`, `form.money`, `form.switch`, `form.repeatable` e `form.field`. `form.field` è il passaggio dal `Field` alla vista del type: il form dell'entity e la riga ripetibile passano da lì.
 
 La scheda stampa `label` e il valore per ogni campo visibile, senza schema di disposizione. Un booleano stampa `chikara::chikara.yes` o `chikara::chikara.no` (nelle linghe del pacchetto, per esempio Sì/No o Yes/No). `null` e stringa vuota restano vuoti; i valori non «accesi» (tra cui `0` e `false`) stampano il no; `true`, `1`, `'1'`, `'on'` e `'true'` stampano il sì. Una select stampa l’etichetta dell’opzione, se la chiave c’è, altrimenti il valore. Una data stampa `Y-m-d` quando il valore è un `DateTimeInterface` o una stringa che inizia con quella forma; un altro `DateTimeInterface` stampa `Y-m-d H:i:s`. Una riga ripetibile stampa, per ogni riga che è un array, etichetta e valore dei figli visibili. Gli altri tipi stampano il valore. Se l’update è consentito, mostra il link Modifica.
 
@@ -439,7 +477,7 @@ La scheda stampa `label` e il valore per ogni campo visibile, senza schema di di
 
 Topbar e sidebar hanno ciascuna il proprio elenco. Una voce registrata in uno non compare nell’altro e non può essere spostata: la stessa istanza, o un suo figlio, passato all’altro menu solleva `InvalidArgumentException`. `Chikara::flush()` scioglie il legame. Il provider di Chikara lo chiama in `register()`, quindi le registrazioni stanno nel `boot` dell’applicazione.
 
-`Chikara::topbar()` riempie la barra in alto. `Chikara::sidebar()` riempie la colonna a sinistra. `Chikara::menu()` è la topbar: il codice già scritto, e il blocco scritto da `chikara:resource`, continuano a usare quel metodo. `topbarItems()` e `menuItems()` ritornano la topbar. `sidebarItems()` ritorna la sidebar. Registrare due volte la stessa istanza nello stesso menu non la duplica.
+`Chikara::topbar()` riempie la barra in alto. `Chikara::sidebar()` riempie la colonna a sinistra. `Chikara::menu()` è la topbar: il codice già scritto, e il blocco scritto da `chikara:entity`, continuano a usare quel metodo. `topbarItems()` e `menuItems()` ritornano la topbar. `sidebarItems()` ritorna la sidebar. Registrare due volte la stessa istanza nello stesso menu non la duplica.
 
 `config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci dov’erano. Spegnere entrambe lascia il contenuto e una striscia con tema, account e uscita. Il login, da ospite, non mostra né l’una né l’altra.
 
@@ -449,8 +487,8 @@ Chikara::topbar(
         ->icon('building-warehouse')
         ->can('manage_warehouses')
         ->children(
-            MenuItem::make('Elenco', fn () => route('chikara.warehouses.list'))->icon('list'),
-            MenuItem::make('Aggiungi', fn () => route('chikara.warehouses.create'))->icon('plus'),
+            MenuItem::make('Elenco', fn () => route('chikara.warehouses.view.list'))->icon('list'),
+            MenuItem::make('Aggiungi', fn () => route('chikara.warehouses.view.create'))->icon('plus'),
         ),
 );
 
@@ -475,7 +513,7 @@ Da `lg` in su la sidebar è una colonna di 16rem. Il bottone in fondo la comprim
 
 ## Lista nel browser
 
-`chikara::resource.index` non ha un form di filtri sopra la tabella. La tabella porta i dati in `data-chikara-*`. DataTables viene inizializzato su `[data-chikara-table]`.
+`chikara::entity.index` non ha un form di filtri sopra la tabella. La tabella della lista è il componente `<x-chikara.table>` (vista `packages/chikara/resources/views/components/table.blade.php`; `entity/index.blade.php` lo usa). Gli attributi `data-chikara-*` restano sulla tabella che il componente stampa; DataTables viene inizializzato su `[data-chikara-table]`.
 
 Opzioni fisse:
 
@@ -488,16 +526,18 @@ Opzioni fisse:
 | `searchDelay` | `400` |
 | `scrollX` | `true` |
 | `pageLength` | `25` |
-| `ajax` | URL `data` della risorsa |
+| `ajax` | URL `list` dell'entity |
 | `responsive` | non impostato; l’estensione non è installata |
 
 Il layout è `topStart: buttons`, `topEnd: search`, `bottomStart: info`, `bottomEnd: paging`. Non c’è il menu del numero di righe.
 
 Lo stato salvato scrive `data.chikara = 6` e, se ci sono filtri, `data.chikaraFilters`. Al caricamento lo stato si tiene solo se quel valore è `6` e il numero di colonne salvate coincide con quelle della pagina. Uno stato di una versione precedente della tabella viene scartato.
 
-I bottoni e le colonne che entrano nel file sono in [tabella/export.md](tabella/export.md). Azzera filtri, se c’è almeno un filtro di colonna, svuota confronti e tendine e ridisegna. Non tocca la ricerca globale né l’ordinamento.
+Copia, CSV, Excel e Stampa compaiono solo con `data-chikara-export="1"` (da `:export` sul componente). Dettagli e permesso `crud.export` sono in [tabella/export.md](tabella/export.md). Colonne resta, salvo `data-chikara-colvis="0"` (`:colvis="false"` sul componente). Azzera filtri compare se `data-chikara-filters` non è vuoto: svuota confronti e tendine e ridisegna, senza toccare la ricerca globale né l’ordinamento. La pagina può passare `filters` vuoto o senza alcune colonne: spariscono quei controlli, e con l’elenco vuoto sparisce anche Azzera filtri. Il JSON `list` continua ad applicare un filtro se la richiesta lo porta.
 
-Se almeno uno tra scheda, modifica e cancellazione è consentito, il JS aggiunge in coda la colonna Azioni. `data` è `id`, non è ordinabile né ricercabile, classi `text-end text-nowrap chikara-actions chikara-no-export chikara-no-print`. I bottoni stanno a destra. L’ordine è Scheda, Modifica, Elimina. Elimina è un form `POST` con `_method=DELETE` e il token CSRF. Il confirm usa `chikara::chikara.delete_confirm` («Eliminare questo record?»).
+Lista **da entity**: la colonna Azioni e i pulsanti con icone Tabler arrivano dal server se `actions()` o il default CRUD producono azioni visibili. Il layout è `ActionGroup` (pulsanti in fila) salvo override di `actionGroup()` con `ActionGroupDropdown` (menu a tendina). Vedi [tabella/colonne.md](tabella/colonne.md).
+
+Lista **scritta a mano**: se la tabella non ha già una colonna con classe `chikara-actions` e almeno uno tra `data-chikara-show`, `data-chikara-edit` e `data-chikara-destroy` è impostato, il JS aggiunge in coda la colonna Azioni con etichette testuali. `data` è `id`, non è ordinabile né ricercabile, classi `text-end text-nowrap chikara-actions chikara-no-export chikara-no-print`. L’ordine è Scheda, Modifica, Elimina. Elimina è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. Il confirm usa `data-chikara-confirm` (`chikara::chikara.delete_confirm`).
 
 Le etichette di DataTables sono italiane quando `document.documentElement.lang` inizia con `it`. Altrimenti sono quelle inglesi. Date, numeri e nomi del calendario seguono la locale dell’utente, anche quando le etichette restano in inglese: vedi [tabella/render.md](tabella/render.md).
 
@@ -513,27 +553,27 @@ Pagine 403, 404 e 419 del pannello: `Chikara\Exceptions\Renderer` le disegna con
 
 Le stringhe del pannello stanno in `packages/chikara/lang/it/chikara.php` e `lang/en/chikara.php`, gruppo `chikara::chikara`. Il codice le legge con `__('chikara::chikara.chiave')`.
 
-## Comando `chikara:resource`
+## Comando `chikara:entity`
 
 Crea una risorsa a partire da una tabella già migrata. Non accetta argomenti: le domande arrivano una dopo l’altra.
 
 | Domanda | Risposta |
 | --- | --- |
 | `Tabella` | Elenco numerato delle tabelle del database, su tre colonne. Si risponde con il numero o con il nome. |
-| `Nome della risorsa` | Etichetta singolare, per esempio `Prova campi`. Diventa la classe `ProvaCampi`. |
+| `Nome dell'entity` | Etichetta singolare, per esempio `Prova campi`. Diventa la classe `ProvaCampi`. |
 | `Slug` | Segmento URL, minuscolo con trattini, per esempio `field-samples`. `login`, `password` e `account` sono riservati. Il titolo plurale del menu è lo slug reso leggibile: `Field Samples`. |
-| `Serve la lista (DataTable)?` | Sì crea la DataTable, le rotte `data` e `list`, e la voce Elenco. |
+| `Serve la lista (DataTable)?` | Sì crea la DataTable, le rotte `list` e `view/list`, e la voce Elenco. |
 | `Cosa serve del CRUD?` | Scelta multipla: Scheda, Crea, Modifica, Cancella. Spazio seleziona, invio conferma. Invio senza scelte non crea il CRUD. |
 
 Se la lista è no e non si sceglie nessuna operazione, il comando non scrive nulla. Se si sceglie almeno un’operazione e la lista è no, la lista viene creata lo stesso: scheda, form e cancellazione tornano all’elenco.
 
-Scheda crea la rotta `show` e i campi in sola lettura. Crea aggiunge `create`, `store` e la voce Aggiungi. Modifica aggiunge `edit` e `update`. Crea e modifica insieme usano la Form Request. Cancella aggiunge `delete` e, se la tabella ha `deleted_at`, anche `softDelete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
+Scheda crea i controller `show` e `view/show` e i campi in sola lettura. Crea aggiunge `create`, `view/create`, `store` e la voce Aggiungi. Modifica aggiunge `edit`, `view/edit`, `update` e `inline`. Crea e modifica insieme usano la Form Request. Cancella aggiunge `delete` e, se la tabella ha `deleted_at`, anche `soft-delete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
 
-I file, se non esistono già, sono `app/Models/{Classe}.php`, `app/DataTables/{Classe}DataTable.php`, `app/Http/Controllers/Admin/{Classe}Controller.php` e, con crea o modifica, `app/Http/Requests/{Classe}Request.php`. Le rotte si inseriscono nel gruppo autenticato di `routes/chikara.php`, con i path fissi prima di `{id}`. Il menu si aggiunge nella topbar, in `AppServiceProvider::boot`, con `Chikara::menu()`. Uno slug già presente nelle rotte, o un file già presente, ferma il comando prima di scrivere.
+I file, se non esistono già, sono `app/Models/{Classe}.php`, `app/Entities/{Classe}Entity.php`, `app/Http/Entities/{Classe}/` con un controller per verbo, `app/Http/Entities/{Classe}/View/` con un controller per pagina, `app/DataTables/{Classe}DataTable.php` e, con crea o modifica, `app/Http/Requests/{Classe}Request.php`. Le rotte si inseriscono nel gruppo autenticato di `routes/chikara.php`. Il menu si aggiunge nella topbar, in `AppServiceProvider::boot`, con `Chikara::menu()`, e punta a `view.list` e `view.create`. Uno slug già presente nelle rotte, o un file già presente, ferma il comando prima di scrivere.
 
-La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano campi. `deleted_at` aggiunge `SoftDeletes` e, se si è scelta la cancellazione, la rotta `softDelete`. Una chiave primaria diversa da `id` viene dichiarata sul modello. Se la chiave non è autoincrement, il modello ha `$incrementing = false`.
+La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano campi. `deleted_at` aggiunge `SoftDeletes` e, se si è scelta la cancellazione, la rotta `soft-delete`. Una chiave primaria diversa da `id` viene dichiarata sul modello. Se la chiave non è autoincrement, il modello ha `$incrementing = false`.
 
-Il permesso non viene impostato: `permission()` resta quello del controller base, quindi `null`, e la risorsa è aperta a chi è autenticato. `authorize()` della Form Request chiede solo un utente.
+Il permesso non viene impostato: `permission()` dell'entity è `null`, e la risorsa è aperta a chi è autenticato. `authorize()` della Form Request chiede solo un utente.
 
 | Colonna | Campo | Regola |
 | --- | --- | --- |
@@ -551,7 +591,7 @@ Il permesso non viene impostato: `permission()` resta quello del controller base
 
 Una colonna non nullable è `required`. Una nullable ha `nullable`. Il filtro segue il tipo della colonna: testo per `varchar`, `char`, `text` e `json`; numero per gli interi e per gli importi; data per `date`, `datetime` e `timestamp`; elenco per `tinyint(1)` e per gli `enum`, con le stesse opzioni del form. `time` non ha un filtro. Numero e data includono «Compreso tra».
 
-Se manca almeno una fra scheda, crea, modifica e cancella, il controller consente solo `list` e le operazioni scelte. La lista non cerca le rotte assenti. Con tutte e quattro le operazioni il controller non sovrascrive `allows()`.
+Se manca almeno una fra scheda, crea, modifica e cancella, `operations()` dell'entity elenca solo `list` e le operazioni scelte. Con tutte e quattro, `operations()` ritorna `null`.
 
 ## Non implementato
 
@@ -559,7 +599,6 @@ Questi pezzi sono assenti. Una schermata non li simula dentro il proprio control
 
 - Select2, ricerca ajax
 - un filtro per le colonne `time`
-- un’abilità che nasconde i bottoni Copia, CSV, Excel e Stampa: li vede chi può aprire la lista
 - una chiave di `column()` per l’ordine iniziale: a stato vuoto parte la prima colonna, crescente
 - un permesso sull’editor a classe, distinto dal permesso della colonna
 - azioni di massa, modal di create e update
@@ -576,20 +615,21 @@ File dell’applicazione:
 | --- | --- |
 | `app/Models/Warehouse.php` | Tabella `warehouses`, chiave `warehouse_id`, `SoftDeletes`, fillable `warehouse_reference` e `warehouse_name`. |
 | `app/DataTables/WarehouseDataTable.php` | Due colonne testuali, entrambe con filtro `text`. |
-| `app/Http/Controllers/Admin/WarehouseController.php` | Slug, modello, DataTable, etichette, permesso, Form Request, campi, override che chiamano `parent`. |
+| `app/Entities/WarehouseEntity.php` | Slug, modello, `WarehouseDataTable`, etichette, permesso, Form Request, campi. |
+| `app/Http/Entities/Warehouse/` | Un controller per verbo. Le pagine stanno in `View/`. |
 | `app/Http/Requests/WarehouseRequest.php` | `authorize()` su `manage_warehouses`. Reference obbligatorio, nome obbligatorio fra 5 e 255 caratteri. |
-| `routes/chikara.php` | Le nove rotte della tabella sopra, path fissi prima di `{id}`. |
+| `routes/chikara.php` | Le rotte della tabella sopra. |
 | `app/Providers/AppServiceProvider.php` | Topbar: Magazzini, con icone, permesso `manage_warehouses`, ed Elenco e Aggiungi. Sidebar: Pannello. |
 
 URL, con prefisso `admin`:
 
-- lista `GET /admin/warehouses`
-- JSON `GET /admin/warehouses/data`
-- crea `GET /admin/warehouses/create` e `POST /admin/warehouses`
-- scheda `GET /admin/warehouses/{id}`
-- modifica `GET /admin/warehouses/{id}/edit` e `PUT /admin/warehouses/{id}`
-- soft delete `DELETE /admin/warehouses/{id}/soft`
-- hard delete `DELETE /admin/warehouses/{id}`
+- lista `GET /admin/warehouses/view/list`
+- JSON `GET /admin/warehouses/list`
+- crea `GET /admin/warehouses/view/create` e `POST /admin/warehouses/store`
+- scheda `GET /admin/warehouses/view/show/{id}`
+- modifica `GET /admin/warehouses/view/edit/{id}` e `PUT /admin/warehouses/update/{id}`
+- soft delete `DELETE /admin/warehouses/soft-delete/{id}`
+- hard delete `DELETE /admin/warehouses/delete/{id}`
 
 Il bottone Elimina della lista chiama il soft delete. Il record sparisce dalle query normali e conserva `deleted_at`. La rotta `delete` esiste e fa `forceDelete()`.
 
@@ -599,4 +639,4 @@ I test di questa schermata stanno in `tests/Feature/WarehouseScreenTest.php` e `
 
 Un filtro di colonna, nei test, si manda come `columns[i][columnControl][search]` con `logic` `contains` e `type` `text`.
 
-Il test dei permessi di colonna costruisce una `ResourceTable` anonima, senza toccare le colonne dei magazzini. L’utente senza ruolo `desk` e senza `manage_warehouses` non vede la colonna. Con il permesso, o con il ruolo, la vede. Il ruolo e il permesso vanno assegnati prima di chiamare `columns()`.
+Il test dei permessi di colonna costruisce una `DatatablesAdapter` anonima, senza toccare le colonne dei magazzini. L’utente senza ruolo `desk` e senza `manage_warehouses` non vede la colonna. Con il permesso, o con il ruolo, la vede. Il ruolo e il permesso vanno assegnati prima di chiamare `columns()`.

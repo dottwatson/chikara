@@ -35,7 +35,11 @@ $this->column('status', [
 | una sottoclasse di `Chikara\DataTables\InlineEditor` | La classe disegna il controllo e salva il valore. |
 | array | `type`, `options`, `permission`, `permissions`. |
 
-`false` e `null` lasciano la cella in sola lettura.
+`false` lascia la cella in sola lettura.
+
+Su una colonna **entity** legata a un campo, `editor` non impostato equivale a `null` e attiva l’editor di default (come `true` in `column()` manuale). Su una colonna `Column::custom`, il default è `false`: nessuna matita finché non si passa una class-string o non si riattiva con `editor()` dopo aver forzato il tipo.
+
+`EntityList` imposta `editor` a `false` se il campo non è `manageable`, se `manage` non passa, o se `crud.update` non passa, anche quando la colonna dichiara un editor.
 
 | Colonna, quando il tipo non è scritto | Controllo |
 | --- | --- |
@@ -52,7 +56,7 @@ $this->column('status', [
 
 Si modifica solo una colonna segnata `editable` e presente in `$fillable`. Una colonna calcolata non si salva: la richiesta viene rifiutata.
 
-`permission` e `permissions` nell’array sono quelli di [Permessi](permessi.md). Se l’utente non li ha, la matita non c’è e il salvataggio viene rifiutato. L’abilità `update` della risorsa resta necessaria.
+`permission` e `permissions` nell’array sono quelli di [Permessi](permessi.md). Se l’utente non li ha, la matita non c’è e il salvataggio viene rifiutato. L’abilità `update` dell'entity resta necessaria.
 
 ## Editor proprio
 

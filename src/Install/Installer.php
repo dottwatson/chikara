@@ -8,6 +8,10 @@ class Installer
 
     public const JS = 'vendor/dottwatson/chikara/resources/js/chikara.js';
 
+    public const DATATABLES_CSS = 'vendor/dottwatson/chikara/resources/css/datatables.css';
+
+    public const DATATABLES_JS = 'vendor/dottwatson/chikara/resources/js/datatables.js';
+
     public function routesStub(): string
     {
         $stub = dirname(__DIR__, 2).'/stubs/routes/chikara.php';
@@ -117,7 +121,7 @@ class Installer
             $contents = $this->addSkinInputs($contents);
         }
 
-        return $contents;
+        return $this->addDatatablesInputs($contents);
     }
 
     private function addSkinInputs(string $contents): string
@@ -152,6 +156,25 @@ JS;
         }
 
         return $contents;
+    }
+
+    private function addDatatablesInputs(string $contents): string
+    {
+        if (str_contains($contents, self::DATATABLES_JS)) {
+            return $contents;
+        }
+
+        $needle = "'".self::JS."'";
+
+        if (! str_contains($contents, $needle)) {
+            return $contents;
+        }
+
+        return str_replace(
+            $needle,
+            $needle.",\n                '".self::DATATABLES_CSS."',\n                '".self::DATATABLES_JS."'",
+            $contents,
+        );
     }
 
     private function addRequestImport(string $contents): string

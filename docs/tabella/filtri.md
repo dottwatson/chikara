@@ -1,6 +1,8 @@
 # Filtri
 
-`filter` aggiunge un campo sotto l’intestazione della colonna. Senza questa chiave la colonna resta, e la ricerca in alto continua a interrogarla finché `searchable` è `true`.
+## Tabella scritta a mano
+
+`filter` in `column()` aggiunge un campo sotto l’intestazione della colonna. Senza questa chiave la colonna resta, e la ricerca in alto continua a interrogarla finché `searchable` è `true`.
 
 ```php
 $this->column('title', [
@@ -21,13 +23,46 @@ $this->column('title', [
 
 L’etichetta del filtro è `label` della colonna. Se la colonna è nascosta da un permesso, il filtro non c’è.
 
-Una colonna ora (`time`) non ha un filtro. Anche lo scaffold non gliene assegna uno.
+## Filtri da entity
+
+In `listFilters(Filters $filters)` si configura un filtro per colonna listable che ha un tipo filtro (default da `ColumnType` del campo). Si chiama `$filters->filter('nome_campo')`.
+
+| Metodo su `Filter` | Se non si chiama | Effetto |
+| --- | --- | --- |
+| `type(string)` | tipo da `ColumnType::filterType()` del campo | `text`, `number`, `date`, `select`, `boolean`, `relation`. Valore vuoto solleva `InvalidArgumentException`. |
+| `label(string)` | etichetta della colonna | Etichetta sotto l’intestazione. Vuoto solleva `InvalidArgumentException`. |
+| `options(array)` | relation: `relation` e `model`; altri tipi: `[]` | Contenitore opzioni aggiuntive. Le voci della tendina stanno nella chiave `options` dentro questo array. La chiave `logic`, se presente, deve essere una `Closure`. |
+
+Esempio tendina:
+
+```php
+$filters->filter('status')->type('select')->options([
+    'options' => [
+        'draft' => 'Bozza',
+        'published' => 'Pubblicato',
+    ],
+]);
+```
+
+`logic` personalizzata:
+
+```php
+$filters->filter('title')->options([
+    'logic' => function ($query, string $type, string $name, string $condition, string|array|null $value): void {
+        $query->where($name, 'like', '%'.$value.'%');
+    },
+]);
+```
+
+`EntityList` non cambia il tipo dichiarato; `DatatablesAdapter` in tabella traduce `select` e `boolean` in `list`. `relation` diventa `list` solo se il contenitore ha chiave `options` con un array di voci. Tipo non traducibile: nessun filtro in pagina per quella colonna.
+
+Il placeholder del filtro in tabella, se non è nel contenitore, è l’etichetta della colonna.
 
 ## Cosa vede chi usa la lista
 
 Testo, numero e data hanno un menu di confronto e, sotto, i valori.
 
-| Tipo | Si applica | Voci |
+| Tipo in tabella | Si applica | Voci |
 | --- | --- | --- |
 | `text` | con Invio nel campo; il menu applica subito | contiene, non contiene, uguale, diverso, inizia con, finisce con, vuoto, non vuoto |
 | `number` | con Invio | uguale, diverso, maggiore, maggiore o uguale, minore, minore o uguale, compreso tra, vuoto, non vuoto |
@@ -53,6 +88,8 @@ $this->column('status', [
 ]);
 ```
 
+Una colonna `time` non ha un filtro. Anche lo scaffold non gliene assegna uno.
+
 ## Filtro proprio
 
 `logic` sostituisce il confronto predefinito di quella colonna. Il campo in pagina resta quello del `type`. La closure parte quando il filtro ha un valore. Con il campo vuoto, o con la tendina su Tutti, non parte. La ricerca in alto non passa da questa closure: su quella colonna resta «contiene», insieme alle altre colonne ricercabili.
@@ -75,7 +112,7 @@ Il ritorno si ignora. I vincoli si scrivono sulla query ricevuta.
 | Compreso tra | `between` | array `[from, to]`. L’estremo vuoto è `''` |
 | Elenco | `in` | array dei valori segnati |
 
-`$type` è il tipo dichiarato nel filtro.
+`$type` è il tipo usato in tabella (`list` per select/boolean da entity).
 
 ## Ricerca e memoria
 

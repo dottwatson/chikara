@@ -1,0 +1,62 @@
+<?php
+
+namespace {{ namespace }}\Entities;
+
+use {{ modelNamespace }}\{{ model }};
+{{ uses }}
+use Chikara\Http\Entities\Screen;
+
+class {{ entity }}Entity implements Screen
+{
+    public static function slug(): string
+    {
+        return {{ slug }};
+    }
+
+    public static function model(): string
+    {
+        return {{ model }}::class;
+    }
+
+    public static function listing(): string
+    {
+        return {{ listing }}::class;
+    }
+
+    public static function permission(): ?string
+    {
+        return {{ permission }};
+    }
+
+    public static function formRequest(): ?string
+    {
+        return {{ formRequest }};
+    }
+
+    public static function operations(): ?array
+    {
+        return {{ operations }};
+    }
+
+    public function singular(): string
+    {
+        return {{ singular }};
+    }
+
+    public function plural(): string
+    {
+        return {{ plural }};
+    }
+
+    public function fields(): array
+    {
+        return [
+{{ fields }}
+        ];
+    }
+
+    public function layout(): ?string
+    {
+        return {{ layout }};
+    }
+}

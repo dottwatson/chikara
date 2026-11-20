@@ -33,4 +33,12 @@ return [
 
     'sidebar' => true,
 
+    /*
+    | Canale di log del pacchetto. La retention è il numero di file giornalieri tenuti.
+    */
+    'log' => [
+        'enabled' => true,
+        'retention' => 14,
+    ],
+
 ];

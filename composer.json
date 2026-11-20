@@ -6,14 +6,19 @@
     "version": "0.1.0",
     "require": {
         "php": "^8.3",
-        "illuminate/support": "^13.0",
-        "yajra/laravel-datatables-html": "^13.0",
-        "yajra/laravel-datatables-oracle": "^13.0"
+        "illuminate/support": "^13.0"
+    },
+    "suggest": {
+        "yajra/laravel-datatables-html": "HTML builder used by Chikara\\DataTables\\DatatablesAdapter.",
+        "yajra/laravel-datatables-oracle": "Server-side engine used by Chikara\\DataTables\\DatatablesAdapter."
     },
     "autoload": {
         "psr-4": {
             "Chikara\\": "src/"
-        }
+        },
+        "files": [
+            "src/helpers.php"
+        ]
     },
     "extra": {
         "laravel": {

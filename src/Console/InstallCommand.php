@@ -163,7 +163,14 @@ class InstallCommand extends Command
     {
         $manifest = base_path('public/build/manifest.json');
 
-        return is_file($manifest) && str_contains((string) file_get_contents($manifest), Installer::JS);
+        if (! is_file($manifest)) {
+            return false;
+        }
+
+        $contents = (string) file_get_contents($manifest);
+
+        return str_contains($contents, Installer::JS)
+            && str_contains($contents, Installer::DATATABLES_JS);
     }
 
     /**

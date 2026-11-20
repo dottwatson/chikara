@@ -1,0 +1,14 @@
+<?php
+
+namespace {{ namespace }}\Http\Entities\{{ entity }}{{ directory }};
+
+use {{ entityNamespace }}\{{ entity }}Entity;
+use {{ parentNamespace }}\{{ parent }};
+
+class {{ entity }}{{ name }}Controller extends {{ parent }}
+{
+    protected function entity(): string
+    {
+        return {{ entity }}Entity::class;
+    }
+}

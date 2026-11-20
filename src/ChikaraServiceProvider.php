@@ -2,10 +2,11 @@
 
 namespace Chikara;
 
+use Chikara\Console\EntityCommand;
 use Chikara\Console\InlineEditorCommand;
 use Chikara\Console\InstallCommand;
-use Chikara\Console\ResourceCommand;
 use Chikara\Exceptions\Renderer;
+use Chikara\Logging\Channel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
@@ -23,12 +24,19 @@ class ChikaraServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Channel::register();
+
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');
 
         foreach (['input', 'select', 'date', 'money', 'switch', 'repeatable', 'field'] as $component) {
             Blade::component('chikara::components.form.'.$component, 'form.'.$component);
         }
+
+        Blade::component('chikara::components.table', 'chikara.table');
+        Blade::component('chikara::components.action', 'chikara.action');
+        Blade::component('chikara::components.action-group', 'chikara.actions');
+        Blade::component('chikara::components.action-group-dropdown', 'chikara.actions-dropdown');
 
         $this->publishes([
             __DIR__.'/../config/chikara.php' => config_path('chikara.php'),
@@ -38,7 +46,7 @@ class ChikaraServiceProvider extends ServiceProvider
             $this->commands([
                 InstallCommand::class,
                 InlineEditorCommand::class,
-                ResourceCommand::class,
+                EntityCommand::class,
             ]);
         }
 

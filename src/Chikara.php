@@ -2,7 +2,9 @@
 
 namespace Chikara;
 
+use Chikara\Logging\Channel;
 use Chikara\Menu\MenuItem;
+use Illuminate\Support\Facades\Log;
 
 class Chikara
 {
@@ -71,6 +73,33 @@ class Chikara
     public static function sidebarItems(): array
     {
         return static::$sidebar;
+    }
+
+    public static function logDebug(string|\Stringable $message, array $context = []): void
+    {
+        Log::channel(Channel::NAME)->debug($message, $context);
+    }
+
+    public static function logInfo(string|\Stringable $message, array $context = []): void
+    {
+        Log::channel(Channel::NAME)->info($message, $context);
+    }
+
+    public static function logWarning(string|\Stringable $message, array $context = []): void
+    {
+        Log::channel(Channel::NAME)->warning($message, $context);
+    }
+
+    public static function logError(string|\Stringable $message, array $context = []): void
+    {
+        Log::channel(Channel::NAME)->error($message, $context);
+    }
+
+    public static function log(string|\Stringable $message, array $context = []): void
+    {
+        $level = config('logging.channels.'.Channel::NAME.'.level', 'debug');
+
+        Log::channel(Channel::NAME)->log($level, $message, $context);
     }
 
     protected static function place(MenuItem $item, string $menu): void

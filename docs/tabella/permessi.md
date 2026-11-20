@@ -49,7 +49,7 @@ protected function abilities(): array
 
 Un permesso che non esiste viene negato. La pagina non va in errore.
 
-Copia, CSV, Excel, Stampa e Colonne non hanno un permesso proprio. Li vede chi può aprire la lista. Per tenere fuori una colonna dal file si usano `exportable` e `printable`. Vedi [Export](export.md).
+Copia, CSV, Excel e Stampa dipendono da `crud()->export()` sull'entity e da `:export` sulla tabella: vedi [Export](export.md). Colonne e Azzera filtri non usano quel permesso. Per tenere fuori una colonna dal file si usano `exportable` e `printable` (o `exportable()` sulla colonna dell'entity).
 
 ## Colonna
 
@@ -82,9 +82,21 @@ Il permesso si legge quando la lista viene costruita, all’inizio della richies
 
 Il permesso di colonna lascia il campo nel form. Per il form si usa `Field::can()`.
 
+## Colonna da entity (`see`)
+
+Su una colonna dell'entity, `see(?string $ability)` fissa l’ability di colonna. Se non si chiama, vale `see` dell’attributo in `data()`. Ability `null` consente la colonna a chi passa `crud.list`. Stringa vuota solleva `InvalidArgumentException`.
+
+`EntityList` scarta le colonne il cui `see` non passa, prima di costruire filtri e query.
+
+## Export da entity
+
+In `crud(Crud $crud)`, `$crud->export(?string $ability)` imposta il permesso dell’export tabella. Senza chiamata, `export` resta `null` e `EntityList::exportable()` è vero per chi passa `list`. Ability vuota solleva; `null` è consentito.
+
+È distinto da `list`, `create`, `read`, `update` e `delete`. Vedi [Export](export.md).
+
 ## Modifica in lista
 
-La matita richiede l’abilità `update` della risorsa e la rotta di modifica in lista. Senza una delle due, nessuna cella è modificabile.
+La matita richiede l’abilità `update` dell'entity e la rotta di modifica in lista. Senza una delle due, nessuna cella è modificabile.
 
 Dentro un `editable` scritto come array, `permission` e `permissions` usano le stesse forme della colonna. Se l’utente non le supera, la cella resta visibile e la matita no. Il salvataggio viene rifiutato.
 
@@ -99,7 +111,7 @@ Dentro un `editable` scritto come array, `permission` e `permissions` usano le s
 ],
 ```
 
-Un editor a classe occupa da solo il valore di `editable` e non porta un permesso accanto. Per limitarlo si mette `permissions` sulla colonna: sparisce l’intera colonna. In alternativa resta l’abilità `update`, che vale per tutte le matite della risorsa.
+Un editor a classe occupa da solo il valore di `editable` e non porta un permesso accanto. Per limitarlo si mette `permissions` sulla colonna: sparisce l’intera colonna. In alternativa resta l’abilità `update`, che vale per tutte le matite dell'entity.
 
 ## Campo di form e scheda
 
