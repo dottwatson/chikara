@@ -126,7 +126,7 @@ abstract class EntityController
 
         foreach ($schemes as $attributes) {
             foreach ($attributes as $attribute) {
-                if ($attribute->name === $column && $attribute->field()->type() === 'relation_search') {
+                if ($attribute->name === $column && is_string($attribute->relatedModel)) {
                     return $attribute;
                 }
             }

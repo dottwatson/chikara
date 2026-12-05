@@ -258,19 +258,27 @@ final class EntityBlueprintAttribute
             $rules[] = $rule;
         }
 
-        if ($field->isChoice() && ! $field->isRelation() && ! $field->isMultiple()) {
-            $rules[] = Rule::in($field->choiceKeys());
+        if ($field->multiple()) {
+            $this->assertMultipleColumn($field);
+            $rules[] = 'array';
+
+            if (! $field->allowsEmpty()) {
+                $rules[] = 'required';
+                $rules[] = 'min:1';
+            }
         }
 
-        if ($field->isChoice() && $field->isRelation() && ! $field->isMultiple()) {
-            $rules[] = $this->existsRule();
+        foreach ($this->valueConstraints($field) as $constraint) {
+            if (! $field->multiple()) {
+                $rules[] = $constraint;
+            }
         }
 
         return $this->dedupe($rules);
     }
 
     /**
-     * Regole di ogni voce quando il campo scelta è multiplo.
+     * Regole di ogni voce quando il valore è una lista.
      *
      * @return array<string, list<string|object>>
      */
@@ -282,15 +290,19 @@ final class EntityBlueprintAttribute
 
         $field = $this->field();
 
-        if (! $field->isChoice() || ! $field->isMultiple()) {
+        if (! $field->multiple()) {
             return [];
         }
 
-        $rule = $field->isRelation()
-            ? $this->existsRule()
-            : Rule::in($field->choiceKeys());
+        $this->assertMultipleColumn($field);
 
-        return [$this->name.'.*' => [$rule]];
+        $constraints = $this->valueConstraints($field);
+
+        if ($constraints === []) {
+            return [];
+        }
+
+        return [$this->name.'.*' => $constraints];
     }
 
     /**
@@ -298,21 +310,52 @@ final class EntityBlueprintAttribute
      */
     private function presenceRules(AttributeField $field): array
     {
-        $rules = [];
-
-        if ($field->isChoice() && $field->emptyIsOverridden()) {
-            $rules[] = $field->allowsEmpty() ? 'nullable' : 'required';
-        } elseif ($this->nullable) {
-            $rules[] = 'nullable';
-        } elseif (! $this->hasDefault) {
-            $rules[] = 'required';
+        if ($field->emptyIsOverridden()) {
+            return [$field->allowsEmpty() ? 'nullable' : 'required'];
         }
 
-        if ($field->isChoice() && $field->isMultiple() && ! $field->allowsEmpty()) {
-            $rules[] = 'min:1';
+        if ($this->nullable) {
+            return ['nullable'];
+        }
+
+        if (! $this->hasDefault) {
+            return ['required'];
+        }
+
+        return [];
+    }
+
+    /**
+     * @return list<string|object>
+     */
+    private function valueConstraints(AttributeField $field): array
+    {
+        $rules = [];
+
+        if (array_key_exists('choices', $field->settings)) {
+            $rules[] = Rule::in(array_keys($field->choices()));
+        }
+
+        if (is_string($this->relatedModel)) {
+            $rules[] = $this->existsRule();
         }
 
         return $rules;
+    }
+
+    private function assertMultipleColumn(AttributeField $field): void
+    {
+        if (! $field->multiple()) {
+            return;
+        }
+
+        if ($this->type === ColumnType::ForeignId) {
+            throw new InvalidArgumentException("Il foreignId [{$this->name}] tiene un solo id.");
+        }
+
+        if ($this->type !== ColumnType::Json) {
+            throw new InvalidArgumentException("Il campo [{$this->name}] multiplo vuole una colonna json.");
+        }
     }
 
     private function pushRule(mixed $rule): void

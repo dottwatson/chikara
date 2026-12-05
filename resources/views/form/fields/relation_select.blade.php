@@ -3,10 +3,10 @@
     $name = $attribute->name;
     $errorKey = str_replace(['[', ']'], ['.', ''], $name);
     $fieldId = 'field-'.trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $name), '-');
-    $multiple = $field->isMultiple();
+    $multiple = $field->multiple();
     $allowsEmpty = $field->allowsEmpty();
-    $selected = $field->selectedKeys($value);
-    $options = $field->options($value);
+    $selected = $field->selected($value);
+    $options = $field->relations();
     $defaults = [
         'name' => $field->inputName(),
         'id' => $fieldId,
@@ -19,6 +19,17 @@
 
     if (! $allowsEmpty) {
         $defaults['required'] = true;
+    }
+
+    $known = array_column($options, 'value');
+
+    foreach ($selected as $current) {
+        if (in_array($current, $known, true)) {
+            continue;
+        }
+
+        $label = $field->relationLabel($current);
+        $options[] = ['value' => $current, 'label' => $label !== '' ? $label : $current];
     }
 @endphp
 

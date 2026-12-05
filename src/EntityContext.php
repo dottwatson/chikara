@@ -129,7 +129,7 @@ abstract class EntityContext
         foreach ($attributes as $attribute) {
             $field = $attribute->field();
 
-            if ($field->type() === 'relation_search') {
+            if (is_string($attribute->relatedModel)) {
                 $field->setting('url', route($this->routeName('relations'), ['column' => $attribute->name]));
             }
         }

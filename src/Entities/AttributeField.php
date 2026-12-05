@@ -46,27 +46,7 @@ final class AttributeField
     /** @var array<string, string|true|null> */
     private array $htmlAttributes = [];
 
-    /** @var list<string> */
-    private const CHOICE_TYPES = [
-        'select',
-        'search',
-        'check',
-        'relation_select',
-        'relation_search',
-        'relation_check',
-    ];
-
-    /** @var list<string> */
-    private const RELATION_TYPES = [
-        'relation_select',
-        'relation_search',
-        'relation_check',
-    ];
-
     private bool $emptyOverridden = false;
-
-    /** @var array<int|string, string> */
-    private array $fixedChoices = [];
 
     public function __construct(
         private EntityBlueprintAttribute $attribute,
@@ -254,172 +234,85 @@ final class AttributeField
         return $this->emptyOverridden;
     }
 
-    public function isChoice(): bool
+    public function multiple(): bool
     {
-        return in_array($this->type, self::CHOICE_TYPES, true);
-    }
+        if (! array_key_exists('multiple', $this->settings)) {
+            return false;
+        }
 
-    public function isRelation(): bool
-    {
-        return in_array($this->type, self::RELATION_TYPES, true);
-    }
+        $multiple = $this->settings['multiple'];
 
-    public function isMultiple(): bool
-    {
-        $this->guardConfiguration();
+        if (! is_bool($multiple)) {
+            throw new InvalidArgumentException("L'impostazione multiple di [{$this->attribute->name}] non è un booleano.");
+        }
 
-        return $this->readMultiple();
+        return $multiple;
     }
 
     public function inputName(): string
     {
-        return $this->isMultiple()
+        return $this->multiple()
             ? $this->attribute->name.'[]'
             : $this->attribute->name;
     }
 
     public function columns(): int
     {
-        $this->guardConfiguration();
-
-        if ($this->type !== 'check' && $this->type !== 'relation_check') {
+        if (! array_key_exists('cols', $this->settings)) {
             return 1;
         }
 
-        $cols = $this->settings['cols'] ?? 1;
+        $cols = $this->settings['cols'];
 
-        return is_int($cols) ? $cols : 1;
+        if (! is_int($cols) || $cols < 1) {
+            throw new InvalidArgumentException("L'impostazione cols di [{$this->attribute->name}] non è un intero positivo.");
+        }
+
+        return $cols;
     }
 
     /**
-     * @return list<int|string>
-     */
-    public function choiceKeys(): array
-    {
-        $this->guardConfiguration();
-
-        if ($this->isRelation()) {
-            throw new InvalidArgumentException("Il campo [{$this->attribute->name}] di relazione non usa choices.");
-        }
-
-        return array_keys($this->fixedChoices);
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function selectedKeys(mixed $value): array
-    {
-        if ($this->isMultiple()) {
-            if ($value === null || $value === '') {
-                return [];
-            }
-
-            $items = is_array($value) ? $value : [$value];
-
-            return array_values(array_map(
-                static fn (mixed $item): string => (string) $item,
-                $items,
-            ));
-        }
-
-        if ($value === null || $value === '' || is_array($value)) {
-            return [];
-        }
-
-        return [(string) $value];
-    }
-
-    /**
-     * @return list<array{value: string, label: string}>
+     * @return array<int|string, string>
      */
     public function choices(): array
     {
-        $this->guardConfiguration();
+        $name = $this->attribute->name;
 
-        return $this->choiceRows();
-    }
+        if (! array_key_exists('choices', $this->settings)) {
+            throw new InvalidArgumentException("Le scelte di [{$name}] mancano.");
+        }
 
-    /**
-     * Scelte da disegnare, con in coda un valore già salvato che non è più in lista.
-     * La ricerca di relazione non carica l'intera tabella: tiene solo i valori correnti.
-     *
-     * @return list<array{value: string, label: string}>
-     */
-    public function options(mixed $value): array
-    {
-        $this->guardConfiguration();
+        $choices = $this->settings['choices'];
 
-        $options = $this->type === 'relation_search' ? [] : $this->choiceRows();
-        $known = array_column($options, 'value');
+        if (! is_array($choices)) {
+            throw new InvalidArgumentException("Le scelte di [{$name}] non sono una mappa.");
+        }
 
-        foreach ($this->selectedKeys($value) as $current) {
-            if (in_array($current, $known, true)) {
-                continue;
+        if ($choices === []) {
+            throw new InvalidArgumentException("Le scelte di [{$name}] sono vuote.");
+        }
+
+        if (array_is_list($choices)) {
+            throw new InvalidArgumentException("Le scelte di [{$name}] non hanno chiavi.");
+        }
+
+        foreach ($choices as $key => $label) {
+            if (! is_string($label)) {
+                throw new InvalidArgumentException("L'etichetta della scelta [{$key}] di [{$name}] non è una stringa.");
             }
-
-            $label = $current;
-
-            if ($this->isRelation()) {
-                $text = $this->relationText($current);
-                $label = $text !== '' ? $text : $current;
-            }
-
-            $options[] = ['value' => $current, 'label' => $label];
         }
 
-        return $options;
-    }
-
-    public function guardConfiguration(): void
-    {
-        if (! $this->isChoice()) {
-            throw new InvalidArgumentException("Il campo [{$this->attribute->name}] non è una scelta.");
-        }
-
-        $multiple = $this->readMultiple();
-        $this->assertCols();
-        $this->assertSource();
-        $this->assertColumn($multiple);
-
-        if (! $this->isRelation()) {
-            $this->fixedChoices = $this->fixedChoiceMap();
-        }
-    }
-
-    public function disabled(bool $disabled = true): self
-    {
-        $this->disabled = $disabled;
-
-        return $this;
+        return $choices;
     }
 
     /**
      * @return list<array{value: string, label: string}>
      */
-    private function choiceRows(): array
+    public function relations(): array
     {
-        if ($this->isRelation()) {
-            return $this->relationChoiceRows();
-        }
+        $this->assertClosureSetting('query');
+        $this->assertClosureSetting('text');
 
-        $rows = [];
-
-        foreach ($this->fixedChoices as $key => $label) {
-            $rows[] = [
-                'value' => (string) $key,
-                'label' => $label,
-            ];
-        }
-
-        return $rows;
-    }
-
-    /**
-     * @return list<array{value: string, label: string}>
-     */
-    private function relationChoiceRows(): array
-    {
         $definition = $this->relatedDefinition();
         $model = $definition->getModel();
         $key = (new $model)->getKeyName();
@@ -438,21 +331,17 @@ final class AttributeField
             ->all();
     }
 
-    public function relationText(mixed $value): string
+    public function relationLabel(mixed $id): string
     {
-        $this->guardConfiguration();
+        $this->assertClosureSetting('text');
 
-        if (! $this->isRelation()) {
-            throw new InvalidArgumentException("Il campo [{$this->attribute->name}] non è una relazione.");
-        }
-
-        if ($value === null || $value === '') {
+        if ($id === null || $id === '') {
             return '';
         }
 
         $definition = $this->relatedDefinition();
         $model = $definition->getModel();
-        $row = $model::query()->where((new $model)->getKeyName(), $value)->first();
+        $row = $model::query()->where((new $model)->getKeyName(), $id)->first();
 
         if ($row === null) {
             return '';
@@ -466,11 +355,8 @@ final class AttributeField
      */
     public function relationMatches(string $term): array
     {
-        $this->guardConfiguration();
-
-        if (! $this->isRelation()) {
-            throw new InvalidArgumentException("Il campo [{$this->attribute->name}] non è una relazione.");
-        }
+        $this->assertClosureSetting('query');
+        $this->assertClosureSetting('text');
 
         $definition = $this->relatedDefinition();
         $model = $definition->getModel();
@@ -494,6 +380,53 @@ final class AttributeField
                 'text' => $this->itemText($row, $label),
             ])
             ->all();
+    }
+
+    public function relationUrl(): string
+    {
+        if (! is_string($this->attribute->relatedModel)) {
+            throw new InvalidArgumentException("Il foreignId [{$this->attribute->name}] non ha un modello.");
+        }
+
+        $url = $this->settings['url'] ?? null;
+
+        if (! is_string($url) || $url === '') {
+            throw new InvalidArgumentException("L'url di [{$this->attribute->name}] manca.");
+        }
+
+        return $url;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function selected(mixed $value): array
+    {
+        if ($this->multiple()) {
+            if ($value === null || $value === '') {
+                return [];
+            }
+
+            $items = is_array($value) ? $value : [$value];
+
+            return array_values(array_map(
+                static fn (mixed $item): string => (string) $item,
+                $items,
+            ));
+        }
+
+        if ($value === null || $value === '' || is_array($value)) {
+            return [];
+        }
+
+        return [(string) $value];
+    }
+
+    public function disabled(bool $disabled = true): self
+    {
+        $this->disabled = $disabled;
+
+        return $this;
     }
 
     private function applyQueryOption(Builder $query): void
@@ -535,122 +468,15 @@ final class AttributeField
         return EntityDefinition::forModel($this->attribute->relatedModel);
     }
 
-    private function readMultiple(): bool
+    private function assertClosureSetting(string $key): void
     {
-        if (! array_key_exists('multiple', $this->settings)) {
-            return false;
-        }
-
-        $multiple = $this->settings['multiple'];
-
-        if (! is_bool($multiple)) {
-            throw new InvalidArgumentException("L'impostazione multiple di [{$this->attribute->name}] non è un booleano.");
-        }
-
-        return $multiple;
-    }
-
-    private function assertCols(): void
-    {
-        if (! array_key_exists('cols', $this->settings)) {
+        if (! array_key_exists($key, $this->settings) || $this->settings[$key] === null) {
             return;
         }
 
-        $name = $this->attribute->name;
-        $check = $this->type === 'check' || $this->type === 'relation_check';
-
-        if (! $check) {
-            throw new InvalidArgumentException("L'impostazione cols di [{$name}] vale solo per una scelta in chiaro.");
+        if (! $this->settings[$key] instanceof Closure) {
+            throw new InvalidArgumentException("L'impostazione {$key} di [{$this->attribute->name}] non è una chiusura.");
         }
-
-        $cols = $this->settings['cols'];
-
-        if (! is_int($cols) || $cols < 1) {
-            throw new InvalidArgumentException("L'impostazione cols di [{$name}] non è un intero positivo.");
-        }
-    }
-
-    private function assertSource(): void
-    {
-        $name = $this->attribute->name;
-
-        if ($this->isRelation()) {
-            if (array_key_exists('choices', $this->settings)) {
-                throw new InvalidArgumentException("Il campo [{$name}] di relazione non usa choices.");
-            }
-
-            return;
-        }
-
-        foreach (['query', 'text', 'url'] as $key) {
-            if (array_key_exists($key, $this->settings)) {
-                throw new InvalidArgumentException("L'impostazione {$key} di [{$name}] vale solo per una relazione.");
-            }
-        }
-    }
-
-    private function assertColumn(bool $multiple): void
-    {
-        $name = $this->attribute->name;
-        $column = $this->attribute->type;
-
-        if ($multiple && $column === ColumnType::ForeignId) {
-            throw new InvalidArgumentException("Il foreignId [{$name}] tiene un solo id.");
-        }
-
-        if ($this->isRelation()) {
-            if (! $multiple && $column !== ColumnType::ForeignId) {
-                throw new InvalidArgumentException("Il campo [{$name}] di relazione singolo vuole una colonna foreignId.");
-            }
-
-            if ($multiple && $column !== ColumnType::Json) {
-                throw new InvalidArgumentException("Il campo [{$name}] multiplo vuole una colonna json.");
-            }
-
-            if (! is_string($this->attribute->relatedModel)) {
-                throw new InvalidArgumentException("Il foreignId [{$name}] non ha un modello.");
-            }
-
-            return;
-        }
-
-        if ($multiple && $column !== ColumnType::Json) {
-            throw new InvalidArgumentException("Il campo [{$name}] multiplo vuole una colonna json.");
-        }
-    }
-
-    /**
-     * @return array<int|string, string>
-     */
-    private function fixedChoiceMap(): array
-    {
-        $name = $this->attribute->name;
-
-        if (! array_key_exists('choices', $this->settings)) {
-            throw new InvalidArgumentException("Le scelte di [{$name}] mancano.");
-        }
-
-        $choices = $this->settings['choices'];
-
-        if (! is_array($choices)) {
-            throw new InvalidArgumentException("Le scelte di [{$name}] non sono una mappa.");
-        }
-
-        if ($choices === []) {
-            throw new InvalidArgumentException("Le scelte di [{$name}] sono vuote.");
-        }
-
-        if (array_is_list($choices)) {
-            throw new InvalidArgumentException("Le scelte di [{$name}] non hanno chiavi.");
-        }
-
-        foreach ($choices as $key => $label) {
-            if (! is_string($label)) {
-                throw new InvalidArgumentException("L'etichetta della scelta [{$key}] di [{$name}] non è una stringa.");
-            }
-        }
-
-        return $choices;
     }
 
     /**

@@ -3,16 +3,15 @@
     $name = $attribute->name;
     $errorKey = str_replace(['[', ']'], ['.', ''], $name);
     $fieldId = 'field-'.trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $name), '-');
-    $multiple = $field->isMultiple();
+    $multiple = $field->multiple();
     $allowsEmpty = $field->allowsEmpty();
-    $selected = $field->selectedKeys($value);
-    $options = $field->options($value);
+    $selected = $field->selected($value);
     $defaults = [
         'name' => $field->inputName(),
         'id' => $fieldId,
         'class' => 'form-select'.($errors->has($errorKey) ? ' is-invalid' : ''),
         'data-chikara-search' => true,
-        'data-chikara-search-url' => (string) ($field->settings['url'] ?? ''),
+        'data-chikara-search-url' => $field->relationUrl(),
         'data-placeholder' => __('chikara::chikara.choose'),
     ];
 
@@ -22,6 +21,13 @@
 
     if (! $allowsEmpty) {
         $defaults['required'] = true;
+    }
+
+    $options = [];
+
+    foreach ($selected as $current) {
+        $label = $field->relationLabel($current);
+        $options[] = ['value' => $current, 'label' => $label !== '' ? $label : $current];
     }
 @endphp
 
