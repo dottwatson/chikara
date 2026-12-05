@@ -1,0 +1,28 @@
+<?php
+
+namespace {{ namespace }}\Entities\{{ entity }};
+
+use Chikara\Entities\Filters;
+use Chikara\Entities\Listing;
+use Chikara\EntityContext;
+use Illuminate\Database\Eloquent\Builder;
+
+class Index extends EntityContext
+{
+    public function scheme(Listing $list): void
+    {
+{{ columns }}
+    }
+
+    public function order(Listing $list): void
+    {
+        $list->order({{ order }});
+    }
+
+    public function filters(Filters $filters): void
+    {
+{{ filters }}
+    }
+
+    public function query(Builder $query): void {}
+}

@@ -1,0 +1,108 @@
+/*! Chikara skin: clean. Light and dark. */
+
+@import url("https://fonts.googleapis.com/css2?family=Momo+Trust+Sans:wght@200..800&display=swap");
+
+@import "functions";
+
+$white: #fff;
+$gray-100: #f6f7fb;
+$gray-200: #eef2f7;
+$gray-300: #e7e9eb;
+$gray-400: #ced4da;
+$gray-500: #a1a9b1;
+$gray-600: #8a969c;
+$gray-700: #6c757d;
+$gray-800: #343a40;
+$gray-900: #313a46;
+$black: #000;
+
+$primary: #3f72af;
+$secondary: #7286d3;
+$success: #63a361;
+$info: #3fc1c9;
+$warning: #ffc26f;
+$danger: #e74c5c;
+$light: $gray-200;
+$dark: $gray-900;
+
+$min-contrast-ratio: 1.55;
+$color-contrast-dark: $gray-900;
+$color-contrast-light: $white;
+
+$body-color: #4c4c5c;
+$body-bg: #f9f9f9;
+$body-secondary-color: #9ba6b7;
+$body-secondary-bg: $white;
+
+$link-color: $primary;
+$link-decoration: none;
+$link-hover-decoration: none;
+
+$border-color: $gray-300;
+$border-radius: 0.5rem;
+$border-radius-sm: 0.3rem;
+$border-radius-lg: 0.75rem;
+$border-radius-xl: 1rem;
+$border-radius-xxl: 2rem;
+
+$enable-shadows: true;
+$box-shadow: 0 1px 2px 0 rgba(130, 143, 163, 0.15);
+$box-shadow-sm: 0 1px 2px rgba(130, 143, 163, 0.12);
+
+$spacer: 1.5rem;
+
+$font-family-sans-serif: "Momo Trust Sans", sans-serif;
+$font-size-base: 0.8125rem;
+$headings-font-weight: 500;
+$btn-font-weight: 500;
+
+$input-btn-padding-y: 0.4532rem;
+$input-btn-padding-x: 1.1rem;
+$input-padding-y: $input-btn-padding-y;
+$input-padding-x: 0.77rem;
+$input-btn-padding-y-sm: 0.3125rem;
+$input-btn-padding-x-sm: 0.7rem;
+$input-btn-padding-y-lg: 0.5512rem;
+$input-btn-padding-x-lg: 1.5rem;
+$input-bg: var(--bs-secondary-bg);
+$input-box-shadow: none;
+$input-focus-box-shadow: none;
+$input-focus-border-color: var(--bs-dark-border-subtle);
+
+$table-cell-padding-y: 0.75rem;
+$table-cell-padding-x: 0.6rem;
+$table-th-font-weight: 700;
+$table-bg: transparent;
+$table-border-color: var(--bs-light);
+
+$card-bg: var(--bs-secondary-bg);
+$card-border-color: var(--bs-border-color);
+$card-box-shadow: var(--bs-box-shadow);
+$dropdown-bg: var(--bs-secondary-bg);
+$dropdown-border-radius: $border-radius;
+$alert-border-width: 0;
+
+$body-color-dark: #aab8c5;
+$body-bg-dark: #17181e;
+$body-secondary-color-dark: #8391a2;
+$body-secondary-bg-dark: #1e1f27;
+$body-tertiary-color-dark: #aab8c5;
+$body-tertiary-bg-dark: #272832;
+$body-emphasis-color-dark: #b0bbc5;
+$border-color-dark: #293036;
+$headings-color-dark: $body-color-dark;
+$link-color-dark: tint-color($primary, 40%);
+
+@import "bootstrap";
+
+@include color-mode(dark) {
+    --bs-box-shadow: 0 0 30px rgba(0, 0, 0, 0.3);
+}
+
+:root {
+    --chikara-input-bg: var(--bs-secondary-bg);
+    --chikara-input-padding-y: #{$input-padding-y};
+    --chikara-input-padding-x: #{$input-padding-x};
+    --chikara-input-focus-border: var(--bs-dark-border-subtle);
+    --chikara-input-focus-shadow: none;
+}

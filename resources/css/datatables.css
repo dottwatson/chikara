@@ -1,6 +1,87 @@
 @import 'datatables.net-bs5/css/dataTables.bootstrap5.min.css';
 @import 'datatables.net-buttons-bs5/css/buttons.bootstrap5.min.css';
 @import 'datatables.net-columncontrol-bs5/css/columnControl.bootstrap5.min.css';
+@import 'datatables.net-responsive-bs5/css/responsive.bootstrap5.min.css';
+@import 'datatables.net-scroller-bs5/css/scroller.bootstrap5.min.css';
+
+/* Etichetta e dato seguono dt-head-* e dt-body-*. A sinistra il controllo resta al bordo opposto. */
+table.dataTable[data-chikara-table] :is(th, td).dt-head-left :is(div.dt-column-header, div.dt-column-footer) {
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+}
+
+table.dataTable[data-chikara-table] :is(th, td).dt-head-center :is(div.dt-column-header, div.dt-column-footer) {
+    flex-direction: row;
+    justify-content: center;
+    text-align: center;
+}
+
+table.dataTable[data-chikara-table] :is(th, td).dt-head-right :is(div.dt-column-header, div.dt-column-footer) {
+    flex-direction: row;
+    justify-content: flex-end;
+    text-align: right;
+}
+
+table.dataTable[data-chikara-table] :is(th, td).dt-body-left {
+    text-align: left;
+}
+
+table.dataTable[data-chikara-table] :is(th, td).dt-body-center {
+    text-align: center;
+}
+
+table.dataTable[data-chikara-table] :is(th, td).dt-body-right {
+    text-align: right;
+}
+
+table.dataTable[data-chikara-table] thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-orderable-desc, .dt-ordering-asc, .dt-ordering-desc) .dt-column-order {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    width: auto;
+    align-self: center;
+    line-height: 1;
+}
+
+table.dataTable[data-chikara-table] thead > tr > :is(th, td) .dt-column-order:before,
+table.dataTable[data-chikara-table] thead > tr > :is(th, td) .dt-column-order:after {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    border: 0;
+    opacity: 0.45;
+    color: var(--bs-secondary-color);
+    font-family: "tabler-icons";
+    font-size: 1em;
+    font-style: normal;
+    font-weight: 400;
+    line-height: 1;
+    content: none;
+}
+
+table.dataTable[data-chikara-table] thead > tr > :is(th, td):is(.dt-orderable-asc, .dt-ordering-asc) .dt-column-order:before {
+    content: "\f625";
+}
+
+table.dataTable[data-chikara-table] thead > tr > :is(th, td):is(.dt-orderable-desc, .dt-ordering-desc) .dt-column-order:after {
+    content: "\f622";
+}
+
+.dt-buttons .chikara-reset-filters {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+table.dataTable[data-chikara-table] thead > tr > :is(th, td).dt-ordering-asc .dt-column-order:before,
+table.dataTable[data-chikara-table] thead > tr > :is(th, td).dt-ordering-desc .dt-column-order:after {
+    color: var(--bs-primary);
+    opacity: 1;
+}
 
 .chikara-inline {
     display: flex;
@@ -34,6 +115,34 @@
     font-size: inherit;
 }
 
+table.dataTable[data-chikara-table] td:is(.dt-body-center, .dt-body-right) .chikara-inline {
+    position: relative;
+    display: block;
+}
+
+table.dataTable[data-chikara-table] td.dt-body-center .chikara-inline-value {
+    display: block;
+    padding-inline: 1.5rem;
+    text-align: center;
+}
+
+table.dataTable[data-chikara-table] td.dt-body-right .chikara-inline-value {
+    display: block;
+    padding-right: 1.5rem;
+    text-align: right;
+}
+
+table.dataTable[data-chikara-table] td:is(.dt-body-center, .dt-body-right) .chikara-inline-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin-left: 0;
+}
+
+table.dataTable[data-chikara-table] td:is(.dt-body-center, .dt-body-right) .chikara-inline.is-editing .chikara-inline-control {
+    padding-right: 1.5rem;
+}
+
 .chikara-inline-toggle {
     margin-left: auto;
     border: 0;
@@ -41,13 +150,15 @@
     color: inherit;
     padding: 0.1rem 0.25rem;
     line-height: 1;
-    opacity: 0.3;
+    opacity: 0;
+    pointer-events: none;
 }
 
-.chikara-inline-toggle:hover,
-.chikara-inline-toggle:focus-visible,
+.chikara-inline:hover .chikara-inline-toggle,
+.chikara-inline:focus-within .chikara-inline-toggle,
 .chikara-inline.is-editing .chikara-inline-toggle {
     opacity: 1;
+    pointer-events: auto;
 }
 
 .chikara-inline-error {
@@ -67,6 +178,23 @@ table.dataTable td.chikara-actions {
     flex-direction: column;
     gap: 0.25rem;
     min-width: 10rem;
+}
+
+table.chikara-compact thead .dt-column-title {
+    white-space: nowrap;
+}
+
+table.chikara-compact .chikara-compare {
+    min-width: 0;
+    width: max-content;
+}
+
+table.chikara-compact .chikara-compare-logic .form-select,
+table.chikara-compact .chikara-compare-values input {
+    width: auto;
+    min-width: 4.5rem;
+    flex: 0 0 auto;
+    field-sizing: content;
 }
 
 .chikara-compare-logic select,

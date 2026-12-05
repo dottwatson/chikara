@@ -1,6 +1,6 @@
 # Ordinamento
 
-Il clic sull’intestazione riordina la lista. L’ordine è quello della colonna sul database, dal primo all’ultimo o dal ultimo al primo.
+Il clic sull’intestazione riordina la lista. L’ordine è quello della colonna sul database, dal primo all’ultimo o dal ultimo al primo. Il titolo dell’intestazione segue `align()` della colonna, a sinistra se non è indicato, anche quando la colonna è un numero o una data. Con `left` il controllo sta al bordo destro; con `center` o `right` sta accanto al titolo. Il controllo affianca `circle-chevron-up` e `circle-chevron-down`, alla stessa dimensione del titolo. Il verso attivo usa il colore primario; l’altro resta attenuato.
 
 Senza un ordine già ricordato dal browser, la lista parte dalla prima colonna, in senso crescente. `column()` non ha un’opzione per scegliere un’altra colonna di partenza. Alla visita successiva il browser ripropone l’ultimo ordine, finché le colonne della pagina sono le stesse.
 
@@ -14,27 +14,40 @@ La colonna Azioni, quando `rowActions()` non è vuoto (entity con azioni di riga
 
 ## Colonna calcolata
 
-Una colonna che non esiste sul database ha `orderable` e `searchable` a `false`. Se resta ordinabile, la lista non riesce a leggere i dati. Il testo del `render` non è una colonna su cui ordinare.
+Una colonna che non esiste sul database e non ha `orderLogic` ha `orderable` e `searchable` a `false`. Se resta ordinabile senza `orderLogic`, la lista non riesce a leggere i dati. Il testo del `render` non è una colonna su cui ordinare.
 
-## Relazione
+## `orderLogic`
 
-Una colonna `author_id` che mostra il nome dell’autore si ordina per `author_id`. Per ordinare sul nome si sovrascrive `dataTable()` e si indica l’espressione.
+`orderLogic` è la query con cui si ordina una colonna che in cella legge un’altra tabella, o un valore che non è una colonna della tabella principale. La query della lista resta quella del modello, con gli eager load già dichiarati. La Closure parte solo quando l’utente clicca quell’intestazione.
+
+Riceve la query Eloquent e il verso del clic, `asc` o `desc`. Dentro si scrive l’`orderBy` che serve: una subquery, una relazione, un’espressione.
 
 ```php
-use Yajra\DataTables\EloquentDataTable;
-
-public function dataTable(Builder $query): EloquentDataTable
-{
-    return parent::dataTable($query)->orderColumn('author_id', function ($query, string $direction): void {
-        $query->orderBy(
-            Author::query()->select('name')->whereColumn('authors.id', 'articles.author_id'),
-            $direction,
-        );
-    });
-}
+$list->column('stat_estimated_sell_gross_price')->orderLogic(function (Builder $query, string $direction): void {
+    $query->orderBy(
+        ProductStat::query()
+            ->select('stat_estimated_sell_gross_price')
+            ->whereColumn('product_stats.product_id', 'products.product_id')
+            ->limit(1),
+        $direction,
+    );
+});
 ```
 
-`$direction` è il verso scelto dall’utente. Il filtro della colonna continua a lavorare su `author_id`, salvo una `logic` propria nel filtro.
+In una tabella scritta con `columns()` la stessa Closure sta nelle opzioni:
+
+```php
+$this->column('author_id', [
+    'orderLogic' => function (Builder $query, string $direction): void {
+        $query->orderBy(
+            Author::query()->select('name')->whereColumn('authors.id', 'articles.author_id')->limit(1),
+            $direction,
+        );
+    },
+]);
+```
+
+Senza `orderLogic`, il clic ordina la colonna della tabella. Il filtro della colonna continua a lavorare sul suo campo, salvo una `logic` propria nel filtro.
 
 ## Testo mostrato
 

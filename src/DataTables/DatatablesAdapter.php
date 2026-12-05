@@ -5,15 +5,15 @@ namespace Chikara\DataTables;
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\EntityAction;
 use Chikara\Console\ColumnField;
-use Chikara\Entities\AbilityChecker;
-use Chikara\Entity;
+use Chikara\Entities\Column as EntityColumn;
+use Chikara\EntityContext;
 use Chikara\EntityList;
 use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
-use Chikara\Http\Lists\Engine;
 use Chikara\Http\Lists\ServesRows;
 use Chikara\Support\Authorizes;
 use Chikara\Support\LocaleFormat;
+use Chikara\Tables\Adapter;
 use Closure;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,7 +24,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Yajra\DataTables\EloquentDataTable;
@@ -35,16 +34,24 @@ use Yajra\DataTables\Html\Column;
  * Motore Yajra della lista.
  *
  * Una tabella scritta a mano sovrascrive columns() e query().
- * Una tabella da entity implementa solo entity().
+ * La lista di un'entità arriva da forIndex().
  */
-class DatatablesAdapter implements EditsCells, Engine, ServesRows
+class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
-    private const WITHOUT_ROW_ACTIONS = 'chikara_without';
+    public static function view(): string
+    {
+        return 'chikara::tables.datatables';
+    }
 
     /**
      * @var array<string, Closure>
      */
     protected array $columnRenders = [];
+
+    /**
+     * @var array<string, Closure>
+     */
+    private array $columnOrders = [];
 
     /**
      * @var array<string, array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>
@@ -80,8 +87,6 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
      */
     private const EDITOR_TYPES = ['text', 'textarea', 'number', 'date', 'datetime', 'time', 'select', 'boolean'];
 
-    private ?EntityList $entityList = null;
-
     private ?ActionGroup $actions = null;
 
     private ?string $screenCreate = null;
@@ -110,7 +115,7 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
 
     public function usesEntity(): bool
     {
-        return $this->entity() !== null;
+        return $this->index() !== null || $this->entity() !== null;
     }
 
     public function exports(): bool
@@ -166,45 +171,10 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
         $this->actions = null;
     }
 
-    /**
-     * Query della lista. Il default è la query dell'entity.
-     */
-    public function query(): Builder
+    public function forIndex(EntityContext $index): void
     {
-        return $this->entityList()->query();
-    }
-
-    protected function entity(): ?Entity
-    {
-        return null;
-    }
-
-    protected function access(): AbilityChecker
-    {
-        return new class implements AbilityChecker
-        {
-            public function allows(?string $ability): bool
-            {
-                return Authorizes::can($ability);
-            }
-        };
-    }
-
-    private function entityList(): EntityList
-    {
-        if ($this->entityList !== null) {
-            return $this->entityList;
-        }
-
-        $resource = $this->entity();
-
-        if ($resource === null) {
-            throw new InvalidArgumentException('Manca entity().');
-        }
-
-        $this->entityList = EntityList::from($resource, $this->access());
-
-        return $this->entityList;
+        parent::forIndex($index);
+        $this->actions = null;
     }
 
     /**
@@ -276,7 +246,7 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
         }
 
         $columns = $this->tableColumns();
-        $resourceBacked = $this->usesEntity();
+        $headerReplacesCreate = $this->usesEntity() && $this->renderHeader() !== '';
 
         return [
             'title' => $context->title,
@@ -288,7 +258,7 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             'dataUrl' => $context->dataUrl,
             'export' => $this->exports(),
             'headerActions' => $this->pageHeader($context),
-            'createUrl' => $resourceBacked ? null : $context->createUrl,
+            'createUrl' => $headerReplacesCreate ? null : $context->createUrl,
             'showUrl' => $context->showUrl,
             'editUrl' => $context->editUrl,
             'destroyUrl' => $context->destroyUrl,
@@ -296,29 +266,6 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             'editorAssets' => $context->inlineUrl === null ? '' : $this->editorAssets(),
             'inlineUrl' => $context->inlineUrl,
         ];
-    }
-
-    public function page(Context $context): View
-    {
-        return view('chikara::entity.index', $this->table($context));
-    }
-
-    public function omitRowActions(array $table, array $actions): array
-    {
-        $actions = array_values(array_filter(
-            $actions,
-            fn (string $action): bool => $action !== '',
-        ));
-        $url = $table['dataUrl'] ?? null;
-
-        if ($actions === [] || ! is_string($url) || $url === '') {
-            return $table;
-        }
-
-        $separator = str_contains($url, '?') ? '&' : '?';
-        $table['dataUrl'] = $url.$separator.http_build_query([self::WITHOUT_ROW_ACTIONS => $actions]);
-
-        return $table;
     }
 
     public function rows(Request $request): Responsable
@@ -455,6 +402,13 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             $column->addClass($options['addClass']);
         }
 
+        $align = EntityColumn::alignment(is_string($options['align'] ?? null) ? $options['align'] : 'left');
+        $addedClass = (string) ($options['addClass'] ?? '');
+
+        if (! str_contains($addedClass, 'chikara-actions') || array_key_exists('align', $options)) {
+            $column->addClass('dt-head-'.$align.' dt-body-'.$align);
+        }
+
         if (isset($options['responsivePriority'])) {
             $column->responsivePriority($options['responsivePriority']);
         }
@@ -467,6 +421,8 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
         if (isset($options['render'])) {
             $this->columnRenders[$column->name] = $options['render'];
         }
+
+        $this->rememberColumnOrder($column->name, $options);
 
         if (array_key_exists('editable', $options) && $options['editable'] !== false && $options['editable'] !== null) {
             $this->columnEditors[$column->name] = $this->editorDefinition($options['editable']);
@@ -627,8 +583,48 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
 
         $this->applyLogicFilters($prepared);
         $this->applyRangeFilters($prepared);
+        $prepared->filter(function (mixed $query): void {
+            if ($query instanceof Builder) {
+                $this->applyFiltersHiddenFromSearch($query);
+            }
+        }, true);
+        $this->applyColumnOrders($prepared);
 
         return $prepared;
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    private function rememberColumnOrder(string $name, array $options): void
+    {
+        $logic = $options['orderLogic'] ?? null;
+
+        if ($logic instanceof Closure) {
+            $this->columnOrders[$name] = $logic;
+
+            return;
+        }
+
+        unset($this->columnOrders[$name]);
+    }
+
+    private function applyColumnOrders(EloquentDataTable $dataTable): void
+    {
+        foreach ($this->columnOrders as $name => $logic) {
+            $dataTable->orderColumn($name, function (mixed $query, string $direction) use ($logic): void {
+                if (! $query instanceof Builder) {
+                    return;
+                }
+
+                $logic($query, $this->sortDirection($direction));
+            });
+        }
+    }
+
+    private function sortDirection(string $direction): string
+    {
+        return strtolower($direction) === 'desc' ? 'desc' : 'asc';
     }
 
     /**
@@ -751,6 +747,158 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             'condition' => $condition,
             'value' => $value,
         ];
+    }
+
+    /**
+     * Yajra legge `searchable` sia per la ricerca in alto sia per ColumnControl.
+     * Qui il filtro di colonna viene applicato lo stesso quando la colonna è fuori
+     * da quella ricerca. Il secondo argomento di filter() tiene accesa la ricerca globale.
+     */
+    private function applyFiltersHiddenFromSearch(Builder $query): void
+    {
+        foreach (request()->array('columns') as $column) {
+            if (! is_array($column) || $this->yajraSearchesColumn($column)) {
+                continue;
+            }
+
+            $name = (string) ($column['name'] ?? '');
+
+            if ($name === '' || ! isset($this->columnFilters[$name])) {
+                continue;
+            }
+
+            if (isset($this->columnFilterLogics[$name])) {
+                $arguments = $this->filterLogicArguments($name);
+
+                if ($arguments === null) {
+                    continue;
+                }
+
+                $this->columnFilterLogics[$name]($query, $arguments['type'], $name, $arguments['condition'], $arguments['value']);
+
+                continue;
+            }
+
+            $this->applyBuiltinColumnFilter($query, $name, $column);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $column
+     */
+    private function yajraSearchesColumn(array $column): bool
+    {
+        $flag = $column['searchable'] ?? 'true';
+
+        return $flag === true || $flag === 'true';
+    }
+
+    /**
+     * @param  array<string, mixed>  $column
+     */
+    private function applyBuiltinColumnFilter(Builder $query, string $name, array $column): void
+    {
+        $filter = $this->columnFilters[$name];
+        $control = is_array($column['columnControl'] ?? null) ? $column['columnControl'] : [];
+        $type = (string) $filter['type'];
+        $qualified = $query->getModel()->qualifyColumn($name);
+
+        if ($type === 'list') {
+            $list = $control['list'] ?? [];
+
+            if (! is_array($list) || $list === []) {
+                return;
+            }
+
+            $query->whereIn($qualified, array_values(array_map(strval(...), $list)));
+
+            return;
+        }
+
+        $range = is_array($control['range'] ?? null) ? $control['range'] : null;
+
+        if (in_array($type, ['number', 'date'], true) && is_array($range)) {
+            $from = trim((string) ($range['from'] ?? ''));
+            $to = trim((string) ($range['to'] ?? ''));
+
+            if ($type === 'date') {
+                if ($this->rangeBound('date', $from)) {
+                    $query->whereDate($qualified, '>=', $from);
+                }
+
+                if ($this->rangeBound('date', $to)) {
+                    $query->whereDate($qualified, '<=', $to);
+                }
+
+                return;
+            }
+
+            if ($this->rangeBound('number', $from)) {
+                $query->where($qualified, '>=', $from + 0);
+            }
+
+            if ($this->rangeBound('number', $to)) {
+                $query->where($qualified, '<=', $to + 0);
+            }
+
+            return;
+        }
+
+        $search = is_array($control['search'] ?? null) ? $control['search'] : [];
+        $condition = (string) ($search['logic'] ?? '');
+        $value = trim((string) ($search['value'] ?? ''));
+
+        if ($condition === 'empty') {
+            $query->whereNull($qualified);
+
+            return;
+        }
+
+        if ($condition === 'notEmpty') {
+            $query->whereNotNull($qualified);
+
+            return;
+        }
+
+        if ($value === '' || $value === 'range') {
+            return;
+        }
+
+        if ($condition === '') {
+            $condition = $type === 'text' ? 'contains' : 'equal';
+        }
+
+        $operator = match ($condition) {
+            'notContains' => 'not like',
+            'equal' => '=',
+            'notEqual' => '!=',
+            'starts', 'ends', 'contains' => 'like',
+            'greater' => '>',
+            'greaterOrEqual' => '>=',
+            'less' => '<',
+            'lessOrEqual' => '<=',
+            default => null,
+        };
+
+        if ($operator === null) {
+            return;
+        }
+
+        $compared = match ($condition) {
+            'contains', 'notContains' => '%'.$value.'%',
+            'starts' => $value.'%',
+            'ends' => '%'.$value,
+            'greater', 'greaterOrEqual', 'less', 'lessOrEqual' => is_numeric($value) ? $value + 0 : $value,
+            default => $value,
+        };
+
+        if ($type === 'date' && in_array($condition, ['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual'], true)) {
+            $query->whereDate($qualified, $operator, $value);
+
+            return;
+        }
+
+        $query->where($qualified, $operator, $compared);
     }
 
     /**
@@ -1248,6 +1396,7 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             'searchable' => $column['searchable'],
             'orderable' => $column['orderable'],
             'exportable' => (bool) ($column['exportable'] ?? true),
+            'align' => is_string($column['align'] ?? null) ? $column['align'] : 'left',
         ];
 
         if ($column['hidden'] === true) {
@@ -1256,6 +1405,10 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
 
         if (($column['render'] ?? null) instanceof Closure) {
             $drawn['render'] = $column['render'];
+        }
+
+        if (($column['orderLogic'] ?? null) instanceof Closure) {
+            $drawn['orderLogic'] = $column['orderLogic'];
         }
 
         $editable = $this->editable($column['editor']);
@@ -1361,23 +1514,11 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
                 return $this->actionGroup()->renderRow(
                     $this->access(),
                     (string) $row->getKey(),
-                    $this->rowDestroyEnabled(),
                 );
             },
         ]);
 
         return $columns;
-    }
-
-    private function rowDestroyEnabled(): bool
-    {
-        $without = request()->query(self::WITHOUT_ROW_ACTIONS, []);
-
-        if (is_string($without)) {
-            $without = [$without];
-        }
-
-        return ! is_array($without) || ! in_array('destroy', $without, true);
     }
 
     private function actionGroup(): ActionGroup
@@ -1393,8 +1534,16 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
             $resource->actions($group);
         }
 
-        if ($resource !== null && ! $group->declared()) {
-            $this->fillDefaultActions($group, $resource);
+        if (! $group->declared() && ($resource !== null || $this->index() !== null)) {
+            $crud = $resource !== null
+                ? $resource->toArray()['crud']
+                : [
+                    'create' => null,
+                    'read' => null,
+                    'update' => null,
+                    'delete' => null,
+                ];
+            $this->fillDefaultActions($group, $crud);
         }
 
         $this->actions = $group;
@@ -1402,9 +1551,11 @@ class DatatablesAdapter implements EditsCells, Engine, ServesRows
         return $group;
     }
 
-    private function fillDefaultActions(ActionGroup $group, Entity $resource): void
+    /**
+     * @param  array{create?: ?string, read?: ?string, update?: ?string, delete?: ?string}  $crud
+     */
+    private function fillDefaultActions(ActionGroup $group, array $crud): void
     {
-        $crud = $resource->toArray()['crud'];
         $header = [];
         $row = [];
 

@@ -1,6 +1,6 @@
 # Editing inline
 
-`editable` aggiunge una matita alla cella. La cella resta in lettura finché non si apre. La matita apre il controllo; premuta di nuovo, salva e lo chiude. Esc chiude senza salvare. Invio salva, tranne che in un testo lungo.
+`editable` aggiunge una matita alla cella. La matita compare quando il puntatore entra nella cella e resta visibile mentre la modifica è aperta. La cella resta in lettura finché non si apre. La matita apre il controllo; premuta di nuovo, salva e lo chiude. Esc chiude senza salvare. Invio salva, tranne che in un testo lungo.
 
 Data e data con ora aprono il calendario. I nomi dei giorni e dei mesi seguono la lingua dell’utente. L’ora è su 24 ore. Il valore che viene salvato è quello del campo, in forma `aaaa-mm-gg` o `aaaa-mm-ggThh:mm`, non il testo localizzato della cella.
 

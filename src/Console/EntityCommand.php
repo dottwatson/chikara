@@ -21,7 +21,7 @@ class EntityCommand extends Command
         'delete' => 'Cancella',
     ];
 
-    protected $signature = 'chikara:entity';
+    protected $signature = 'chikara:entity {--force : Sovrascrive i file dell\'entity già presenti}';
 
     protected $description = 'Crea modello, lista e CRUD di una entity a partire da una tabella';
 
@@ -35,7 +35,7 @@ class EntityCommand extends Command
 
         $name = $this->askEntityName();
         $slug = $this->askSlug();
-        $list = $this->confirm('Serve la lista (DataTable)?');
+        $list = $this->confirm('Serve la lista?');
         $operations = $this->askOperations();
 
         if (! $list && $operations === []) {
@@ -54,9 +54,20 @@ class EntityCommand extends Command
         $primary = $this->primaryColumn($table);
         $softDeletes = false;
         $incrementing = true;
+        $primaryKind = 'integer';
+        $present = [];
         $columns = [];
+        $foreignTables = [];
+
+        foreach (Schema::getForeignKeys($table) as $foreign) {
+            if (count($foreign['columns']) === 1) {
+                $foreignTables[$foreign['columns'][0]] = $foreign['foreign_table'];
+            }
+        }
 
         foreach (Schema::getColumns($table) as $column) {
+            $present[$column['name']] = true;
+
             if ($column['name'] === 'deleted_at') {
                 $softDeletes = true;
             }
@@ -64,6 +75,10 @@ class EntityCommand extends Command
             if ($column['name'] === $primary || in_array($column['name'], ['created_at', 'updated_at', 'deleted_at'], true)) {
                 if ($column['name'] === $primary) {
                     $incrementing = (bool) $column['auto_increment'];
+                    $typeName = strtolower($column['type_name']);
+                    $primaryKind = in_array($typeName, ['varchar', 'char', 'text', 'tinytext', 'mediumtext', 'longtext'], true)
+                        ? 'string'
+                        : 'integer';
                 }
 
                 continue;
@@ -77,7 +92,18 @@ class EntityCommand extends Command
                 continue;
             }
 
+            $mapped->foreignTable = $foreignTables[$column['name']] ?? null;
             $columns[] = $mapped;
+        }
+
+        $timestampColumns = array_values(array_filter(
+            ['created_at', 'updated_at'],
+            fn (string $name): bool => isset($present[$name]),
+        ));
+        $timestamps = count($timestampColumns) === 2;
+
+        if ($timestamps) {
+            $timestampColumns = [];
         }
 
         $scaffolder = new EntityScaffolder(
@@ -93,14 +119,37 @@ class EntityCommand extends Command
             $primary,
             $incrementing,
             $columns,
+            $timestamps,
+            $timestampColumns,
+            $primaryKind,
         );
 
-        $targets = $this->targets($scaffolder);
+        $force = (bool) $this->option('force');
+        $targets = $scaffolder->files();
+        $existing = [];
 
-        foreach ($targets as $path => $contents) {
+        foreach (array_keys($targets) as $path) {
             if (is_file($path)) {
-                $this->components->error($path.' esiste già.');
+                $existing[] = $path;
+            }
+        }
 
+        if ($existing !== [] && ! $force) {
+            foreach ($existing as $path) {
+                $this->components->twoColumnDetail('Già presente', $this->relative($path));
+            }
+
+            $this->components->info('I file già presenti restano. --force sovrascrive il lavoro fatto.');
+        }
+
+        if ($existing !== [] && $force) {
+            $this->components->warn('--force sovrascrive tutto il lavoro già fatto su questa entity.');
+
+            foreach ($existing as $path) {
+                $this->components->twoColumnDetail('Sovrascrivo', $this->relative($path));
+            }
+
+            if (! $this->confirm('Continuo e sovrascrivo questi file?', false)) {
                 return self::FAILURE;
             }
         }
@@ -109,23 +158,30 @@ class EntityCommand extends Command
         $providerPath = app_path('Providers/AppServiceProvider.php');
         $routes = (string) file_get_contents($routesPath);
         $provider = (string) file_get_contents($providerPath);
+        $routesPresent = str_contains($routes, "chikara.{$slug}.");
+        $menuPresent = str_contains($provider, "chikara.{$slug}.index") || str_contains($provider, "chikara.{$slug}.create");
 
-        if (str_contains($routes, "chikara.{$slug}.")) {
-            $this->components->error('Lo slug '.$slug.' è già nelle rotte.');
+        if (! $routesPresent || ! $menuPresent) {
+            try {
+                if (! $routesPresent) {
+                    $routes = $scaffolder->patchRoutes($routes);
+                }
 
-            return self::FAILURE;
-        }
+                if (! $menuPresent) {
+                    $provider = $scaffolder->patchProvider($provider);
+                }
+            } catch (RuntimeException $exception) {
+                $this->components->error($exception->getMessage());
 
-        try {
-            $routes = $scaffolder->patchRoutes($routes);
-            $provider = $scaffolder->patchProvider($provider);
-        } catch (RuntimeException $exception) {
-            $this->components->error($exception->getMessage());
-
-            return self::FAILURE;
+                return self::FAILURE;
+            }
         }
 
         foreach ($targets as $path => $contents) {
+            if (is_file($path) && ! $force) {
+                continue;
+            }
+
             $directory = dirname($path);
 
             if (! is_dir($directory)) {
@@ -133,13 +189,22 @@ class EntityCommand extends Command
             }
 
             file_put_contents($path, $contents);
-            $this->components->twoColumnDetail('File', $this->relative($path));
+            $this->components->twoColumnDetail($force && in_array($path, $existing, true) ? 'Sovrascritto' : 'File', $this->relative($path));
         }
 
-        file_put_contents($routesPath, $routes);
-        file_put_contents($providerPath, $provider);
-        $this->components->twoColumnDetail('Rotte', 'routes/chikara.php');
-        $this->components->twoColumnDetail('Menu', 'app/Providers/AppServiceProvider.php');
+        if (! $routesPresent) {
+            file_put_contents($routesPath, $routes);
+            $this->components->twoColumnDetail('Rotte', 'routes/chikara.php');
+        } else {
+            $this->components->twoColumnDetail('Rotte', 'già presenti');
+        }
+
+        if (! $menuPresent) {
+            file_put_contents($providerPath, $provider);
+            $this->components->twoColumnDetail('Menu', 'app/Providers/AppServiceProvider.php');
+        } else {
+            $this->components->twoColumnDetail('Menu', 'già presente');
+        }
 
         if ($columns === []) {
             $this->components->warn('Nessuna colonna mappabile: il form e la lista non hanno campi.');
@@ -264,29 +329,6 @@ class EntityCommand extends Command
 
             return $slug;
         }
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function targets(EntityScaffolder $scaffolder): array
-    {
-        $targets = [
-            app_path('Models/'.$scaffolder->class.'.php') => $scaffolder->model(),
-            app_path('Entities/'.$scaffolder->class.'Entity.php') => $scaffolder->controller(),
-        ];
-
-        $targets = array_merge($targets, $scaffolder->endpoints());
-
-        if ($scaffolder->list) {
-            $targets[app_path('DataTables/'.$scaffolder->class.'DataTable.php')] = $scaffolder->dataTable();
-        }
-
-        if ($scaffolder->needsRequest()) {
-            $targets[app_path('Http/Requests/'.$scaffolder->class.'Request.php')] = $scaffolder->request();
-        }
-
-        return $targets;
     }
 
     private function appNamespace(): string

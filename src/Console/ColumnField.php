@@ -18,6 +18,13 @@ class ColumnField
         public array $options,
         public ?int $max,
         public ?string $cast,
+        public bool $nullable = false,
+        public bool $hasDefault = false,
+        public mixed $default = null,
+        public ?int $precision = null,
+        public ?int $scale = null,
+        public bool $json = false,
+        public ?string $foreignTable = null,
     ) {}
 
     /**
@@ -90,6 +97,18 @@ class ColumnField
             default => null,
         };
 
+        $precision = null;
+        $scale = null;
+
+        if ($kind === 'money' && preg_match('/\((\d+)\s*,\s*(\d+)\)/', $type, $decimal) === 1) {
+            $precision = (int) $decimal[1];
+            $scale = (int) $decimal[2];
+        }
+
+        $default = $column['default'] ?? null;
+        $hasDefault = $default !== null
+            && ! (is_string($default) && (preg_match('/^current_timestamp/i', $default) === 1 || strcasecmp($default, 'NULL') === 0));
+
         return new self(
             $column['name'],
             Str::headline($column['name']),
@@ -99,6 +118,12 @@ class ColumnField
             $options,
             $max,
             $cast,
+            $column['nullable'],
+            $hasDefault,
+            $hasDefault ? $default : null,
+            $precision,
+            $scale,
+            $typeName === 'json',
         );
     }
 }

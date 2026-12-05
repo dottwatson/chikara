@@ -13,6 +13,7 @@ class Skin
      * @var list<string>
      */
     public const STUDIO = [
+        'clean',
         'quill',
         'quartz',
         'inkwell',

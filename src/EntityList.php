@@ -4,6 +4,11 @@ namespace Chikara;
 
 use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\ColumnType;
+use Chikara\Entities\Data;
+use Chikara\Entities\EntityBlueprint;
+use Chikara\Entities\EntityBlueprintAttribute;
+use Chikara\Entities\Filters;
+use Chikara\Entities\Listing;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
@@ -27,6 +32,43 @@ class EntityList
     }
 
     /**
+     * Colonne, filtri e query letti da Index, con gli attributi dello scheme della definizione.
+     */
+    public static function fromIndex(EntityContext $index, AbilityChecker $access): self
+    {
+        foreach (['scheme', 'order', 'filters', 'query'] as $method) {
+            if (! method_exists($index, $method)) {
+                throw new InvalidArgumentException($index::class.' non dichiara '.$method.'().');
+            }
+        }
+
+        $definition = $index->definition();
+        $singular = $definition::$singular;
+        $plural = $definition::$plural;
+
+        if (! is_string($singular) || $singular === '' || ! is_string($plural) || $plural === '') {
+            throw new InvalidArgumentException('singular o plural mancante.');
+        }
+
+        $data = self::dataFromBlueprint($definition->scheme());
+        $listing = new Listing($data);
+        $index->scheme($listing);
+        $index->order($listing);
+        $filters = new Filters($data);
+        $index->filters($filters);
+        $resource = (new IndexResource($definition->getModel(), $singular, $plural))->export(
+            $data,
+            $listing,
+            $filters,
+            function (Builder $query) use ($index): void {
+                $index->query($query);
+            },
+        );
+
+        return new self($resource, $access);
+    }
+
+    /**
      * Colonne di lista visibili, nell'ordine di Listing: order, listable rimasti, custom.
      * `editor` è già il risultato dei permessi.
      *
@@ -37,6 +79,7 @@ class EntityList
      *     orderable: bool,
      *     hidden: bool,
      *     exportable: bool,
+     *     align: string,
      *     render?: Closure,
      *     editor: string|false|null,
      *     relation?: string
@@ -196,10 +239,15 @@ class EntityList
             'orderable' => $column['orderable'],
             'hidden' => $column['hidden'],
             'exportable' => (bool) ($column['exportable'] ?? true),
+            'align' => is_string($column['align'] ?? null) ? $column['align'] : 'left',
         ];
 
         if (($column['render'] ?? null) instanceof Closure) {
             $resolved['render'] = $column['render'];
+        }
+
+        if (($column['orderLogic'] ?? null) instanceof Closure) {
+            $resolved['orderLogic'] = $column['orderLogic'];
         }
 
         $resolved['editor'] = $this->editor($column, $attribute);
@@ -344,5 +392,44 @@ class EntityList
         }
 
         return $this->access->allows($ability);
+    }
+
+    private static function dataFromBlueprint(EntityBlueprint $blueprint): Data
+    {
+        $data = new Data;
+
+        foreach ($blueprint->all() as $attribute) {
+            self::copyAttribute($data, $attribute);
+        }
+
+        return $data;
+    }
+
+    private static function copyAttribute(Data $data, EntityBlueprintAttribute $attribute): void
+    {
+        $built = match ($attribute->type) {
+            ColumnType::Id => $attribute->name === 'id' ? $data->id() : $data->integer($attribute->name),
+            ColumnType::String => $data->string($attribute->name, $attribute->length ?? 255),
+            ColumnType::Integer => $data->integer($attribute->name),
+            ColumnType::Decimal => $data->decimal($attribute->name, $attribute->precision ?? 8, $attribute->scale ?? 2),
+            ColumnType::Boolean => $data->boolean($attribute->name),
+            ColumnType::Date => $data->date($attribute->name),
+            ColumnType::DateTime => $data->dateTime($attribute->name),
+            ColumnType::ForeignId => $data->foreignId($attribute->name),
+            ColumnType::Json => $data->json($attribute->name),
+        };
+
+        $built->nullable = $attribute->nullable;
+        $built->hasDefault = $attribute->hasDefault;
+        $built->default = $attribute->default;
+        $built->listable = $attribute->listable;
+        $built->onForm = $attribute->onForm;
+        $built->api = $attribute->api;
+        $built->manageable = $attribute->manageable;
+        $built->explicitCast = $attribute->explicitCast;
+        $built->label = $attribute->label;
+        $built->relation = $attribute->relation;
+        $built->relatedModel = $attribute->relatedModel;
+        $built->extraRules = $attribute->extraRules;
     }
 }

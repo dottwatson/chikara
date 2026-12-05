@@ -97,17 +97,6 @@ final class Data
         return isset($this->attributes[$name]);
     }
 
-    public function hasRelation(string $name): bool
-    {
-        foreach ($this->attributes as $attribute) {
-            if ($attribute->relation === $name) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     /**
      * @return list<Attribute>
      */

@@ -1,0 +1,7 @@
+<?php
+
+namespace {{ namespace }}\Entities\{{ entity }};
+
+use Chikara\EntityDelete;
+
+class Delete extends EntityDelete {}

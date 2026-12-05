@@ -9,6 +9,10 @@ class Field
 {
     public bool $required = false;
 
+    public bool $disabled = false;
+
+    public ?string $hint = null;
+
     public ?string $ability = null;
 
     /** @var array<int|string, string> */
@@ -72,23 +76,28 @@ class Field
         return $this;
     }
 
+    public function hint(?string $hint): self
+    {
+        $this->hint = $hint;
+
+        return $this;
+    }
+
+    /**
+     * Visibile, ma il controllo non è compilabile.
+     */
+    public function disabled(bool $disabled = true): self
+    {
+        $this->disabled = $disabled;
+
+        return $this;
+    }
+
     public function can(?string $ability): self
     {
         $this->ability = $ability;
 
         return $this;
-    }
-
-    public function component(): string
-    {
-        return match ($this->type) {
-            'select' => 'form.select',
-            'date' => 'form.date',
-            'money' => 'form.money',
-            'boolean' => 'form.switch',
-            'repeatable' => 'form.repeatable',
-            default => 'form.input',
-        };
     }
 
     /**

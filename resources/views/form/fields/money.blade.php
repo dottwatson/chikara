@@ -1,0 +1,33 @@
+@php
+    $name = $attribute->name;
+    $errorKey = str_replace(['[', ']'], ['.', ''], $name);
+    $fieldId = 'field-'.trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $name), '-');
+    $required = ! $attribute->nullable && ! $attribute->hasDefault;
+    $defaults = [
+        'type' => 'text',
+        'inputmode' => 'decimal',
+        'name' => $name,
+        'id' => $fieldId,
+        'value' => $value === null ? '' : (string) $value,
+        'class' => 'form-control'.($errors->has($errorKey) ? ' is-invalid' : ''),
+    ];
+
+    if ($required) {
+        $defaults['required'] = true;
+    }
+@endphp
+
+<div class="mb-3">
+    <label class="form-label" for="{{ $fieldId }}">{{ $attribute->field()->caption() }}
+        @if ($attribute->field()->showsRequired($defaults))
+            <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
+        @endif
+    </label>
+    <input {!! $attribute->field()->html($defaults) !!}>
+    @error($errorKey)
+        <div class="invalid-feedback">{{ $message }}</div>
+    @enderror
+    @if ($attribute->field()->hint)
+        <div class="form-text">{{ $attribute->field()->hint }}</div>
+    @endif
+</div>

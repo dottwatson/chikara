@@ -3,21 +3,16 @@
 namespace Chikara;
 
 use Chikara\Actions\ActionGroup;
-use Chikara\Entities\AbilityChecker;
-use Chikara\Entities\ArrayEntity;
 use Chikara\Entities\Column;
 use Chikara\Entities\Crud;
 use Chikara\Entities\Data;
 use Chikara\Entities\Definition;
-use Chikara\Entities\Field;
-use Chikara\Entities\FieldPermissions;
 use Chikara\Entities\Filter;
 use Chikara\Entities\Filters;
 use Chikara\Entities\Form;
+use Chikara\Entities\FormOperation;
 use Chikara\Entities\Listing;
 use Chikara\Entities\Relations;
-use Chikara\Entities\Resolved;
-use Chikara\Entities\Resolver;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -49,11 +44,11 @@ abstract class Entity
 
     public function list(Listing $list): void {}
 
+    public function order(Listing $list): void {}
+
     public function listFilters(Filters $filters): void {}
 
     public function form(Form $form): void {}
-
-    public function fieldPermissions(FieldPermissions $permissions): void {}
 
     public function relations(Relations $relations): void {}
 
@@ -77,17 +72,20 @@ abstract class Entity
         $data = new Data;
         $this->data($data);
 
-        $form = new Form($data);
+        $form = new Form(
+            operation: FormOperation::Create,
+            action: '/',
+            method: 'POST',
+            attributes: [],
+        );
         $this->form($form);
 
         $listing = new Listing($data);
         $this->list($listing);
+        $this->order($listing);
 
         $filters = new Filters($data);
         $this->listFilters($filters);
-
-        $permissions = new FieldPermissions($data);
-        $this->fieldPermissions($permissions);
 
         $relations = new Relations($data);
         $this->relations($relations);
@@ -96,28 +94,6 @@ abstract class Entity
         $this->crud($crud);
 
         return new Definition($data, $listing, $filters, $form, $relations, $crud);
-    }
-
-    public function resolve(AbilityChecker $access): Resolved
-    {
-        $definition = $this->definition();
-
-        return (new Resolver)->resolve(
-            $this->table(),
-            $this->singular,
-            $this->plural,
-            $definition->data,
-            $definition->listing,
-            $definition->filters,
-            $definition->form,
-            $definition->relations,
-            $definition->crud,
-            $access,
-            $this->modelClass(),
-            function (Builder $query): void {
-                $this->listQuery($query);
-            },
-        );
     }
 
     /**
@@ -147,8 +123,8 @@ abstract class Entity
             'attributes' => $this->attributeArrays($definition->data),
             'list' => $this->listArray($definition),
             'filters' => $this->filterArrays($definition->filters),
-            'form' => $this->formArrays($definition->form),
-            'relations' => $this->relationArrays($definition->relations),
+            'form' => [],
+            'relations' => [],
             'crud' => [
                 'list' => $definition->crud->listAbility,
                 'read' => $definition->crud->readAbility,
@@ -159,14 +135,6 @@ abstract class Entity
             ],
             'listQuery' => $this->exportedListQuery(),
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $resource
-     */
-    public static function fromArray(array $resource): Entity
-    {
-        return new ArrayEntity($resource);
     }
 
     /**
@@ -190,7 +158,7 @@ abstract class Entity
     /**
      * @return list<array<string, mixed>>
      */
-    private function attributeArrays(Data $data): array
+    protected function attributeArrays(Data $data): array
     {
         $attributes = [];
 
@@ -225,7 +193,7 @@ abstract class Entity
     /**
      * @return array{order: list<string>, columns: array<string, array<string, mixed>>, custom: list<array<string, mixed>>}
      */
-    private function listArray(Definition $definition): array
+    protected function listArray(Definition $definition): array
     {
         $columns = [];
 
@@ -284,6 +252,13 @@ abstract class Entity
         $exported['orderable'] = $column->orderable;
         $exported['hidden'] = $column->hidden;
         $exported['exportable'] = $column->exportable;
+        $exported['align'] = $column->align;
+
+        $orderLogic = $column->resolvedOrderLogic();
+
+        if ($orderLogic instanceof Closure) {
+            $exported['orderLogic'] = $orderLogic;
+        }
 
         return $exported;
     }
@@ -291,7 +266,7 @@ abstract class Entity
     /**
      * @return array<string, array<string, mixed>>
      */
-    private function filterArrays(Filters $filters): array
+    protected function filterArrays(Filters $filters): array
     {
         $exported = [];
 
@@ -328,68 +303,5 @@ abstract class Entity
         }
 
         return $entry;
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function formArrays(Form $form): array
-    {
-        $exported = [];
-
-        foreach ($form->fields() as $field) {
-            $entry = $this->formArray($field);
-
-            if ($entry === []) {
-                continue;
-            }
-
-            $exported[$field->attribute()->name] = $entry;
-        }
-
-        return $exported;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function formArray(Field $field): array
-    {
-        $entry = [];
-
-        if ($field->label !== null) {
-            $entry['label'] = $field->label;
-        }
-
-        if ($field->type !== null) {
-            $entry['type'] = $field->type;
-        }
-
-        if ($field->options !== null) {
-            $entry['options'] = $field->options;
-        }
-
-        if ($field->hintSpecified()) {
-            $entry['hint'] = $field->hint;
-        }
-
-        return $entry;
-    }
-
-    /**
-     * @return list<array{name: string, model: string}>
-     */
-    private function relationArrays(Relations $relations): array
-    {
-        $exported = [];
-
-        foreach ($relations->all() as $relation) {
-            $exported[] = [
-                'name' => $relation->name,
-                'model' => $relation->model,
-            ];
-        }
-
-        return $exported;
     }
 }

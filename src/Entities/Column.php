@@ -20,9 +20,13 @@ final class Column
 
     public bool $exportable = true;
 
+    public string $align = 'left';
+
     private bool $seeSpecified = false;
 
     private ?Closure $render = null;
+
+    private ?Closure $orderQuery = null;
 
     /**
      * null è l'editor di default del campo, false lo spegne, una class-string è un editor dedicato.
@@ -121,6 +125,22 @@ final class Column
         return $this;
     }
 
+    /**
+     * La Closure riceve la query della lista e il verso del clic, `asc` o `desc`.
+     * Parte solo quando l’utente ordina questa colonna.
+     */
+    public function orderLogic(Closure $logic): self
+    {
+        $this->orderQuery = $logic;
+
+        return $this;
+    }
+
+    public function resolvedOrderLogic(): ?Closure
+    {
+        return $this->orderQuery;
+    }
+
     public function hidden(bool $hidden = true): self
     {
         $this->hidden = $hidden;
@@ -133,6 +153,25 @@ final class Column
         $this->exportable = $exportable;
 
         return $this;
+    }
+
+    /**
+     * Allineamento di etichetta e dato: left, center o right.
+     */
+    public function align(string $align): self
+    {
+        $this->align = self::alignment($align);
+
+        return $this;
+    }
+
+    public static function alignment(string $align): string
+    {
+        if (! in_array($align, ['left', 'center', 'right'], true)) {
+            throw new InvalidArgumentException('L\'allineamento della colonna è left, center o right.');
+        }
+
+        return $align;
     }
 
     public function seeSpecified(): bool

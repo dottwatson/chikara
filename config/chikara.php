@@ -34,6 +34,12 @@ return [
     'sidebar' => true,
 
     /*
+    | Adapter di lista quando l'entità non indica un motore proprio.
+    | Un controller indice può sovrascrivere tableAdapter().
+    */
+    'table' => Chikara\DataTables\DatatablesAdapter::class,
+
+    /*
     | Canale di log del pacchetto. La retention è il numero di file giornalieri tenuti.
     */
     'log' => [

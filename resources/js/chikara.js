@@ -1,6 +1,18 @@
-import { Collapse, Dropdown, Modal, Offcanvas } from 'bootstrap';
+import './jquery.js';
+import select2 from 'select2';
+import { Collapse, Dropdown, Modal, Offcanvas, Tab } from 'bootstrap';
 import flatpickr from 'flatpickr';
 import { calendarAltFormat, calendarLocale } from './calendar.js';
+
+select2(window, window.jQuery);
+
+window.jQuery.fn.select2.defaults.set('theme', 'bootstrap-5');
+
+// The locale file reads the global jQuery plugin, so it loads after Select2 is attached.
+if (document.documentElement.lang.startsWith('it')) {
+    await import('select2/dist/js/i18n/it');
+    window.jQuery.fn.select2.defaults.set('language', 'it');
+}
 
 const saveAfterValues = ['index', 'stay', 'create'];
 
@@ -197,6 +209,10 @@ function attachFormPicker(input) {
         return null;
     }
 
+    if (input.disabled) {
+        return null;
+    }
+
     if (input._flatpickr) {
         return input._flatpickr;
     }
@@ -243,7 +259,57 @@ function initFormPickers(root) {
     });
 }
 
+function searchItem(item) {
+    if (item.loading || item.id === undefined || item.id === '') {
+        return item.text;
+    }
+
+    return window.jQuery('<span>').html(item.text);
+}
+
+function initSearchSelects(root) {
+    root.querySelectorAll('select[data-chikara-search]').forEach((select) => {
+        const field = window.jQuery(select);
+
+        if (field.hasClass('select2-hidden-accessible')) {
+            return;
+        }
+
+        const url = select.dataset.chikaraSearchUrl || '';
+        const config = {
+            width: '100%',
+            allowClear: !select.required,
+            placeholder: select.dataset.placeholder || '',
+        };
+
+        if (url !== '') {
+            config.minimumInputLength = 0;
+            config.ajax = {
+                url,
+                dataType: 'json',
+                delay: 250,
+                data(params) {
+                    return { q: params.term || '' };
+                },
+                processResults(rows) {
+                    return {
+                        results: rows.map((row) => ({
+                            id: row.id,
+                            text: row.text,
+                        })),
+                    };
+                },
+            };
+            config.templateResult = searchItem;
+            config.templateSelection = searchItem;
+        }
+
+        field.select2(config);
+    });
+}
+
 initFormPickers(document);
+initSearchSelects(document);
 
 document.addEventListener('click', (event) => {
     const add = event.target instanceof Element ? event.target.closest('[data-chikara-add-row]') : null;
@@ -270,6 +336,7 @@ document.addEventListener('click', (event) => {
 
         if (inserted) {
             initFormPickers(inserted);
+            initSearchSelects(inserted);
         }
 
         return;
@@ -284,11 +351,14 @@ document.addEventListener('click', (event) => {
     row?.remove();
 });
 
+window.chikaraTab = Tab;
+
 const bootstrapWidgets = {
     collapse: Collapse,
     dropdown: Dropdown,
     modal: Modal,
     offcanvas: Offcanvas,
+    tab: Tab,
 };
 
 document.querySelectorAll('[data-bs-toggle]').forEach((node) => {

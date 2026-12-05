@@ -4,6 +4,17 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#chikara-sidebar" aria-label="{{ __('chikara::chikara.close') }}"></button>
     </div>
     <div class="offcanvas-body">
+        <button
+            type="button"
+            class="chikara-sidebar-collapse d-none d-lg-inline-flex"
+            data-chikara-sidebar
+            data-label-expanded="{{ __('chikara::chikara.collapse_sidebar') }}"
+            data-label-collapsed="{{ __('chikara::chikara.expand_sidebar') }}"
+            aria-pressed="false"
+            aria-label="{{ __('chikara::chikara.collapse_sidebar') }}"
+        >
+            <i class="ti ti-chevrons-left" aria-hidden="true"></i>
+        </button>
         @unless ($chikaraTopbar)
             <div class="chikara-sidebar-brand d-none d-lg-block">
                 @include('chikara::layouts.partials.brand', ['class' => 'chikara-sidebar-brand-link'])
@@ -85,17 +96,6 @@
                 @endif
             @endforeach
         </ul>
-        <button
-            type="button"
-            class="chikara-sidebar-collapse d-none d-lg-inline-flex"
-            data-chikara-sidebar
-            data-label-expanded="{{ __('chikara::chikara.collapse_sidebar') }}"
-            data-label-collapsed="{{ __('chikara::chikara.expand_sidebar') }}"
-            aria-pressed="false"
-            aria-label="{{ __('chikara::chikara.collapse_sidebar') }}"
-        >
-            <i class="ti ti-chevrons-left" aria-hidden="true"></i>
-        </button>
         @unless ($chikaraTopbar)
             <div class="chikara-sidebar-tools">
                 @include('chikara::layouts.partials.tools')

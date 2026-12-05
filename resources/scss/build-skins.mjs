@@ -135,6 +135,8 @@ const skins = [
 
 mkdirSync(sourceDir, { recursive: true });
 
+const preserved = ['clean'];
+
 const jobs = [];
 
 for (const skin of skins) {
@@ -184,6 +186,10 @@ $headings-font-weight: ${skin.heading ?? 600};
     jobs.push(`${source}:${target}`);
 }
 
+for (const name of preserved) {
+    jobs.push(`${resolve(sourceDir, `${name}.scss`)}:${resolve(outDir, `${name}.css`)}`);
+}
+
 const result = spawnSync('npx', [
     'sass',
     ...jobs,
@@ -198,9 +204,9 @@ if (result.status !== 0) {
     process.exit(result.status ?? 1);
 }
 
-for (const skin of skins) {
-    const target = resolve(outDir, `${skin.name}.css`);
-    const css = readFileSync(target, 'utf8').replace(
+for (const name of [...skins.map((skin) => skin.name), ...preserved]) {
+    const target = resolve(outDir, `${name}.css`);
+    const css = readFileSync(target, 'utf8').replace(/^\uFEFF/, '').replace(
         /@import"(https:\/\/fonts\.googleapis\.com[^"]+)"/g,
         '@import url("$1")',
     );

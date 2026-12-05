@@ -1,0 +1,17 @@
+<?php
+
+namespace {{ namespace }}\Entities\{{ entity }};
+
+use Chikara\Entities\EntityBlueprintAttribute;
+use Chikara\EntityShow;
+
+class Show extends EntityShow
+{
+    /**
+     * @return list<EntityBlueprintAttribute>
+     */
+    public function scheme(): array
+    {
+        return $this->definition()->getCreateDefinition()->scheme();
+    }
+}

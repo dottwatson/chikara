@@ -19,17 +19,22 @@
     <div class="card shadow-sm">
         <div class="card-body">
             <x-chikara.table
+                :adapter="$adapter"
                 :columns="$columns"
-                :filters="$filters"
-                :url="$dataUrl"
-                :show-url="$showUrl"
-                :edit-url="$editUrl"
-                :destroy-url="$destroyUrl"
-                :inline-url="$inlineUrl"
-                :editors="$editors"
+                :filters="$filters ?? []"
+                :url="$dataUrl ?? null"
+                :rows="$rows ?? []"
+                :show-url="$showUrl ?? null"
+                :edit-url="$editUrl ?? null"
+                :destroy-url="$destroyUrl ?? null"
+                :inline-url="$inlineUrl ?? null"
+                :editors="$editors ?? []"
                 :editor-assets="$editorAssets ?? ''"
                 :export="$export ?? false"
                 :colvis="$colvis ?? true"
+                :scroll="$scroll ?? false"
+                :responsive="$responsive ?? false"
+                :compact="$compact ?? false"
             />
         </div>
     </div>

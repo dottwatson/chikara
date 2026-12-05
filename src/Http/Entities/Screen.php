@@ -2,6 +2,7 @@
 
 namespace Chikara\Http\Entities;
 
+use Chikara\EntityDefinition;
 use Chikara\Form\Field;
 use Chikara\Http\Lists\Engine;
 use Illuminate\Database\Eloquent\Model;
@@ -17,9 +18,16 @@ interface Screen
     public static function model(): string;
 
     /**
-     * @return class-string<Engine>
+     * Motore scritto a mano. `null` legge l'Index dalla definizione.
+     *
+     * @return class-string<Engine>|null
      */
-    public static function listing(): string;
+    public static function listing(): ?string;
+
+    /**
+     * @return class-string<EntityDefinition>|null
+     */
+    public static function definition(): ?string;
 
     public static function permission(): ?string;
 

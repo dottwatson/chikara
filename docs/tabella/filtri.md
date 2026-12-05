@@ -23,9 +23,9 @@ $this->column('title', [
 
 L’etichetta del filtro è `label` della colonna. Se la colonna è nascosta da un permesso, il filtro non c’è.
 
-## Filtri da entity
+## Filtri da Index
 
-In `listFilters(Filters $filters)` si configura un filtro per colonna listable che ha un tipo filtro (default da `ColumnType` del campo). Si chiama `$filters->filter('nome_campo')`.
+In `filters(Filters $filters)` sulla classe `Index` si configura un filtro per colonna listable che ha un tipo filtro (default da `ColumnType` del campo). Si chiama `$filters->filter('nome_campo')`. Su `Chikara\Entity` monolitico il metodo equivalente per il blueprint è ancora `listFilters()`, ma non è ciò che legge `EntityList::fromIndex()`.
 
 | Metodo su `Filter` | Se non si chiama | Effetto |
 | --- | --- | --- |
@@ -112,10 +112,10 @@ Il ritorno si ignora. I vincoli si scrivono sulla query ricevuta.
 | Compreso tra | `between` | array `[from, to]`. L’estremo vuoto è `''` |
 | Elenco | `in` | array dei valori segnati |
 
-`$type` è il tipo usato in tabella (`list` per select/boolean da entity).
+`$type` è il tipo usato in tabella (`list` per select/boolean da Index o entity).
 
 ## Ricerca e memoria
 
-Il campo Cerca, in alto a destra, interroga le colonne `searchable`. È indipendente dai filtri sotto le intestazioni. Parte dopo una breve pausa dalla digitazione.
+Il campo Cerca, in alto a destra, interroga le colonne `searchable`. È indipendente dai filtri sotto le intestazioni. `searchable(false)` tiene la colonna fuori da quella ricerca e lascia attivo il suo filtro. Parte dopo una breve pausa dalla digitazione.
 
-I filtri di colonna restano quando si torna sulla stessa lista. Azzera filtri li svuota e ridisegna la tabella. Lascia intatti la ricerca in alto e l’ordinamento.
+I filtri di colonna restano quando si torna sulla stessa lista. Azzera filtri li svuota e ridisegna la tabella. Lascia intatti la ricerca in alto e l’ordinamento. Se almeno un filtro è attivo, il bottone mostra il numero in un badge primario: un confronto con un valore, «vuoto» o «non vuoto», un intervallo con almeno un estremo, oppure una tendina con almeno una voce. Senza filtri attivi il numero non compare.

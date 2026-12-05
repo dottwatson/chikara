@@ -48,18 +48,9 @@ class ActionGroup
         return $this->renderGroup($this->headerActions($access), null, true);
     }
 
-    public function renderRow(AbilityChecker $access, string $id, bool $destroy = true): string
+    public function renderRow(AbilityChecker $access, string $id): string
     {
-        $actions = $this->rowActions($access);
-
-        if (! $destroy) {
-            $actions = array_values(array_filter(
-                $actions,
-                fn (EntityAction $action): bool => ! $action->deletes(),
-            ));
-        }
-
-        return $this->renderGroup($actions, $id, false);
+        return $this->renderGroup($this->rowActions($access), $id, false);
     }
 
     /**

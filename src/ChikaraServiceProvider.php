@@ -5,6 +5,9 @@ namespace Chikara;
 use Chikara\Console\EntityCommand;
 use Chikara\Console\InlineEditorCommand;
 use Chikara\Console\InstallCommand;
+use Chikara\Console\ManCommand;
+use Chikara\Console\PublishCommand;
+use Chikara\Docs\Manual;
 use Chikara\Exceptions\Renderer;
 use Chikara\Logging\Channel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -20,6 +23,7 @@ class ChikaraServiceProvider extends ServiceProvider
         Chikara::flush();
 
         $this->mergeConfigFrom(__DIR__.'/../config/chikara.php', 'chikara');
+        $this->app->singleton(Manual::class, fn (): Manual => Manual::package());
     }
 
     public function boot(): void
@@ -29,9 +33,7 @@ class ChikaraServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');
 
-        foreach (['input', 'select', 'date', 'money', 'switch', 'repeatable', 'field'] as $component) {
-            Blade::component('chikara::components.form.'.$component, 'form.'.$component);
-        }
+        Blade::component('chikara::components.form.input', 'form.input');
 
         Blade::component('chikara::components.table', 'chikara.table');
         Blade::component('chikara::components.action', 'chikara.action');
@@ -47,6 +49,8 @@ class ChikaraServiceProvider extends ServiceProvider
                 InstallCommand::class,
                 InlineEditorCommand::class,
                 EntityCommand::class,
+                PublishCommand::class,
+                ManCommand::class,
             ]);
         }
 
@@ -57,6 +61,5 @@ class ChikaraServiceProvider extends ServiceProvider
                 });
             }
         });
-
     }
 }

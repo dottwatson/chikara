@@ -7,6 +7,8 @@ import 'datatables.net-buttons/js/buttons.html5';
 import 'datatables.net-buttons/js/buttons.print';
 import 'datatables.net-buttons/js/buttons.colVis';
 import 'datatables.net-columncontrol-bs5';
+import 'datatables.net-responsive-bs5';
+import 'datatables.net-scroller-bs5';
 import flatpickr from 'flatpickr';
 import jszip from 'jszip';
 import { calendarAltFormat, calendarLocale } from './calendar.js';
@@ -118,6 +120,26 @@ function registerChikaraReset(dt, reset) {
     const settings = dt.settings()[0];
     settings.chikaraResets = settings.chikaraResets || [];
     settings.chikaraResets.push(reset);
+}
+
+function registerChikaraActive(dt, isActive) {
+    const settings = dt.settings()[0];
+    settings.chikaraActives = settings.chikaraActives || [];
+    settings.chikaraActives.push(isActive);
+}
+
+function refreshChikaraFilterCount(dt) {
+    const settings = dt.settings()[0];
+    const label = settings.chikaraResetLabel;
+
+    if (!label) {
+        return;
+    }
+
+    const count = (settings.chikaraActives || []).filter((isActive) => isActive()).length;
+    dt.button('.chikara-reset-filters').text(count > 0
+        ? `${label} <span class="badge text-bg-primary">${count}</span>`
+        : label);
 }
 
 DataTable.ColumnControl.content.chikaraCompare = {
@@ -263,6 +285,17 @@ DataTable.ColumnControl.content.chikaraCompare = {
             show();
             quiet = false;
         });
+        registerChikaraActive(dt, () => {
+            if (logic.value === 'empty' || logic.value === 'notEmpty') {
+                return true;
+            }
+
+            if (logic.value === 'between') {
+                return from.value !== '' || to.value !== '';
+            }
+
+            return value.value !== '';
+        });
         dt.on('preXhr.DT', (_event, _settings, data) => {
             const index = this.idx();
             const column = data.columns?.[index];
@@ -393,6 +426,7 @@ DataTable.ColumnControl.content.chikaraList = {
             menu.hidden = true;
             render();
         });
+        registerChikaraActive(dt, () => selected.size > 0);
 
         dt.on('preXhr.DT', (_event, _settings, data) => {
             const index = this.idx();
@@ -523,15 +557,32 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         });
     }
 
+    const scroll = element.dataset.chikaraScroll === '1';
+    const responsive = element.dataset.chikaraResponsive === '1';
+
     const table = new DataTable(element, {
         serverSide: true,
         processing: true,
         stateSave: true,
         stateDuration: 0,
         searchDelay: 400,
-        scrollX: true,
+        scrollX: !responsive,
+        ...(responsive ? { responsive: true } : {}),
+        ...(scroll && !responsive ? {
+            scrollY: '40vh',
+            scrollCollapse: true,
+            scroller: true,
+        } : {}),
         pageLength: 25,
-        ajax: element.dataset.chikaraUrl,
+        lengthMenu: [10, 25, 50, 100],
+        ajax: {
+            url: element.dataset.chikaraUrl,
+            type: 'POST',
+            cache: true,
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+            },
+        },
         columns,
         language,
         stateSaveParams: (_settings, data) => {
@@ -539,10 +590,13 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         },
         stateLoadParams: (_settings, data) => data.chikara === 6 && Array.isArray(data.columns) && data.columns.length === columns.length,
         layout: {
-            topStart: 'buttons',
+            topStart: ['pageLength', 'buttons'],
             topEnd: 'search',
             bottomStart: 'info',
-            bottomEnd: 'paging',
+            bottomEnd: scroll && !responsive ? null : 'paging',
+        },
+        preDrawCallback() {
+            refreshChikaraFilterCount(new DataTable.Api(this));
         },
         buttons: [
             ...(element.dataset.chikaraExport === '1' ? [
@@ -554,6 +608,10 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
             ...(element.dataset.chikaraColvis === '0' ? [] : ['colvis']),
             ...(filters.length === 0 ? [] : [{
                 text: element.dataset.chikaraResetLabel || 'Azzera filtri',
+                className: 'chikara-reset-filters',
+                init(dt) {
+                    dt.settings()[0].chikaraResetLabel = element.dataset.chikaraResetLabel || 'Azzera filtri';
+                },
                 action(_event, dt) {
                     (dt.settings()[0].chikaraResets || []).forEach((reset) => reset());
                     dt.draw();
@@ -561,6 +619,86 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
             }]),
         ],
     });
+
+    refreshChikaraFilterCount(table);
+
+    if (scroll && !responsive) {
+        const scroller = () => table.settings()[0]?.scroller;
+
+        const fitScroller = () => {
+            const container = table.table().container();
+            const body = container?.querySelector('.dt-scroll-body');
+
+            if (!body?.isConnected) {
+                return;
+            }
+
+            const footer = container.querySelector('.dt-layout-row:last-child')?.offsetHeight ?? 0;
+            const available = window.innerHeight - body.getBoundingClientRect().top - footer - 16;
+            const height = `${Math.max(available, 240)}px`;
+
+            body.style.height = height;
+            body.style.maxHeight = height;
+            table.columns.adjust();
+            scroller()?.measure(false);
+        };
+
+        // Il cursore salvato è in pixel. L'altezza del corpo passa da 40vh a quella
+        // della finestra dopo il primo disegno: si ricalcola il cursore sulla riga
+        // salvata e si ridisegna quel blocco, altrimenti la barra torna e le righe no.
+        const showSavedRow = () => {
+            const saved = table.state.loaded()?.scroller;
+            const engine = scroller();
+
+            if (!engine || !Number.isFinite(saved?.topRow) || !engine.s.heights.row) {
+                return;
+            }
+
+            engine.s.topRowFloat = saved.topRow;
+            engine.s.baseRowTop = Number.isFinite(saved.baseRowTop) ? saved.baseRowTop : saved.topRow;
+            engine.s.baseScrollTop = engine.s.baseRowTop * engine.s.heights.row;
+            saved.scrollTop = engine._domain('physicalToVirtual', engine.s.topRowFloat * engine.s.heights.row);
+            engine.s.scrollType = 'jump';
+            engine.s.lastScrollTop = saved.scrollTop;
+            engine._draw();
+            engine.dom.scroller.scrollTop(saved.scrollTop);
+        };
+
+        let aligned = false;
+
+        fitScroller();
+        table.on('draw', () => {
+            if (aligned) {
+                return;
+            }
+
+            fitScroller();
+
+            const info = table.page.info();
+            const engine = scroller();
+
+            if (!engine || !Number.isFinite(table.state.loaded()?.scroller?.topRow) || info.recordsDisplay === 0) {
+                aligned = true;
+
+                return;
+            }
+
+            if (table.page.len() !== info.length) {
+                aligned = true;
+                table.one('draw', showSavedRow);
+                table.draw(false);
+
+                return;
+            }
+
+            showSavedRow();
+            aligned = true;
+        });
+        window.addEventListener('resize', () => {
+            fitScroller();
+            scroller()?.measure(true);
+        });
+    }
 
     table.on('preDraw', () => {
         table.table().container()?.querySelectorAll('[data-chikara-inline-picker]').forEach((input) => {

@@ -1,13 +1,12 @@
 # Colonne
 
-Il controller indica il motore lista in `$listing` (class-string di `Chikara\Http\Lists\Engine`, risolta con `app()`). Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno lì, non nel controller.
-
-Due modi di usarla:
+Con `listing()` a `null` il controller passa `Definition::getIndexDefinition()` a `forIndex()` dell'adapter configurato in `chikara.table`. Il default è `DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno lì, non nel controller. `StaticAdapter` usa le stesse colonne e non aggiunge nulla. `listing()` valorizza un motore solo per una tabella scritta a mano. `tableAdapter()` sul controller indice sostituisce la config per quell'entità.
 
 | Modo | Cosa si implementa |
 | --- | --- |
-| Da entity | Solo `entity()`: colonne, filtri, query e azioni arrivano dalla dichiarazione `Chikara\Entity`. |
-| Scritta a mano | `columns()` e `query()`. Filtri, render e azioni si dichiarano con `column()` come sotto. |
+| Da definizione | `Index`: `scheme()`, `order()`, `filters()` e `query()`. `EntityList::fromIndex()` e `IndexResource` li esportano. Le azioni di riga sono il default CRUD. |
+| Legacy entity | `entity()` sull'adapter: colonne, filtri e query da `Entity::toArray()` via `EntityList::from()`. |
+| Scritta a mano | Una sottoclasse con `columns()` e `query()`, indicata da `listing()`. Filtri, render e azioni si dichiarano con `column()` come sotto. |
 
 `columns()` può essere eseguito più volte nella stessa richiesta. Va scritto in modo da poter ripartire da zero: niente contatori, niente append su proprietà della classe.
 
@@ -44,33 +43,33 @@ Una stringa al posto delle opzioni è l’etichetta: `$this->column('title', 'Ti
 | --- | --- | --- |
 | `label` | il titolo è il nome della colonna | Intestazione, e etichetta del filtro. |
 | `data` | uguale al nome | Attributo da cui arriva il valore. Si cambia quando il dato mostrato sta sotto un altro nome. |
-| `searchable` | `true` in Yajra | La colonna entra nella ricerca in alto. `false` la esclude. |
+| `searchable` | `true` in Yajra | La colonna entra nella ricerca in alto. `false` la esclude da quella ricerca, non dal filtro sotto l’intestazione. |
 | `orderable` | `true` in Yajra | L’intestazione si può cliccare per ordinare. Vedi [Ordinamento](ordinamento.md). |
 | `exportable` | `true` in Yajra | `false` aggiunge `chikara-no-export` e tiene la colonna fuori da Copia, CSV ed Excel. Vedi [Export](export.md). |
 | `printable` | `true` in Yajra | `false` aggiunge `chikara-no-print` e tiene la colonna fuori dalla stampa. |
 | `width` | la larghezza è libera | Larghezza della colonna, per esempio `12rem`. |
 | `addClass` | nessuna classe | Classe aggiunta alle celle di quella colonna. |
-| `responsivePriority` | assente | Valore accettato e inoltrato. Chikara non include il layout responsive: il numero non cambia la pagina. |
+| `responsivePriority` | assente | Più basso, più la colonna resta visibile quando la lista chiama `useResponsive()`. Senza quella chiamata il numero non cambia la pagina. |
 | `permissions` | la colonna si vede | Chi può vedere la colonna. Vedi [Permessi](permessi.md). |
 | `permission` | — | Si somma a `permissions`. |
 | `render` | il valore, formattato se è una data o un numero | Testo o HTML della cella. Vedi [Render](render.md). |
 | `filter` | nessun campo sotto l’intestazione | Filtro di quella colonna. Vedi [Filtri](filtri.md). |
 | `editable` | la cella è solo lettura | Modifica dalla lista. Vedi [Editing inline](editing.md). |
 | `hidden` | la colonna è visibile | `true` imposta `visible(false)` in Yajra. |
+| `align` | `left` | Allineamento di etichetta e dato: `left`, `center` o `right`. Un altro valore solleva `InvalidArgumentException`. La matita della modifica resta sul bordo destro della cella. |
 
 Una colonna nascosta da un permesso non compare in intestazione, non ha filtro e il suo valore non viene inviato al browser.
 
-## Colonne da entity
+## Colonne da Index
 
-Nell'entity, `list(Listing $list)` ordina e configura le colonne. I campi `listable` di `data()` diventano colonne di default. Si rifiniscono con `$list->column('nome')`. Una colonna calcolata entra con `$list->addColumn(Column::custom('nome'))`.
+Nella classe `Index` (sotto `app/Entities/{Nome}/`), `scheme(Listing $list)` configura le colonne. I campi `listable` del blueprint di `Definition::scheme()` diventano colonne di default. Si rifiniscono con `$list->column('nome')`. L’ordine visibile sta in `order(Listing $list)` con `$list->order(...)`, non dentro `scheme()`. Una colonna calcolata entra con `$list->addColumn(Column::custom('nome'))`.
 
 ```php
 use Chikara\Entities\Column;
 use Chikara\Entities\Listing;
 
-public function list(Listing $list): void
+public function scheme(Listing $list): void
 {
-    $list->order('code', 'title', 'status');
     $list->column('title')->label('Titolo');
     $list->addColumn(
         Column::custom('total')
@@ -78,38 +77,47 @@ public function list(Listing $list): void
             ->render(fn ($row) => (string) $row->amount)
     );
 }
+
+public function order(Listing $list): void
+{
+    $list->order('code', 'title', 'status');
+}
 ```
+
+Su un blueprint monolitico `Chikara\Entity`, `list()` e `order()` restano l’API di `definition()`. La lista dell'entità generata sta su `Index`.
 
 `Listing::column()` richiede un campo già in `data()`. `addColumn()` accetta solo nomi che non sono già un campo.
 
-### Metodi sulla colonna dell'entity
+### Metodi sulla colonna in `Listing`
 
 | Metodo | Se non si chiama | Effetto |
 | --- | --- | --- |
 | `label(string)` | per un campo: etichetta dell’attributo, o il nome; per `custom`: il nome | Intestazione e etichetta del filtro. Stringa vuota solleva `InvalidArgumentException`. |
 | `render(Closure)` | nessun render proprio | Valore in cella come in [Render](render.md). |
 | `editor(string\|false\|null)` | campo da attributo: `null` (editor di default); colonna `custom`: `false` (nessuna matita) | Vedi [Editing inline](editing.md). `false` spegne l’editor. Una class-string deve essere sottoclasse di `InlineEditor`. |
-| `searchable(bool)` | campo: `true`; colonna `custom`: `false` | Ricerca globale in alto. |
+| `searchable(bool)` | campo: `true`; colonna `custom`: `false` | Ricerca globale in alto. Non spegne il filtro sotto l’intestazione. |
 | `orderable(bool)` | campo: `true`; colonna `custom`: `false` | Ordinamento su intestazione. |
+| `orderLogic(Closure)` | l’ordine è la colonna della tabella | Query di ordinamento. Riceve la query e il verso `asc` o `desc`. Vedi [Ordinamento](ordinamento.md). |
 | `hidden(bool)` | `false` | Colonna nascosta in pagina con `visible(false)`. |
 | `exportable(bool)` | `true` | `false` esclude la colonna da Copia, CSV ed Excel. |
+| `align(string)` | `left` | Allineamento di etichetta e dato: `left`, `center` o `right`. Un altro valore solleva `InvalidArgumentException`. La matita della modifica resta sul bordo destro della cella. |
 | `see(?string $ability)` | per un campo: `see` dell’attributo; per `custom`: nessun permesso | Ability Spatie per vedere la colonna. Ability `null` consente a chi passa `crud.list`. Stringa vuota solleva `InvalidArgumentException`. |
 
 `EntityList` applica anche `crud.list`, `crud.update` e i permessi di campo sull’editor: vedi [Permessi](permessi.md).
 
 ## Relazione
 
-Il nome della colonna resta la chiave esterna. Il `render` mostra il testo della relazione. La query dell'entity può precaricare le relation dichiarate sulle colonne visibili.
+Il nome della colonna resta la chiave esterna. Il `render` mostra il testo della relazione. `EntityList::query()` può precaricare le relation dichiarate sulle colonne visibili.
 
 ```php
 $list->column('user_id')->render(fn ($row) => $row->user?->name ?? '');
 ```
 
-Il clic sull’intestazione ordina per `user_id`. Per ordinare per nome si segue [Ordinamento](ordinamento.md). Una colonna il cui nome finisce in `_id` resta un identificativo: non viene scritta come numero con i separatori delle migliaia.
+Senza `orderLogic`, il clic sull’intestazione ordina per `user_id`. Per ordinare per nome si scrive la query in `orderLogic`: il dettaglio è in [Ordinamento](ordinamento.md). Una colonna il cui nome finisce in `_id` resta un identificativo: non viene scritta come numero con i separatori delle migliaia.
 
 ## Colonna calcolata
 
-Una colonna che non esiste sul database si dichiara con `searchable` e `orderable` a `false`, e un `render`. Se uno dei due resta attivo, la lista non riesce a leggere i dati.
+Una colonna che non esiste sul database si dichiara con `searchable` a `false` e un `render`. Senza `orderLogic`, anche `orderable` è `false`: se resta ordinabile, la lista non riesce a leggere i dati. Con `orderLogic` l’intestazione usa la query descritta in [Ordinamento](ordinamento.md).
 
 ```php
 $this->column('total', [
@@ -120,7 +128,7 @@ $this->column('total', [
 ]);
 ```
 
-Con l'entity, lo stesso effetto è `Column::custom('total')` con `searchable(false)` e `orderable(false)` se non si chiamano i metodi (default della custom).
+Con `Index::scheme()`, lo stesso effetto è `Column::custom('total')` con `searchable(false)` e `orderable(false)` se non si chiamano i metodi (default della custom).
 
 Il totale vive solo nella cella. Non si modifica dalla lista, e la lingua dell’utente non lo riformatta: il formato è quello scritto nel `render`.
 
@@ -184,7 +192,7 @@ Se l'entity non registra azioni in `actions()`, l’adapter aggiunge il default:
 
 Se `actions()` dichiara almeno un’azione in header o in riga, il default non si applica: non si fondono.
 
-I pulsanti aggiunti dalla pagina con `headerActions()` sul `ViewListController` stanno accanto a questo header. Non entrano in `actions()` e non spengono il default dell'entity. `LinkAction::blank()` (o `EntityAction::blank()`) mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
+I pulsanti aggiunti con `headerActions()` in `{Classe}IndexController::index()` (argomenti di `table()`) stanno accanto a questo header. Non entrano in `actions()` e non spengono il default dell'entity. `LinkAction::blank()` (o `EntityAction::blank()`) mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
 
 | Caso | Colonna Azioni | Pulsante in titolo |
 | --- | --- | --- |
@@ -196,7 +204,7 @@ La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `fa
 
 ### Tabella scritta a mano
 
-Senza `entity()`, il server non aggiunge la colonna Azioni. Se la tabella ha `data-chikara-show`, `data-chikara-edit` o `data-chikara-destroy` (dal controller) e nessuna colonna ha già classe `chikara-actions`, il JS aggiunge in coda la colonna con Scheda, Modifica ed Elimina testuali. Non vale per la lista da entity: lì le azioni arrivano dal server.
+Senza `index()` né `entity()`, il server non aggiunge la colonna Azioni. Se la tabella ha `data-chikara-show`, `data-chikara-edit` o `data-chikara-destroy` (dal controller) e nessuna colonna ha già classe `chikara-actions`, il JS aggiunge in coda la colonna con Scheda, Modifica ed Elimina testuali. Non vale per la lista con `index()` o `entity()`: lì le azioni arrivano dal server.
 
 ### Componenti Blade
 

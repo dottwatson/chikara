@@ -75,11 +75,6 @@ class EntityAction
         return $this;
     }
 
-    public function deletes(): bool
-    {
-        return $this->method === 'DELETE';
-    }
-
     public function visible(AbilityChecker $access): bool
     {
         if ($this->ability === null) {

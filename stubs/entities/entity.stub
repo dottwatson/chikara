@@ -18,9 +18,14 @@ class {{ entity }}Entity implements Screen
         return {{ model }}::class;
     }
 
-    public static function listing(): string
+    public static function listing(): ?string
     {
-        return {{ listing }}::class;
+        return null;
+    }
+
+    public static function definition(): ?string
+    {
+        return {{ definition }};
     }
 
     public static function permission(): ?string

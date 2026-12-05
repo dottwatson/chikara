@@ -1,0 +1,26 @@
+<?php
+
+namespace {{ namespace }}\Entities\{{ entity }};
+
+use {{ modelNamespace }}\{{ model }};
+use Chikara\Entities\EntityBlueprint;
+use Chikara\EntityDefinition;
+{{ uses }}
+class Definition extends EntityDefinition
+{
+    public static ?string $model = {{ model }}::class;
+
+    public static ?string $singular = {{ singular }};
+
+    public static ?string $plural = {{ plural }};
+
+    public static ?string $route = {{ route }};
+
+    public function scheme(): EntityBlueprint
+    {
+        $scheme = new EntityBlueprint;
+{{ scheme }}
+
+        return $scheme;
+    }
+}

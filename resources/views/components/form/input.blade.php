@@ -4,6 +4,7 @@
     'type' => 'text',
     'value' => null,
     'required' => false,
+    'hint' => null,
 ])
 
 @php
@@ -46,4 +47,7 @@
     @error($errorKey)
         <div class="invalid-feedback">{{ $message }}</div>
     @enderror
+    @if ($hint)
+        <div class="form-text">{{ $hint }}</div>
+    @endif
 </div>

@@ -1,0 +1,21 @@
+<?php
+
+namespace {{ namespace }}\Entities\{{ entity }};
+
+use Chikara\Entities\EntityBlueprintAttribute;
+use Chikara\{{ parent }};
+
+class {{ name }} extends {{ parent }}
+{
+    /**
+     * @return list<EntityBlueprintAttribute>
+     */
+    public function scheme(): array
+    {
+        $scheme = $this->definition()->scheme();
+
+        return [
+{{ attributes }}
+        ];
+    }
+}
