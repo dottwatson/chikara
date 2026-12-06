@@ -3,6 +3,7 @@
 @php
     $prefix = $field->prefixMarkup();
     $suffix = $field->suffixMarkup();
+    $invalid = isset($error) && str_contains($error->toHtml(), 'invalid-feedback');
 @endphp
 
 @if ($prefix === null && $suffix === null)
@@ -11,7 +12,7 @@
         {{ $error }}
     @endisset
 @else
-    <div class="{{ $field->groupClass('input-group has-validation') }}">
+    <div class="{{ $field->groupClass('input-group'.($invalid ? ' has-validation' : '')) }}">
         @if ($prefix !== null)
             <span class="input-group-text">{!! $prefix !!}</span>
         @endif

@@ -631,6 +631,21 @@ body {
     color: #fff;
 }
 
+/* Il controllo perde l'arrotondamento solo sul lato che tocca prefix o suffix. */
+.input-group > .input-group-text + .form-control,
+.input-group > .input-group-text + .form-select,
+.input-group > .input-group-text + .form-select + .select2-container--bootstrap-5 .select2-selection {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.input-group > .form-control:has(+ .input-group-text),
+.input-group > .form-select:has(+ .input-group-text),
+.input-group > .form-select + .select2-container--bootstrap-5:has(+ .input-group-text) .select2-selection {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
 /* 992px è il breakpoint lg di Bootstrap: in riga lo switch scende sulla linea del controllo. */
 @media (min-width: 992px) {
     .row:has(> [class*='col-'] > .mb-3 > .form-label) > [class*='col-'] > .mb-3:has(> .form-switch) {
