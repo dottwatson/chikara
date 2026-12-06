@@ -98,7 +98,7 @@ abstract class EntityContext
         return $target === $origin || str_starts_with($target, $origin.'/');
     }
 
-    protected function layout(): ?FormLayout
+    public function layout(): ?FormLayout
     {
         return null;
     }
