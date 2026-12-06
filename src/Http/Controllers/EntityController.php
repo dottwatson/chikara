@@ -3,10 +3,7 @@
 namespace Chikara\Http\Controllers;
 
 use Chikara\Actions\EntityAction;
-use Chikara\Entities\EntityBlueprintAttribute;
-use Chikara\EntityCreate;
 use Chikara\EntityDefinition;
-use Chikara\EntityUpdate;
 use Chikara\Http\Entities\Screen;
 use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
@@ -18,7 +15,6 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
@@ -85,54 +81,6 @@ abstract class EntityController
             'softDelete' => $ability,
             'show' => $ability,
         ];
-    }
-
-    public function relations(Request $request, string $column): JsonResponse
-    {
-        abort_unless($this->allows('create') || $this->allows('update'), 403);
-
-        $class = $this->screen()::definition();
-
-        if ($class === null || ! is_a($class, EntityDefinition::class, true)) {
-            abort(404);
-        }
-
-        $attribute = $this->searchableAttribute(new $class, $column);
-
-        abort_unless($attribute instanceof EntityBlueprintAttribute, 404);
-
-        $term = trim((string) $request->query('q', ''));
-
-        if (mb_strlen($term) < 2) {
-            $term = '';
-        }
-
-        return response()->json($attribute->field()->relationMatches($term));
-    }
-
-    private function searchableAttribute(EntityDefinition $definition, string $column): ?EntityBlueprintAttribute
-    {
-        $namespace = substr($definition::class, 0, (int) strrpos($definition::class, '\\'));
-
-        $schemes = [];
-
-        if (is_subclass_of($namespace.'\\Create', EntityCreate::class)) {
-            $schemes[] = $definition->getCreateDefinition()->scheme();
-        }
-
-        if (is_subclass_of($namespace.'\\Update', EntityUpdate::class)) {
-            $schemes[] = $definition->getEditDefinition()->scheme();
-        }
-
-        foreach ($schemes as $attributes) {
-            foreach ($attributes as $attribute) {
-                if ($attribute->name === $column && is_string($attribute->relatedModel)) {
-                    return $attribute;
-                }
-            }
-        }
-
-        return null;
     }
 
     public function index(): View|Responsable

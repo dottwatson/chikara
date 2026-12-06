@@ -9,10 +9,14 @@ use Chikara\Console\ManCommand;
 use Chikara\Console\PublishCommand;
 use Chikara\Docs\Manual;
 use Chikara\Exceptions\Renderer;
+use Chikara\Http\Controllers\RelationController;
+use Chikara\Http\Middleware\Authenticate;
+use Chikara\Http\Middleware\SetLocale;
 use Chikara\Logging\Channel;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
 
@@ -29,6 +33,19 @@ class ChikaraServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Channel::register();
+
+        Route::middleware(['web', SetLocale::class])
+            ->prefix((string) config('chikara.prefix'))
+            ->group(function (): void {
+                Route::middleware(Authenticate::class)->group(function (): void {
+                    Route::get('relations/{screen}/{column}', RelationController::class)
+                        ->name('chikara.relations')
+                        ->where([
+                            'screen' => '[A-Za-z0-9_-]+',
+                            'column' => '[A-Za-z0-9_]+',
+                        ]);
+                });
+            });
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');

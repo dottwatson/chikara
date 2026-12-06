@@ -550,11 +550,6 @@ PHP);
             $lines[] = "            Route::get('{$this->slug}', [{$verb}IndexController::class, 'index'])->name('chikara.{$this->slug}.index');";
         }
 
-        if ($this->has('create') || $this->has('update')) {
-            $controller = $this->has('create') ? $verb.'CreateController' : $verb.'UpdateController';
-            $lines[] = "            Route::get('{$this->slug}/relations/{column}', [{$controller}::class, 'relations'])->name('chikara.{$this->slug}.relations');";
-        }
-
         if ($this->has('create')) {
             $lines[] = "            Route::get('{$this->slug}/create', [{$verb}CreateController::class, 'create'])->name('chikara.{$this->slug}.create');";
             $lines[] = "            Route::post('{$this->slug}/store', [{$verb}CreateController::class, 'store'])->name('chikara.{$this->slug}.store');";

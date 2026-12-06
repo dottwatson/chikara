@@ -39,13 +39,18 @@ abstract class EntityContext
 
     protected function routeName(string $action): string
     {
+        return 'chikara.'.$this->routeSlug().'.'.$action;
+    }
+
+    protected function routeSlug(): string
+    {
         $route = $this->definition::$route;
 
         if (! is_string($route) || $route === '') {
             throw new InvalidArgumentException('route mancante.');
         }
 
-        return 'chikara.'.$route.'.'.$action;
+        return $route;
     }
 
     protected function newModel(): Model
@@ -130,7 +135,10 @@ abstract class EntityContext
             $field = $attribute->field();
 
             if (is_string($attribute->relatedModel)) {
-                $field->setting('url', route($this->routeName('relations'), ['column' => $attribute->name]));
+                $field->setting('url', route('chikara.relations', [
+                    'screen' => $this->routeSlug(),
+                    'column' => $attribute->name,
+                ]));
             }
         }
 
