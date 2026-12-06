@@ -44,6 +44,10 @@
             @endforeach
         </div>
     @endif
+@elseif ($node->kind === 'html')
+    {!! $node->markup($form->model) !!}
+@elseif ($node->kind === 'alert')
+    <div class="alert alert-{{ $node->alertType }} mb-3" role="alert">{!! $node->markup($form->model) !!}</div>
 @else
     @foreach ($node->children as $child)
         @include('chikara::components.form.node', ['node' => $child, 'form' => $form, 'chikaraTabs' => $chikaraTabs])

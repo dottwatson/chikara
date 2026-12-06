@@ -2,6 +2,9 @@
 
 namespace Chikara\Entities;
 
+use Closure;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 
 final class FormLayout
@@ -20,14 +23,21 @@ final class FormLayout
 
     public const string Field = 'field';
 
+    public const string Html = 'html';
+
+    public const string Alert = 'alert';
+
     /**
      * @param  list<string|list<string>|self>  $children
+     * @param  string|HtmlString|Closure(Model|null): (string|HtmlString)|null  $body
      */
     private function __construct(
         public string $kind,
         public ?string $title = null,
         public array $children = [],
         public ?EntityBlueprintAttribute $attribute = null,
+        public string|HtmlString|Closure|null $body = null,
+        public ?string $alertType = null,
     ) {}
 
     public static function build(string|array|self ...$children): self
@@ -86,6 +96,20 @@ final class FormLayout
         return new self(self::Section, $name, self::vertical($children));
     }
 
+    public static function html(string|HtmlString|Closure $content): self
+    {
+        return new self(self::Html, body: self::guard($content));
+    }
+
+    public static function alert(string $type, string|HtmlString|Closure $content): self
+    {
+        if (! in_array($type, ['info', 'warning', 'danger', 'success'], true)) {
+            throw new InvalidArgumentException("Il tipo di avviso «{$type}» non è ammesso.");
+        }
+
+        return new self(self::Alert, body: self::guard($content), alertType: $type);
+    }
+
     /**
      * @param  array<array-key, EntityBlueprintAttribute>  $attributes
      */
@@ -121,6 +145,29 @@ final class FormLayout
         }
 
         return $placed ?? new self(self::Build, null, []);
+    }
+
+    public function markup(?Model $model): string
+    {
+        $content = $this->body;
+
+        if ($content instanceof Closure) {
+            $content = $content($model);
+        }
+
+        if ($content instanceof HtmlString) {
+            $content = $content->toHtml();
+        }
+
+        if (! is_string($content)) {
+            throw new InvalidArgumentException(
+                'Il contenuto deve essere una stringa o un HtmlString, ricevuto '.get_debug_type($content).'.',
+            );
+        }
+
+        self::rejectBlank($content);
+
+        return $content;
     }
 
     /**
@@ -173,6 +220,10 @@ final class FormLayout
      */
     private function placeWithin(array $available, array &$used, bool $root): ?self
     {
+        if ($this->kind === self::Html || $this->kind === self::Alert) {
+            return $this;
+        }
+
         if ($this->kind === self::Row) {
             return $this->placeRow($available, $used);
         }
@@ -359,5 +410,22 @@ final class FormLayout
         }
 
         return $fields;
+    }
+
+    private static function guard(string|HtmlString|Closure $content): string|HtmlString|Closure
+    {
+        if (! $content instanceof Closure) {
+            $text = $content instanceof HtmlString ? $content->toHtml() : $content;
+            self::rejectBlank($text);
+        }
+
+        return $content;
+    }
+
+    private static function rejectBlank(string $text): void
+    {
+        if (trim($text) === '') {
+            throw new InvalidArgumentException("Il contenuto «{$text}» non è ammesso.");
+        }
     }
 }

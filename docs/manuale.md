@@ -424,15 +424,19 @@ Il layout riguarda solo la disposizione in crea e modifica. `EntityContext::layo
 Il layout non è più una stringa con newline, `;`, `&` e `,`: si costruisce con metodi statici di `FormLayout`, ciascuno con argomenti variadici `string|array|self` e ritorno `self`. Un nodo è un argomento valido di `build`, `tab`, `col`, `row` e `section`; l’annidamento non ha tetto.
 
 - `FormLayout::build(string|array|self ...$children): self` — radice. Usata da `app/Entities/Product/Create.php`, `Update.php` e da `app/Entities/Supplier/Create.php`, `Update.php`. Con `layout()` a `null`, `Form` costruisce lo stesso `build` impilando i nomi degli attributi nell’ordine di `scheme()`; il form ha classe `col-lg-7`. Con un `FormLayout` esplicito il form non usa `col-lg-7` e occupa la larghezza del contenuto.
-- `FormLayout::tabs(self ...$tabs): self` — accetta solo nodi `tab`; un altro argomento solleva `InvalidArgumentException`. Due chiamate `tabs` nello stesso contenitore verticale sono due barre distinte.
+- `FormLayout::tabs(self ...$tabs): self` — accetta solo nodi `tab`; un `html`, un `alert` o qualsiasi altro argomento solleva `InvalidArgumentException` con «tabs riceve solo schede.». Due chiamate `tabs` nello stesso contenitore verticale sono due barre distinte.
 - `FormLayout::tab(string $name, string|array|self ...$children): self` — titolo della linguetta; vuoto solleva `InvalidArgumentException`. Più `tab` consecutivi in un contenitore verticale senza `tabs` formano una sola barra. Un `tab` isolato è comunque una scheda con la sua linguetta.
 - `FormLayout::col(string|array|self ...$children): self` — impila i figli con le regole del contenitore verticale.
 - `FormLayout::row(string|array|self ...$children): self` — ogni argomento è una colonna: una stringa è la colonna di quel campo; un array è la colonna con quei campi affiancati; un nodo è la colonna. Le colonne si dividono la larghezza (`col-12 col-lg`); sotto `lg` tornano in pila.
 - `FormLayout::section(string $name, string|array|self ...$children): self` — titolo; vuoto solleva `InvalidArgumentException`. In pagina è un `h2` con classe `h5` e subito sotto un `<hr>`; i figli stanno sotto.
+- `FormLayout::html(string|HtmlString|Closure $content): self` — markup del dev, stampato grezzo in pagina (`{!! … !!}`). Il contenuto è HTML fidato scritto nello scheme, non escapato. Stringa vuota o solo spazi: `InvalidArgumentException` con «Il contenuto «…» non è ammesso.» (il valore rifiutato compare tra « »). Una `Closure` non viene invocata in `placed()`: al render `markup()` la chiama con il model del form (`?Model`, `null` in creazione); il ritorno deve essere `string` o `HtmlString`, altrimenti «Il contenuto deve essere una stringa o un HtmlString, ricevuto …». Dopo l’invocazione vale lo stesso controllo sul vuoto. Default: nessuno (il contenuto è obbligatorio).
+- `FormLayout::alert(string $type, string|HtmlString|Closure $content): self` — prima il tipo, poi il contenuto. Tipi ammessi: `info`, `warning`, `danger`, `success`. Il contenuto segue le stesse regole di `html()` (fidato, grezzo, stessa `Closure` e stesse eccezioni sul vuoto e sul tipo di ritorno). Tipo sconosciuto o tipo vuoto: «Il tipo di avviso «…» non è ammesso.». In pagina è un `div` con classi Bootstrap `alert alert-{tipo} mb-3` e `role="alert"`.
 
-In un contenitore verticale (`build`, `tab`, `col`, `section`) i nomi sono quelli dell’attributo, case-sensitive, non le etichette; gli spazi intorno a una stringa vengono tagliati. Una stringa è un campo a tutta larghezza, a capo. Un array è una riga di campi affiancati: solo stringhe, in lista. Array vuoto, chiave stringa o elemento non stringa solleva `InvalidArgumentException`. Un nodo è annidato.
+Un nodo `html` o `alert` non è un campo: resta dove lo hai scritto nell’albero, non ha `name` e non partecipa al POST. È ammesso dentro `build`, `tab`, `section`, `col` e `row` (in una `row` occupa una colonna come un campo). Non è ammesso come argomento diretto di `tabs()`. Nel `build` (o in un altro contenitore verticale), un `html` o un `alert` tra due `tab` spezza la barra delle schede in due barre distinte, come qualsiasi altro figlio che non è `tab`.
 
-`tree()` applica il layout agli attributi di `scheme()`. Un nome sconosciuto o ripetuto non lascia un buco: vale la prima occorrenza. Gli attributi di `scheme()` non citati finiscono in fondo al `build`, uno per riga a tutta larghezza, nell’ordine degli attributi. Nodi che dopo il filtro non contengono campi si tolgono; le colonne rimaste di una `row` si dividono lo spazio in parti uguali.
+In un contenitore verticale (`build`, `tab`, `col`, `section`) i nomi sono quelli dell’attributo, case-sensitive, non le etichette; gli spazi intorno a una stringa vengono tagliati. Una stringa è un campo a tutta larghezza, a capo. Un array è una riga di campi affiancati: solo stringhe, in lista. Array vuoto, chiave stringa o elemento non stringa solleva `InvalidArgumentException`. Un nodo (`col`, `row`, `section`, `tab`, `html`, `alert`, …) è annidato.
+
+`tree()` applica il layout agli attributi di `scheme()`. Un nome sconosciuto o ripetuto non lascia un buco: vale la prima occorrenza. Gli attributi di `scheme()` non citati finiscono in fondo al `build`, uno per riga a tutta larghezza, nell’ordine degli attributi. Nodi che dopo il filtro non contengono campi si tolgono; `html` e `alert` non sono campi e non spariscono per quella regola. Le colonne rimaste di una `row` si dividono lo spazio in parti uguali.
 
 Sotto `lg` le colonne di una `row` vanno in pila; da `lg` in su restano affiancate. La scheda `show` non usa questo layout: resta l’elenco etichetta/valore. Salvataggio, menu `after` e Annulla restano sotto la griglia, invariati.
 
@@ -454,6 +458,14 @@ return FormLayout::build(
     FormLayout::row('user_id', 'published_at'),
     FormLayout::row(['active', 'status']),
 );
+```
+
+Avvisi e markup statico nel layout (prima il tipo nell’`alert`):
+
+```php
+FormLayout::alert('warning', 'Un kit non movimenta il magazzino da solo.');
+FormLayout::alert('info', '<strong>Attenzione</strong>, controlla i codici.');
+FormLayout::html('<p class="text-muted mb-3">I codici a barre sono facoltativi.</p>');
 ```
 
 `persist()` valida con le regole degli attributi `manageable` di `scheme()` e salva con `fill()`. Un attributo non `manageable` non entra nelle regole. `formRequest()` sulla schermata non partecipa a questo salvataggio.
