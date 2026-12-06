@@ -34,26 +34,26 @@
 @endphp
 
 <div class="mb-3">
-    <label class="form-label" for="{{ $fieldId }}">{{ $field->caption() }}
+    <label class="{{ $field->labelClass('form-label') }}" for="{{ $fieldId }}">{{ $field->caption() }}
         @if (! $allowsEmpty)
             <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
         @endif
     </label>
     <x-chikara::form.group :field="$field">
         <x-slot:control>
-        <select {!! $field->html($defaults) !!}>
-            @if ($allowsEmpty && ! $multiple)
-                <option value="" @selected($selected === [])>{{ __('chikara::chikara.choose') }}</option>
-            @endif
-            @foreach ($options as $choice)
-                <option value="{{ $choice['value'] }}" @selected(in_array($choice['value'], $selected, true))>{{ $choice['label'] }}</option>
-            @endforeach
-        </select>
+            <select {!! $field->html($defaults) !!}>
+                @if ($allowsEmpty && ! $multiple)
+                    <option value="" @selected($selected === [])>{{ __('chikara::chikara.choose') }}</option>
+                @endif
+                @foreach ($options as $choice)
+                    <option value="{{ $choice['value'] }}" @selected(in_array($choice['value'], $selected, true))>{{ $choice['label'] }}</option>
+                @endforeach
+            </select>
         </x-slot:control>
         <x-slot:error>
-        @error($errorKey)
-            <div class="invalid-feedback">{{ $message }}</div>
-        @enderror
+            @error($errorKey)
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
         </x-slot:error>
     </x-chikara::form.group>
     @if ($field->hint)

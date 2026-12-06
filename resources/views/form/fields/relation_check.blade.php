@@ -22,7 +22,7 @@
 @endphp
 
 <div class="mb-3">
-    <div class="form-label">{{ $field->caption() }}
+    <div class="{{ $field->labelClass('form-label') }}">{{ $field->caption() }}
         @if (! $allowsEmpty)
             <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
         @endif

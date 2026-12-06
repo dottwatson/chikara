@@ -17,6 +17,9 @@ final class AttributeField
     /** @var list<string> */
     private const RESERVED_ATTRIBUTES = ['name', 'id', 'value', 'type', 'checked'];
 
+    /** @var list<string> */
+    private const PLACED_CLASSES = ['group_class', 'label_class'];
+
     /**
      * checked è riservato e viene rifiutato prima di questo elenco.
      *
@@ -164,6 +167,10 @@ final class AttributeField
             throw new InvalidArgumentException("L'attributo [{$name}] di [{$this->attribute->name}] è riservato.");
         }
 
+        if (in_array($name, self::PLACED_CLASSES, true)) {
+            return $this->placedClass($name, $value);
+        }
+
         if (in_array($name, self::BOOLEAN_ATTRIBUTES, true) && $value !== true && $value !== false && $value !== null) {
             throw new InvalidArgumentException("L'attributo [{$name}] di [{$this->attribute->name}] accetta solo vero, falso o nullo.");
         }
@@ -223,6 +230,16 @@ final class AttributeField
         }
 
         return new HtmlString(implode(' ', $parts));
+    }
+
+    public function labelClass(string $base): string
+    {
+        return $this->mergedPlacedClass('label_class', $base);
+    }
+
+    public function groupClass(string $base): string
+    {
+        return $this->mergedPlacedClass('group_class', $base);
     }
 
     /**
@@ -547,6 +564,30 @@ final class AttributeField
         throw new InvalidArgumentException("Il modello [{$model}] di [{$this->attribute->name}] non ha una colonna etichetta.");
     }
 
+    private function placedClass(string $name, mixed $value): self
+    {
+        if ($value === null || $value === false || $value === '') {
+            $this->htmlAttributes[$name] = null;
+
+            return $this;
+        }
+
+        if (! is_string($value)) {
+            throw new InvalidArgumentException("L'attributo [{$name}] di [{$this->attribute->name}] accetta solo una classe.");
+        }
+
+        $this->htmlAttributes[$name] = $value;
+
+        return $this;
+    }
+
+    private function mergedPlacedClass(string $name, string $base): string
+    {
+        $added = $this->htmlAttributes[$name] ?? null;
+
+        return $this->mergeClass($base, is_string($added) ? $added : null);
+    }
+
     private function addon(string $key, string|Htmlable|null $value): self
     {
         if ($value === null || $value === '') {
@@ -611,7 +652,7 @@ final class AttributeField
         }
 
         foreach ($this->htmlAttributes as $name => $value) {
-            if (in_array($name, self::RESERVED_ATTRIBUTES, true)) {
+            if (in_array($name, self::RESERVED_ATTRIBUTES, true) || in_array($name, self::PLACED_CLASSES, true)) {
                 continue;
             }
 

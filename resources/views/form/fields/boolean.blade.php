@@ -21,7 +21,7 @@
     <div class="form-check form-switch">
         <input type="hidden" name="{{ $name }}" value="0">
         <input {!! $attribute->field()->html($defaults) !!}>
-        <label class="form-check-label" for="{{ $fieldId }}">{{ $attribute->field()->caption() }}</label>
+        <label class="{{ $attribute->field()->labelClass('form-check-label') }}" for="{{ $fieldId }}">{{ $attribute->field()->caption() }}</label>
         @error($errorKey)
             <div class="invalid-feedback">{{ $message }}</div>
         @enderror

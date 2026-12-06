@@ -18,19 +18,19 @@
 @endphp
 
 <div class="mb-3">
-    <label class="form-label" for="{{ $fieldId }}">{{ $attribute->field()->caption() }}
+    <label class="{{ $attribute->field()->labelClass('form-label') }}" for="{{ $fieldId }}">{{ $attribute->field()->caption() }}
         @if ($attribute->field()->showsRequired($defaults))
             <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
         @endif
     </label>
     <x-chikara::form.group :field="$attribute->field()">
         <x-slot:control>
-        <input {!! $attribute->field()->html($defaults) !!}>
+            <input {!! $attribute->field()->html($defaults) !!}>
         </x-slot:control>
         <x-slot:error>
-        @error($errorKey)
-            <div class="invalid-feedback">{{ $message }}</div>
-        @enderror
+            @error($errorKey)
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
         </x-slot:error>
     </x-chikara::form.group>
     @if ($attribute->field()->hint)

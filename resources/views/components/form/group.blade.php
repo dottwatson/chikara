@@ -11,7 +11,7 @@
         {{ $error }}
     @endisset
 @else
-    <div class="input-group has-validation">
+    <div class="{{ $field->groupClass('input-group has-validation') }}">
         @if ($prefix !== null)
             <span class="input-group-text">{!! $prefix !!}</span>
         @endif
