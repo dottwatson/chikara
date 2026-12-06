@@ -1,7 +1,7 @@
 @if ($node->kind === 'field')
     @include($form->fieldView($node->attribute), [
         'attribute' => $node->attribute,
-        'value' => old($node->attribute->name, $form->model?->{$node->attribute->name}),
+        'value' => old($node->attribute->name, $node->attribute->field()->value($form->model?->{$node->attribute->name}, $form->model !== null)),
     ])
 @elseif ($node->kind === 'row')
     <div class="row">

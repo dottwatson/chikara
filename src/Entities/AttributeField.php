@@ -229,6 +229,26 @@ final class AttributeField
         return $this->attribute->nullable || $this->attribute->hasDefault;
     }
 
+    public function default(mixed $value): self
+    {
+        $this->attribute->default($value);
+
+        return $this;
+    }
+
+    /**
+     * Valore mostrato dal campo. Un record presente tiene il proprio valore, anche nullo.
+     * Senza record, il default del campo è il valore iniziale.
+     */
+    public function value(mixed $current, bool $stored = false): mixed
+    {
+        if ($stored || ! $this->attribute->hasDefault) {
+            return $current;
+        }
+
+        return $this->attribute->default;
+    }
+
     public function emptyIsOverridden(): bool
     {
         return $this->emptyOverridden;
