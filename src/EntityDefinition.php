@@ -36,15 +36,21 @@ abstract class EntityDefinition
         }
     }
 
-    public static function forModel(string $model): static
+    public static function findForModel(string $model): ?static
     {
         $class = self::$byModel[$model] ?? null;
 
         if (! is_string($class) || ! is_a($class, self::class, true)) {
-            throw new InvalidArgumentException($model.' non ha una definizione registrata.');
+            return null;
         }
 
         return new $class;
+    }
+
+    public static function forModel(string $model): static
+    {
+        return self::findForModel($model)
+            ?? throw new InvalidArgumentException($model.' non ha una definizione registrata.');
     }
 
     public function labelColumn(): string

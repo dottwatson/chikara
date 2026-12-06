@@ -333,10 +333,8 @@ final class AttributeField
         $this->assertClosureSetting('query');
         $this->assertClosureSetting('text');
 
-        $definition = $this->relatedDefinition();
-        $model = $definition->getModel();
+        ['model' => $model, 'label' => $label] = $this->relatedSource();
         $key = (new $model)->getKeyName();
-        $label = $definition->labelColumn();
         $query = $model::query();
 
         $this->applyQueryOption($query);
@@ -359,15 +357,14 @@ final class AttributeField
             return '';
         }
 
-        $definition = $this->relatedDefinition();
-        $model = $definition->getModel();
+        ['model' => $model, 'label' => $label] = $this->relatedSource();
         $row = $model::query()->where((new $model)->getKeyName(), $id)->first();
 
         if ($row === null) {
             return '';
         }
 
-        return $this->itemText($row, $definition->labelColumn());
+        return $this->itemText($row, $label);
     }
 
     /**
@@ -378,10 +375,8 @@ final class AttributeField
         $this->assertClosureSetting('query');
         $this->assertClosureSetting('text');
 
-        $definition = $this->relatedDefinition();
-        $model = $definition->getModel();
+        ['model' => $model, 'label' => $label] = $this->relatedSource();
         $key = (new $model)->getKeyName();
-        $label = $definition->labelColumn();
         $query = $model::query();
 
         $this->applyQueryOption($query);
@@ -479,13 +474,48 @@ final class AttributeField
         return (string) $text($row);
     }
 
-    private function relatedDefinition(): EntityDefinition
+    /**
+     * Il modello è quello di belongsTo. La colonna etichetta è setting('label'),
+     * oppure la definizione registrata per quel modello.
+     *
+     * @return array{model: class-string<Model>, label: string}
+     */
+    private function relatedSource(): array
     {
-        if (! is_string($this->attribute->relatedModel)) {
+        $model = $this->attribute->relatedModel;
+
+        if (! is_string($model) || ! is_a($model, Model::class, true)) {
             throw new InvalidArgumentException("Il foreignId [{$this->attribute->name}] non ha un modello.");
         }
 
-        return EntityDefinition::forModel($this->attribute->relatedModel);
+        return [
+            'model' => $model,
+            'label' => $this->labelColumn($model),
+        ];
+    }
+
+    /**
+     * @param  class-string<Model>  $model
+     */
+    private function labelColumn(string $model): string
+    {
+        if (array_key_exists('label', $this->settings) && $this->settings['label'] !== null) {
+            $label = $this->settings['label'];
+
+            if (! is_string($label) || $label === '') {
+                throw new InvalidArgumentException("L'etichetta di [{$this->attribute->name}] non è una colonna.");
+            }
+
+            return $label;
+        }
+
+        $definition = EntityDefinition::findForModel($model);
+
+        if ($definition instanceof EntityDefinition) {
+            return $definition->labelColumn();
+        }
+
+        throw new InvalidArgumentException("Il modello [{$model}] di [{$this->attribute->name}] non ha una colonna etichetta.");
     }
 
     private function assertClosureSetting(string $key): void
