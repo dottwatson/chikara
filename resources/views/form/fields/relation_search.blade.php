@@ -37,17 +37,23 @@
             <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
         @endif
     </label>
-    <select {!! $field->html($defaults) !!}>
-        @if ($allowsEmpty && ! $multiple)
-            <option value="" @selected($selected === [])></option>
-        @endif
-        @foreach ($options as $choice)
-            <option value="{{ $choice['value'] }}" @selected(in_array($choice['value'], $selected, true))>{{ $choice['label'] }}</option>
-        @endforeach
-    </select>
-    @error($errorKey)
-        <div class="invalid-feedback d-block">{{ $message }}</div>
-    @enderror
+    <x-chikara::form.group :field="$field">
+        <x-slot:control>
+        <select {!! $field->html($defaults) !!}>
+            @if ($allowsEmpty && ! $multiple)
+                <option value="" @selected($selected === [])></option>
+            @endif
+            @foreach ($options as $choice)
+                <option value="{{ $choice['value'] }}" @selected(in_array($choice['value'], $selected, true))>{{ $choice['label'] }}</option>
+            @endforeach
+        </select>
+        </x-slot:control>
+        <x-slot:error>
+        @error($errorKey)
+            <div class="invalid-feedback d-block">{{ $message }}</div>
+        @enderror
+        </x-slot:error>
+    </x-chikara::form.group>
     @if ($field->hint)
         <div class="form-text">{{ $field->hint }}</div>
     @endif

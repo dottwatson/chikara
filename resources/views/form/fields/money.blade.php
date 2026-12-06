@@ -23,10 +23,16 @@
             <span class="text-danger" data-chikara-required aria-hidden="true">*</span>
         @endif
     </label>
-    <input {!! $attribute->field()->html($defaults) !!}>
-    @error($errorKey)
-        <div class="invalid-feedback">{{ $message }}</div>
-    @enderror
+    <x-chikara::form.group :field="$attribute->field()">
+        <x-slot:control>
+        <input {!! $attribute->field()->html($defaults) !!}>
+        </x-slot:control>
+        <x-slot:error>
+        @error($errorKey)
+            <div class="invalid-feedback">{{ $message }}</div>
+        @enderror
+        </x-slot:error>
+    </x-chikara::form.group>
     @if ($attribute->field()->hint)
         <div class="form-text">{{ $attribute->field()->hint }}</div>
     @endif

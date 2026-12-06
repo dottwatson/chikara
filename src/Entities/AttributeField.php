@@ -4,6 +4,7 @@ namespace Chikara\Entities;
 
 use Chikara\EntityDefinition;
 use Closure;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
@@ -93,6 +94,34 @@ final class AttributeField
         $this->hint = $hint;
 
         return $this;
+    }
+
+    /**
+     * Testo o HTML prima del controllo. null o stringa vuota lo toglie.
+     * La vista lo stampa così com'è.
+     */
+    public function prefix(string|Htmlable|null $value): self
+    {
+        return $this->addon('prefix', $value);
+    }
+
+    /**
+     * Testo o HTML dopo il controllo. null o stringa vuota lo toglie.
+     * La vista lo stampa così com'è.
+     */
+    public function suffix(string|Htmlable|null $value): self
+    {
+        return $this->addon('suffix', $value);
+    }
+
+    public function prefixMarkup(): ?string
+    {
+        return $this->addonMarkup('prefix');
+    }
+
+    public function suffixMarkup(): ?string
+    {
+        return $this->addonMarkup('suffix');
     }
 
     /**
@@ -516,6 +545,40 @@ final class AttributeField
         }
 
         throw new InvalidArgumentException("Il modello [{$model}] di [{$this->attribute->name}] non ha una colonna etichetta.");
+    }
+
+    private function addon(string $key, string|Htmlable|null $value): self
+    {
+        if ($value === null || $value === '') {
+            unset($this->settings[$key]);
+
+            return $this;
+        }
+
+        $this->settings[$key] = $value;
+
+        return $this;
+    }
+
+    private function addonMarkup(string $key): ?string
+    {
+        if (! array_key_exists($key, $this->settings) || $this->settings[$key] === null || $this->settings[$key] === '') {
+            return null;
+        }
+
+        $value = $this->settings[$key];
+
+        if ($value instanceof Htmlable) {
+            return $value->toHtml();
+        }
+
+        if (! is_string($value)) {
+            $name = $key === 'prefix' ? 'prefisso' : 'suffisso';
+
+            throw new InvalidArgumentException("Il {$name} di [{$this->attribute->name}] non è testo.");
+        }
+
+        return $value;
     }
 
     private function assertClosureSetting(string $key): void
