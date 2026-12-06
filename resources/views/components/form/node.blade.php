@@ -34,7 +34,7 @@
                 </li>
             @endforeach
         </ul>
-        <div class="tab-content">
+        <div class="tab-content mt-3">
             @foreach ($panes as $index => $pane)
                 <div class="tab-pane fade{{ $index === 0 ? ' show active' : '' }}" id="{{ $pane['id'] }}" role="tabpanel" aria-labelledby="{{ $pane['id'] }}-button" tabindex="0">
                     @foreach ($pane['tab']->children as $child)
