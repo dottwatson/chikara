@@ -2,11 +2,20 @@
 
 namespace Chikara\Entities;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\Rules\Unique;
 use InvalidArgumentException;
 
+/**
+ * One named column in an entity scheme.
+ *
+ * The constructor stores the name, column type, and optional length, precision, and scale. Later
+ * calls set nullability, the default, indexes, visibility flags, the relation, extra validation,
+ * and the form field.
+ */
 final class EntityBlueprintAttribute
 {
     public bool $nullable = false;
@@ -39,8 +48,6 @@ final class EntityBlueprintAttribute
 
     public bool $manageable = true;
 
-    public ?string $explicitCast = null;
-
     public ?string $label = null;
 
     public ?string $relation = null;
@@ -52,6 +59,19 @@ final class EntityBlueprintAttribute
 
     protected ?AttributeField $attributeField = null;
 
+    /**
+     * Store the column name, type, and optional size.
+     *
+     * No flag, label, or rule is validated here. Those stay at the property defaults until a setter
+     * runs.
+     *
+     * @param  string  $name  Attribute name. Later exceptions quote this name.
+     * @param  ColumnType  $type  Column kind. It selects the default field type and the type validation rules.
+     * @param  int|null  $length  Length stored for the column. Null by default. This constructor does not reject a value.
+     * @param  int|null  $precision  Precision stored for the column. Null by default. This constructor does not reject a value.
+     * @param  int|null  $scale  Scale stored for the column. Null by default. rules() passes it to the column type.
+     * @return void
+     */
     public function __construct(
         public string $name,
         public ColumnType $type,
@@ -60,6 +80,12 @@ final class EntityBlueprintAttribute
         public ?int $scale = null,
     ) {}
 
+    /**
+     * Mark the column nullable or not.
+     *
+     * @param  bool  $value  True by default, which sets nullable. False clears it.
+     * @return self This attribute.
+     */
     public function nullable(bool $value = true): self
     {
         $this->nullable = $value;
@@ -67,6 +93,14 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Store a default and mark the column as having one.
+     *
+     * hasDefault becomes true even when the stored value is null.
+     *
+     * @param  mixed  $value  Default value. Every value is accepted, including null and arrays.
+     * @return self This attribute.
+     */
     public function default(mixed $value): self
     {
         $this->hasDefault = true;
@@ -75,6 +109,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Mark the column unsigned or signed.
+     *
+     * @param  bool  $value  True by default, which sets unsigned. False clears it.
+     * @return self This attribute.
+     */
     public function unsigned(bool $value = true): self
     {
         $this->unsigned = $value;
@@ -82,6 +122,15 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Add or remove a plain index.
+     *
+     * False clears indexed and indexName. True, null, and a string set indexed. Only a string is kept
+     * as indexName; true and null store a null name.
+     *
+     * @param  bool|string|null  $indexName  Index name, true, null, or false. Defaults to null, which adds an unnamed index. False removes the index.
+     * @return self This attribute.
+     */
     public function index(bool|string|null $indexName = null): self
     {
         if ($indexName === false) {
@@ -97,6 +146,15 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Add or remove a unique index.
+     *
+     * False clears unique and uniqueName. True, null, and a string set unique. Only a string is kept
+     * as uniqueName; true and null store a null name.
+     *
+     * @param  bool|string|null  $indexName  Unique index name, true, null, or false. Defaults to null, which adds an unnamed unique index. False removes it.
+     * @return self This attribute.
+     */
     public function unique(bool|string|null $indexName = null): self
     {
         if ($indexName === false) {
@@ -112,6 +170,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Store the column comment.
+     *
+     * @param  string  $comment  Comment text, including an empty string. It is stored as given.
+     * @return self This attribute.
+     */
     public function comment(string $comment): self
     {
         $this->comment = $comment;
@@ -119,6 +183,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Set the listable flag.
+     *
+     * @param  bool  $on  True by default, which marks the column listable. False clears the flag.
+     * @return self This attribute.
+     */
     public function listable(bool $on = true): self
     {
         $this->listable = $on;
@@ -126,6 +196,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Set the onForm flag.
+     *
+     * @param  bool  $on  True by default, which marks the column on the form. False clears the flag.
+     * @return self This attribute.
+     */
     public function form(bool $on = true): self
     {
         $this->onForm = $on;
@@ -133,6 +209,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Set the api flag.
+     *
+     * @param  bool  $on  True by default, which sets api. False clears the flag.
+     * @return self This attribute.
+     */
     public function api(bool $on = true): self
     {
         $this->api = $on;
@@ -140,6 +222,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Set whether rules() and itemRules() include this column.
+     *
+     * @param  bool  $on  True by default. False makes both rule methods return an empty result.
+     * @return self This attribute.
+     */
     public function manageable(bool $on = true): self
     {
         $this->manageable = $on;
@@ -147,17 +235,12 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
-    public function cast(string $cast): self
-    {
-        if ($cast === '') {
-            throw new InvalidArgumentException("Il cast di [{$this->name}] è vuoto.");
-        }
-
-        $this->explicitCast = $cast;
-
-        return $this;
-    }
-
+    /**
+     * Set the display label.
+     *
+     * @param  string  $label  Label text. An empty string throws InvalidArgumentException.
+     * @return self This attribute.
+     */
     public function label(string $label): self
     {
         if ($label === '') {
@@ -169,6 +252,26 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Return the label, or the column name when no label was set.
+     *
+     * @return string The stored label, or name when label is null.
+     */
+    public function resolvedLabel(): string
+    {
+        return $this->label ?? $this->name;
+    }
+
+    /**
+     * Return the form field, creating it when needed.
+     *
+     * A string type always replaces the stored field with a new AttributeField. Null reuses the stored
+     * field, or creates one with defaultFieldType() when none exists. An empty type string is rejected
+     * by AttributeField.
+     *
+     * @param  string|null  $type  Control type. Null, the default, keeps or lazily creates the current field. A string replaces it.
+     * @return AttributeField The stored field.
+     */
     public function field(?string $type = null): AttributeField
     {
         if (is_string($type)) {
@@ -184,6 +287,15 @@ final class EntityBlueprintAttribute
         return $this->attributeField;
     }
 
+    /**
+     * Pick the control type that matches this column kind.
+     *
+     * Boolean, date, and datetime use those field types. Decimal uses money. Integer uses number.
+     * ForeignId uses relation_select when relatedModel is a string, and text otherwise. String, id,
+     * and json use text.
+     *
+     * @return string The type passed to AttributeField.
+     */
     private function defaultFieldType(): string
     {
         return match ($this->type) {
@@ -198,7 +310,13 @@ final class EntityBlueprintAttribute
     }
 
     /**
-     * @param  string|object|array<array-key, string|object>  ...$rules
+     * Append extra validation rules.
+     *
+     * Each argument is one rule or a list of rules. A list is walked one level deep; a nested list is
+     * not flattened and is rejected by the rule check. A rule must be a non-empty string or an object.
+     *
+     * @param  string|object|array<array-key, string|object>  ...$rules  Rules, or one-level lists of rules. An empty string, or a value that is not a string or object, throws InvalidArgumentException.
+     * @return self This attribute.
      */
     public function validate(string|object|array ...$rules): self
     {
@@ -217,6 +335,16 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
+    /**
+     * Store a belongs-to relation on a foreign id or json column.
+     *
+     * Any other column type throws. The relation name and the related model name must both contain
+     * text. They are stored on relation and relatedModel.
+     *
+     * @param  string  $relation  Relation name. An empty string throws InvalidArgumentException.
+     * @param  string  $relatedModel  Related model class name. An empty string throws InvalidArgumentException.
+     * @return self This attribute.
+     */
     public function belongsTo(string $relation, string $relatedModel): self
     {
         if ($this->type !== ColumnType::ForeignId && $this->type !== ColumnType::Json) {
@@ -233,15 +361,20 @@ final class EntityBlueprintAttribute
         return $this;
     }
 
-    public function castName(): string
-    {
-        return $this->explicitCast ?? $this->type->cast($this->scale);
-    }
-
     /**
-     * @return list<string|object>
+     * Build the validation rules for this column.
+     *
+     * An unmanageable column returns an empty list. Otherwise the list starts with the presence rule,
+     * then the column type rules for this length and scale, then the extra rules. A unique column
+     * appends uniqueRule() and throws when no model was given. A multiple field is rejected unless the
+     * column is json, then array is appended, and required and min:1 are appended when the field does
+     * not allow empty. Value constraints are appended only when the field is not multiple. Duplicate
+     * strings and the same rule object are removed, keeping the first copy.
+     *
+     * @param  Model|null  $model  Row used by the unique rule. Null is the default. It is accepted when the column is not unique, and it throws InvalidArgumentException when the column is unique.
+     * @return list<string|object> The rules, in first-seen order.
      */
-    public function rules(): array
+    public function rules(?Model $model = null): array
     {
         if (! $this->manageable) {
             return [];
@@ -256,6 +389,14 @@ final class EntityBlueprintAttribute
 
         foreach ($this->extraRules as $rule) {
             $rules[] = $rule;
+        }
+
+        if ($this->unique) {
+            if (! $model instanceof Model) {
+                throw new InvalidArgumentException("L'unicità di [{$this->name}] chiede il modello.");
+            }
+
+            $rules[] = $this->uniqueRule($model);
         }
 
         if ($field->multiple()) {
@@ -278,9 +419,13 @@ final class EntityBlueprintAttribute
     }
 
     /**
-     * Regole di ogni voce quando il valore è una lista.
+     * Build the per-item rules for a multiple value.
      *
-     * @return array<string, list<string|object>>
+     * An unmanageable column, or a field that is not multiple, returns an empty array. A multiple
+     * foreign id, or a multiple column that is not json, throws. When value constraints are empty, the
+     * result is still empty. Otherwise the only key is the column name with .* appended.
+     *
+     * @return array<string, list<string|object>> The item rules, or an empty array when this column has none.
      */
     public function itemRules(): array
     {
@@ -306,7 +451,14 @@ final class EntityBlueprintAttribute
     }
 
     /**
-     * @return list<string>
+     * Choose the required or nullable rule for the field.
+     *
+     * When the field has overridden the empty rule, the only entry is nullable or required from
+     * allowsEmpty(). Otherwise a nullable column contributes nullable, a column without a default
+     * contributes required, and a column with a default contributes nothing.
+     *
+     * @param  AttributeField  $field  Field whose emptyIsOverridden() and allowsEmpty() are read.
+     * @return list<string> A one-item list of required or nullable, or an empty list.
      */
     private function presenceRules(AttributeField $field): array
     {
@@ -326,7 +478,13 @@ final class EntityBlueprintAttribute
     }
 
     /**
-     * @return list<string|object>
+     * Build the choice and existence constraints for the value.
+     *
+     * A choices key in the field settings adds Rule::in() of the choice keys, which also rejects an
+     * invalid choice map. A string relatedModel adds existsRule().
+     *
+     * @param  AttributeField  $field  Field whose settings and choices() are read. Its multiple flag is not read here.
+     * @return list<string|object> The in rule, the exists rule, both, or neither.
      */
     private function valueConstraints(AttributeField $field): array
     {
@@ -343,6 +501,14 @@ final class EntityBlueprintAttribute
         return $rules;
     }
 
+    /**
+     * Reject a multiple field on a column that cannot store several values.
+     *
+     * A field that is not multiple returns immediately. A foreign id throws. Any type other than json
+     * throws.
+     *
+     * @param  AttributeField  $field  Field whose multiple() flag is checked. A non-boolean multiple setting throws from that call.
+     */
     private function assertMultipleColumn(AttributeField $field): void
     {
         if (! $field->multiple()) {
@@ -358,6 +524,13 @@ final class EntityBlueprintAttribute
         }
     }
 
+    /**
+     * Append one extra rule.
+     *
+     * The value is added to extraRules only after the checks. Objects are stored as the same instance.
+     *
+     * @param  mixed  $rule  A non-empty string or an object. An empty string, or any other type, throws InvalidArgumentException.
+     */
     private function pushRule(mixed $rule): void
     {
         if (! is_string($rule) && ! is_object($rule)) {
@@ -372,8 +545,13 @@ final class EntityBlueprintAttribute
     }
 
     /**
-     * @param  list<string|object>  $rules
-     * @return list<string|object>
+     * Drop repeated rules while keeping the first occurrence.
+     *
+     * A string is identified by its text. An object is identified by spl_object_id(), so two different
+     * instances of the same rule both remain.
+     *
+     * @param  list<string|object>  $rules  Rules to filter, in the order they were collected.
+     * @return list<string|object> The first copy of each string and object.
      */
     private function dedupe(array $rules): array
     {
@@ -394,6 +572,34 @@ final class EntityBlueprintAttribute
         return $unique;
     }
 
+    /**
+     * Build the unique rule for this column on the model class.
+     *
+     * Rule::unique() receives the model class and this column name. When the model already exists,
+     * ignore() is called with that model.
+     *
+     * @param  Model  $model  Model that supplies the class. An existing model is ignored by the rule.
+     * @return Unique The unique rule.
+     */
+    private function uniqueRule(Model $model): Unique
+    {
+        $rule = Rule::unique($model::class, $this->name);
+
+        if ($model->exists) {
+            $rule = $rule->ignore($model);
+        }
+
+        return $rule;
+    }
+
+    /**
+     * Build an exists rule against the related model's key.
+     *
+     * relatedModel must be a class string. The rule targets that model's table and key name. When the
+     * model uses SoftDeletes, whereNull() excludes rows whose deleted-at column is set.
+     *
+     * @return Exists The exists rule. A relatedModel that is not a string throws InvalidArgumentException.
+     */
     private function existsRule(): Exists
     {
         if (! is_string($this->relatedModel)) {

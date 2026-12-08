@@ -25,7 +25,7 @@ L’etichetta del filtro è `label` della colonna. Se la colonna è nascosta da 
 
 ## Filtri da Index
 
-In `filters(Filters $filters)` sulla classe `Index` si configura un filtro per colonna listable che ha un tipo filtro (default da `ColumnType` del campo). Si chiama `$filters->filter('nome_campo')`. Su `Chikara\Entity` monolitico il metodo equivalente per il blueprint è ancora `listFilters()`, ma non è ciò che legge `EntityList::fromIndex()`.
+In `filters(Filters $filters)` sulla classe `Index` si configura un filtro per colonna listable che ha un tipo filtro (default da `ColumnType` del campo). Si chiama `$filters->filter('nome_campo')`.
 
 | Metodo su `Filter` | Se non si chiama | Effetto |
 | --- | --- | --- |

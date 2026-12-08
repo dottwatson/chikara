@@ -5,11 +5,36 @@ namespace Chikara\Console;
 use Illuminate\Support\Str;
 use RuntimeException;
 
+/**
+ * Builds the PHP source for one generated entity and the text patched into its routes and menu.
+ *
+ * The constructor stores the table, class name, slug, operations, and column descriptions. The
+ * public generators return model, definition, index, form, show, delete, and controller source.
+ * files() maps each of those to an application path. patchRoutes() and patchMenu() return edited
+ * copies of the route and menu files and do not write them.
+ */
 class EntityScaffolder
 {
     /**
-     * @param  list<ColumnField>  $columns
-     * @param  list<string>  $timestampColumns
+     * Store the table, naming, operations, and columns the generators read.
+     *
+     * @param string $namespace Namespace written into the generated classes, without a trailing backslash.
+     * @param string $table Table name assigned to the model.
+     * @param string $class Short class name shared by the model, the entity, and the controllers.
+     * @param string $singular Singular label passed through to the entity controller stub.
+     * @param string $plural Plural label quoted into the generated menu group.
+     * @param string $slug Route slug, and the name used in the route and menu markers.
+     * @param bool $list True includes the index class, the index controller, and the list routes.
+     * @param list<'show'|'create'|'update'|'delete'> $operations Selected operations. show adds the detail, create adds the create form, update adds the edit form, and delete adds deletion.
+     * @param bool $softDeletes True adds SoftDeletes on the model, softDeletes() on the scheme, and an archive method in the delete controller source.
+     * @param string|null $primaryKey Single primary-key column, or null when there is none. The value id is not repeated as a model property.
+     * @param bool $incrementing False writes public $incrementing = false on the model. True writes no incrementing property.
+     * @param list<ColumnField> $columns Columns written into fillable, casts, the scheme, the form, the index, and the filters.
+     * @param bool $timestamps True adds timestamps() to the scheme and marks created_at and updated_at as not listable. Defaults to false.
+     * @param list<string> $timestampColumns Date-time column names emitted individually on the scheme. Defaults to an empty list.
+     * @param string $primaryKind string renders a non-id primary key with scheme string(). Every other value, including the default integer, renders it with scheme integer().
+     *
+     * @return void
      */
     public function __construct(
         public string $namespace,
@@ -30,6 +55,16 @@ class EntityScaffolder
         public string $primaryKind = 'integer',
     ) {}
 
+    /**
+     * Build the Eloquent model source for this entity.
+     *
+     * Soft deletes add the SoftDeletes import and trait. A primary key other than null or id sets
+     * $primaryKey. A non-incrementing model sets $incrementing to false. $fillable lists every column
+     * name. $casts lists columns whose cast is not null, and is omitted when none have a cast. The
+     * table property is always set. The source is returned with one trailing newline.
+     *
+     * @return string Model class source.
+     */
     public function model(): string
     {
         $traits = $this->softDeletes ? 'use SoftDeletes;' : '';
@@ -80,59 +115,63 @@ class {$this->class} extends Model
 PHP);
     }
 
+    /**
+     * Trim trailing whitespace from generated source and end it with one newline.
+     *
+     * @param string $source Class or snippet source, including a heredoc body.
+     *
+     * @return string The same source without trailing whitespace, plus a final newline.
+     */
     private function file(string $source): string
     {
         return rtrim($source)."\n";
     }
 
+    /**
+     * Fill the entity controller stub.
+     *
+     * When the list is enabled, the stub also imports the entity Definition class and the definition
+     * replacement is Definition::class. Otherwise that import is empty and the replacement is the text
+     * null. The slug, singular label, and plural label are written as quoted PHP strings.
+     *
+     * @return string Contents of entities/entity.stub after replacement.
+     */
     public function controller(): string
     {
         $uses = [];
-
-        if ($this->needsFields()) {
-            $uses[] = 'use Chikara\\Form\\Field;';
-        }
 
         if ($this->list) {
             $uses[] = "use {$this->namespace}\\Entities\\{$this->class}\\Definition;";
         }
 
-        if ($this->needsRequest()) {
-            $uses[] = "use {$this->namespace}\\Http\\Requests\\{$this->class}Request;";
-        }
-
-        sort($uses);
-
-        $fields = [];
-
-        if ($this->needsFields()) {
-            foreach ($this->columns as $column) {
-                $fields[] = '            '.$this->fieldExpression($column).',';
-            }
-        }
-
-        $operations = $this->hasEveryOperation()
-            ? 'null'
-            : $this->list($this->allowedOperations());
-
         return $this->stub('entities/entity.stub', [
             'namespace' => $this->namespace,
             'modelNamespace' => $this->namespace.'\\Models',
             'model' => $this->class,
-            'uses' => implode("\n", $uses),
+            'uses' => $uses === [] ? '' : implode("\n", $uses)."\n",
             'entity' => $this->class,
             'slug' => $this->string($this->slug),
             'definition' => $this->list ? 'Definition::class' : 'null',
-            'permission' => 'null',
-            'formRequest' => $this->needsRequest() ? $this->class.'Request::class' : 'null',
-            'operations' => $operations,
             'singular' => $this->string($this->singular),
             'plural' => $this->string($this->plural),
-            'fields' => implode("\n", $fields),
-            'layout' => 'null',
         ]);
     }
 
+    /**
+     * Build the $data field chain for one column.
+     *
+     * A json column calls json(). Otherwise a column with a foreign table calls foreignId(). Otherwise
+     * the kind selects integer(), decimal(), date(), dateTime(), boolean(), or string(). string()
+     * receives the max length when max is not null. A column that is not required appends nullable().
+     * A non-null defaultCode() result appends default(). label() is always appended. An enum with at
+     * least one option appends validate(Rule::in()) of the option keys. When relatedClass() returns a
+     * model, belongsTo() is appended with the camel singular of the foreign table and the model's
+     * short class name.
+     *
+     * @param ColumnField $column Column whose name, kind, json flag, foreign table, required flag, default, label, max, and options are read.
+     *
+     * @return string PHP expression beginning with $data-> and containing no trailing semicolon.
+     */
     private function dataExpression(ColumnField $column): string
     {
         $name = $this->string($column->name);
@@ -182,7 +221,16 @@ PHP);
     }
 
     /**
-     * @return list<string>
+     * Build the body lines of the generated scheme method.
+     *
+     * The primary-key line is included when schemePrimaryLine() returns one. Each column then
+     * contributes its scheme expression. Each name in timestampColumns becomes a nullable dateTime
+     * that is hidden on the form, labeled with its headline text. When timestamps is true,
+     * timestamps() is added and created_at and updated_at are marked not listable. When soft deletes
+     * are enabled, softDeletes() is added. Those branches are independent, so timestamp columns and
+     * timestamps() can both appear.
+     *
+     * @return list<string> Indented PHP statements, each ending with a semicolon.
      */
     private function schemeLines(): array
     {
@@ -214,6 +262,14 @@ PHP);
         return $lines;
     }
 
+    /**
+     * Build the scheme line for the primary key, or return null when there is none.
+     *
+     * A primary key named id uses id(). Any other primary key uses string() when primaryKind is
+     * string, and integer() otherwise. The line is hidden on the form and on the list.
+     *
+     * @return string|null One indented statement, or null when primaryKey is null.
+     */
     private function schemePrimaryLine(): ?string
     {
         if ($this->primaryKey === null) {
@@ -232,13 +288,22 @@ PHP);
         return '        '.$call.'->form(false)->listable(false);';
     }
 
+    /**
+     * Turn the $data field chain for one column into a $scheme chain.
+     *
+     * @param ColumnField $column Column passed to dataExpression().
+     *
+     * @return string The data expression with each $data-> prefix replaced by $scheme->.
+     */
     private function schemeExpression(ColumnField $column): string
     {
         return str_replace('$data->', '$scheme->', $this->dataExpression($column));
     }
 
     /**
-     * @return list<string>
+     * Build the form attribute lines, one per column.
+     *
+     * @return list<string> Lines of the form $scheme->attribute('name'), including the trailing comma.
      */
     private function attributeLines(): array
     {
@@ -252,7 +317,11 @@ PHP);
     }
 
     /**
-     * @return list<string>
+     * Build the index column lines, one per column.
+     *
+     * Every line sets the column label and disables the inline editor.
+     *
+     * @return list<string> Lines of the form $list->column('name')->label('label')->editor(false);
      */
     private function indexColumnLines(): array
     {
@@ -266,7 +335,13 @@ PHP);
     }
 
     /**
-     * @return list<string>
+     * Build one index filter line per column.
+     *
+     * A boolean column becomes a select of 0 and 1, labeled with the chikara no and yes translations.
+     * An enum that has options becomes a select of those quoted values and labels. Every other column,
+     * including an enum with no options, becomes a filter whose placeholder is the column label.
+     *
+     * @return list<string> Indented $filters->filter() statements.
      */
     private function filterLines(): array
     {
@@ -275,7 +350,13 @@ PHP);
         foreach ($this->columns as $column) {
             $name = $this->string($column->name);
 
-            if (in_array($column->kind, ['boolean', 'enum'], true) && $column->options !== []) {
+            if ($column->kind === 'boolean') {
+                $lines[] = '        $filters->filter('.$name.')->type(\'select\')->options([\'options\' => [\'0\' => __(\'chikara::chikara.no\'), \'1\' => __(\'chikara::chikara.yes\')]]);';
+
+                continue;
+            }
+
+            if ($column->kind === 'enum' && $column->options !== []) {
                 $options = [];
 
                 foreach ($column->options as $value => $label) {
@@ -293,6 +374,14 @@ PHP);
         return $lines;
     }
 
+    /**
+     * Build the decimal() call for a money column.
+     *
+     * @param ColumnField $column Column whose precision and scale are read. A null precision becomes 8 and a null scale becomes 2.
+     * @param string $name Column name already wrapped as a quoted PHP string.
+     *
+     * @return string A $data->decimal() call with the name, precision, and scale.
+     */
     private function decimalCall(ColumnField $column, string $name): string
     {
         $precision = $column->precision ?? 8;
@@ -301,6 +390,18 @@ PHP);
         return "\$data->decimal({$name}, {$precision}, {$scale})";
     }
 
+    /**
+     * Build the PHP literal for a column default, or null when the column should not emit one.
+     *
+     * A column without hasDefault returns null. A boolean becomes true only for 1, the string 1, or
+     * true, and false for every other stored default. An int or float is written unquoted. A non-
+     * string other than those returns null, so no default is emitted. A numeric string whose kind is
+     * number or money is written unquoted. Any other string is quoted.
+     *
+     * @param ColumnField $column Column whose hasDefault, default, and kind are read.
+     *
+     * @return string|null PHP literal such as true, 10, or 'open', or null when the chain should omit default().
+     */
     private function defaultCode(ColumnField $column): ?string
     {
         if (! $column->hasDefault) {
@@ -328,6 +429,17 @@ PHP);
         return $this->string($value);
     }
 
+    /**
+     * Resolve the model class named by a column's foreign table.
+     *
+     * An empty or null foreign table returns null. Otherwise the class is this namespace plus Models
+     * plus the studly singular of the foreign table. The class name is returned only when
+     * class_exists() reports it.
+     *
+     * @param ColumnField $column Column whose foreignTable is read.
+     *
+     * @return string|null Fully qualified model class, or null when there is no foreign table or class_exists() does not find the class.
+     */
     private function relatedClass(ColumnField $column): ?string
     {
         if ($column->foreignTable === null || $column->foreignTable === '') {
@@ -339,6 +451,15 @@ PHP);
         return class_exists($class) ? $class : null;
     }
 
+    /**
+     * Fill the definition stub, including related-model imports and the scheme body.
+     *
+     * Every enum column causes a Rule import, whether or not it has options. Each related model
+     * returned by relatedClass() is imported, except this entity's own model. The imports are sorted.
+     * The scheme replacement is the scheme lines joined by newlines.
+     *
+     * @return string Contents of entities/definition.stub after replacement.
+     */
     public function definition(): string
     {
         $uses = [];
@@ -369,13 +490,18 @@ PHP);
             'model' => $this->class,
             'entity' => $this->class,
             'uses' => $imports,
-            'singular' => $this->string($this->singular),
-            'plural' => $this->string($this->plural),
-            'route' => $this->string($this->slug),
             'scheme' => implode("\n", $this->schemeLines()),
         ]);
     }
 
+    /**
+     * Fill the index stub with the column lines, the default order, and the filters.
+     *
+     * The order is the quoted column names, separated by commas, in column order. An entity with no
+     * columns leaves the order and both line lists empty.
+     *
+     * @return string Contents of entities/index.stub after replacement.
+     */
     public function indexClass(): string
     {
         return $this->stub('entities/index.stub', [
@@ -390,6 +516,14 @@ PHP);
         ]);
     }
 
+    /**
+     * Fill the create-form stub for either the create or the edit class.
+     *
+     * @param string $name Generated class name, Create or Edit.
+     * @param string $parent Parent class short name written into the stub, EntityCreate or EntityEdit.
+     *
+     * @return string Contents of entities/create.stub after replacement. The attributes replacement is the attribute lines joined by newlines.
+     */
     public function formClass(string $name, string $parent): string
     {
         return $this->stub('entities/create.stub', [
@@ -401,6 +535,11 @@ PHP);
         ]);
     }
 
+    /**
+     * Fill the show stub with this entity's namespace and class name.
+     *
+     * @return string Contents of entities/show.stub after replacement.
+     */
     public function showClass(): string
     {
         return $this->stub('entities/show.stub', [
@@ -409,6 +548,11 @@ PHP);
         ]);
     }
 
+    /**
+     * Fill the delete stub with this entity's namespace and class name.
+     *
+     * @return string Contents of entities/delete.stub after replacement.
+     */
     public function deleteClass(): string
     {
         return $this->stub('entities/delete.stub', [
@@ -418,7 +562,14 @@ PHP);
     }
 
     /**
-     * @return array<string, string>
+     * Map each generated class to the application path where the command writes it.
+     *
+     * The model, the entity controller, and the definition are always included. The index is included
+     * when the list is enabled. Create is included when create or show is enabled. Edit is included
+     * when update is enabled. Delete is included when delete is enabled. Show is included when show is
+     * enabled. endpoints() is merged last, so a shared path would keep the endpoint source.
+     *
+     * @return array<string, string> Absolute path keys and PHP source values.
      */
     public function files(): array
     {
@@ -437,7 +588,7 @@ PHP);
         }
 
         if ($this->has('update')) {
-            $files[app_path('Entities/'.$this->class.'/Update.php')] = $this->formClass('Update', 'EntityUpdate');
+            $files[app_path('Entities/'.$this->class.'/Edit.php')] = $this->formClass('Edit', 'EntityEdit');
         }
 
         if ($this->has('delete')) {
@@ -448,164 +599,117 @@ PHP);
             $files[app_path('Entities/'.$this->class.'/Show.php')] = $this->showClass();
         }
 
-        $files = array_merge($files, $this->endpoints());
-
-        if ($this->needsRequest()) {
-            $files[app_path('Http/Requests/'.$this->class.'Request.php')] = $this->request();
-        }
-
-        return $files;
+        return array_merge($files, $this->endpoints());
     }
 
     /**
-     * @return array<string, string>
+     * Build one operation controller source file for each selected endpoint.
+     *
+     * Each controller imports the entity class and EntityController. Create, Edit, Delete, and Show
+     * also import the Definition. Fully qualified Illuminate names inside the invoke source are added
+     * to the imports and shortened to their class basename. The imports are made unique and sorted.
+     * Index has an empty invoke body. The result fills entities/operation.controller.stub.
+     *
+     * @return array<string, string> Absolute controller path keys and PHP source values.
      */
     public function endpoints(): array
     {
         $files = [];
 
-        foreach (array_keys($this->endpointMap()) as $name) {
-            $uses = in_array($name, ['Create', 'Update', 'Delete', 'Show'], true)
-                ? "use {$this->namespace}\\Entities\\{$this->class}\\Definition;\n"
-                : '';
-            $files[$this->endpointPath($name, false)] = $this->stub('entities/operation.controller.stub', [
+        foreach ($this->endpointNames() as $name) {
+            $imports = [
+                "{$this->namespace}\\Entities\\{$this->class}Entity",
+                'Chikara\\Http\\Controllers\\EntityController',
+            ];
+
+            if (in_array($name, ['Create', 'Edit', 'Delete', 'Show'], true)) {
+                $imports[] = "{$this->namespace}\\Entities\\{$this->class}\\Definition";
+            }
+
+            $invoke = (string) preg_replace_callback(
+                '/\\\\(Illuminate(?:\\\\\w+)+)/',
+                function (array $match) use (&$imports): string {
+                    $imports[] = $match[1];
+
+                    return substr($match[1], (int) strrpos($match[1], '\\') + 1);
+                },
+                $this->endpointInvoke($name),
+            );
+
+            $imports = array_values(array_unique($imports));
+            sort($imports);
+            $invoke = trim($invoke, "\n");
+
+            $files[$this->endpointPath($name)] = $this->stub('entities/operation.controller.stub', [
                 'namespace' => $this->namespace,
                 'entity' => $this->class,
-                'directory' => '',
-                'entityNamespace' => $this->namespace.'\\Entities',
-                'uses' => $uses,
-                'parentNamespace' => 'Chikara\\Http\\Controllers',
+                'uses' => implode('
+', array_map(fn (string $import): string => "use {$import};", $imports)),
                 'parent' => 'EntityController',
                 'name' => $name,
-                'invoke' => $this->endpointInvoke($name),
+                'invoke' => $invoke === '' ? '' : "\n".$invoke."\n",
             ]);
         }
 
         return $files;
     }
 
+    /**
+     * Report whether one operation was selected.
+     *
+     * @param string $operation Operation name compared to the stored list, usually show, create, update, or delete.
+     *
+     * @return bool True when the name is in operations, compared strictly.
+     */
     public function has(string $operation): bool
     {
         return in_array($operation, $this->operations, true);
     }
 
-    public function needsRequest(): bool
-    {
-        return $this->has('create') || $this->has('update');
-    }
-
-    public function needsFields(): bool
-    {
-        return $this->needsRequest() || $this->has('show');
-    }
-
-    public function request(): string
-    {
-        $usesRule = false;
-        $rules = [];
-
-        foreach ($this->columns as $column) {
-            $rule = $this->ruleExpression($column, $usesRule);
-            $rules[] = '            '.$this->string($column->name).' => '.$rule.',';
-        }
-
-        $import = $usesRule ? "\nuse Illuminate\\Validation\\Rule;" : '';
-        $body = implode("\n", $rules);
-
-        return $this->file(<<<PHP
-<?php
-
-namespace {$this->namespace}\\Http\\Requests;
-
-use Illuminate\\Foundation\\Http\\FormRequest;{$import}
-
-class {$this->class}Request extends FormRequest
-{
-    public function authorize(): bool
-    {
-        return \$this->user() !== null;
-    }
-
     /**
-     * @return array<string, array<int, mixed>>
+     * Render the route block EntityRoutes would write for this entity.
+     *
+     * @return string The block from EntityRoutes::block(), including its begin and end markers. The list flag, operations, and soft-delete flag are passed through.
      */
-    public function rules(): array
-    {
-        return [
-{$body}
-        ];
-    }
-}
-
-PHP);
-    }
-
     public function routeBlock(): string
     {
-        $verb = $this->class;
-        $lines = [];
-
-        if ($this->list) {
-            $lines[] = "            Route::match(['get', 'post'], '{$this->slug}/rows', [{$verb}IndexController::class, 'rows'])->name('chikara.{$this->slug}.rows');";
-            $lines[] = "            Route::get('{$this->slug}', [{$verb}IndexController::class, 'index'])->name('chikara.{$this->slug}.index');";
-        }
-
-        if ($this->has('create')) {
-            $lines[] = "            Route::get('{$this->slug}/create', [{$verb}CreateController::class, 'create'])->name('chikara.{$this->slug}.create');";
-            $lines[] = "            Route::post('{$this->slug}/store', [{$verb}CreateController::class, 'store'])->name('chikara.{$this->slug}.store');";
-        }
-
-        if ($this->has('update')) {
-            $lines[] = "            Route::get('{$this->slug}/edit/{id}', [{$verb}UpdateController::class, 'edit'])->name('chikara.{$this->slug}.edit');";
-            $lines[] = "            Route::match(['put', 'patch'], '{$this->slug}/update/{id}', [{$verb}UpdateController::class, 'update'])->name('chikara.{$this->slug}.update');";
-            $lines[] = "            Route::patch('{$this->slug}/inline/{id}', [{$verb}UpdateController::class, 'inline'])->name('chikara.{$this->slug}.inline');";
-        }
-
-        if ($this->has('delete') && $this->softDeletes) {
-            $lines[] = "            Route::delete('{$this->slug}/soft-delete/{id}', [{$verb}DeleteController::class, 'softDelete'])->name('chikara.{$this->slug}.soft-delete');";
-        }
-
-        if ($this->has('delete')) {
-            $lines[] = "            Route::delete('{$this->slug}/delete/{id}', [{$verb}DeleteController::class, 'delete'])->name('chikara.{$this->slug}.delete');";
-        }
-
-        if ($this->has('show')) {
-            $lines[] = "            Route::get('{$this->slug}/show/{id}', [{$verb}ShowController::class, 'show'])->name('chikara.{$this->slug}.show');";
-        }
-
-        return implode("\n", $lines);
+        return EntityRoutes::block($this->slug, $this->class, $this->list, $this->operations, $this->softDeletes);
     }
 
     /**
-     * @return array<string, string>
+     * List the operation-controller suffixes this entity needs, in insertion order.
+     *
+     * Index is included when the list is enabled, Show when show is selected, Create when create is
+     * selected, Edit when update is selected, and Delete when delete is selected.
+     *
+     * @return list<string> Zero or more of Index, Show, Create, Edit, and Delete.
      */
-    private function endpointMap(): array
+    private function endpointNames(): array
     {
-        $map = [];
+        $names = [];
 
-        if ($this->list) {
-            $map['Index'] = 'Operation';
+        foreach (['Index' => $this->list, 'Show' => $this->has('show'), 'Create' => $this->has('create'), 'Edit' => $this->has('update'), 'Delete' => $this->has('delete')] as $name => $wanted) {
+            if ($wanted) {
+                $names[] = $name;
+            }
         }
 
-        if ($this->has('show')) {
-            $map['Show'] = 'Operation';
-        }
-
-        if ($this->has('create')) {
-            $map['Create'] = 'Operation';
-        }
-
-        if ($this->has('update')) {
-            $map['Update'] = 'Operation';
-        }
-
-        if ($this->has('delete')) {
-            $map['Delete'] = 'Operation';
-        }
-
-        return $map;
+        return $names;
     }
 
+    /**
+     * Return the controller method source inserted for one operation name.
+     *
+     * Index returns an empty string. Create returns the create and store methods. Edit returns the
+     * edit, update, and inline methods. Delete returns the delete method, and also a softDelete method
+     * that calls archive() when soft deletes are enabled. Show returns the show method. Any other name
+     * returns an empty handle method. Those declarations are text for the generated controller, not
+     * methods of this class.
+     *
+     * @param string $name Suffix from endpointNames(), or any other string that falls through to the empty handle method.
+     *
+     * @return string Method source, or an empty string for Index.
+     */
     private function endpointInvoke(string $name): string
     {
         $softDelete = $this->softDeletes
@@ -620,28 +724,28 @@ PHP);
         $this->authorizeOperation('create');
 
         return view('chikara::entity.page', [
-            'title' => __('chikara::chikara.create').' '.$definition::$singular,
-            'cancelUrl' => route('chikara.'.$definition::$route.'.index'),
+            'title' => __('chikara::chikara.create').' '.$this->screen()->singular(),
+            'cancelUrl' => route($this->routeName('index')),
             'form' => $definition->getCreateDefinition()->buildForm(),
         ]);
     }
 
     public function store(Definition $definition, \Illuminate\Http\Request $request): \Illuminate\Http\RedirectResponse
     {
-        $this->authorizeOperation('create');
+        $this->authorizeOperation('store');
 
         return $definition->getCreateDefinition()->persist($request);
     }
 
 PHP,
-            'Update' => <<<'PHP'
+            'Edit' => <<<'PHP'
     public function edit(Definition $definition, string $id): \Illuminate\View\View
     {
-        $this->authorizeOperation('update');
+        $this->authorizeOperation('edit');
 
         return view('chikara::entity.page', [
-            'title' => __('chikara::chikara.edit').' '.$definition::$singular,
-            'cancelUrl' => route('chikara.'.$definition::$route.'.index'),
+            'title' => __('chikara::chikara.edit').' '.$this->screen()->singular(),
+            'cancelUrl' => route($this->routeName('index')),
             'form' => $definition->getEditDefinition()->buildForm($id),
         ]);
     }
@@ -677,7 +781,7 @@ PHP,
             'title' => $this->screen()->singular(),
             'model' => $this->find($id),
             'fields' => $definition->getShowDefinition()->fields(),
-            'editUrl' => $this->permitted('update') ? route($this->routeName('edit'), ['id' => $id]) : null,
+            'editUrl' => $this->permitted('edit') ? route($this->routeName('edit'), ['id' => $id]) : null,
             'backUrl' => (string) $this->screenUrl('index'),
         ]);
     }
@@ -687,15 +791,31 @@ PHP,
         };
     }
 
-    private function endpointPath(string $name, bool $view): string
+    /**
+     * Build the application path of one operation controller.
+     *
+     * @param string $name Suffix such as Index or Edit.
+     *
+     * @return string Absolute path under Http/Controllers/Entities/{class}/{class}{name}Controller.php.
+     */
+    private function endpointPath(string $name): string
     {
-        $folder = 'Http/Controllers/Entities/'.$this->class.($view ? '/View' : '');
+        $folder = 'Http/Controllers/Entities/'.$this->class;
 
         return app_path($folder.'/'.$this->class.$name.'Controller.php');
     }
 
     /**
-     * @param  array<string, string>  $replace
+     * Read a package stub and replace every {{ key }} placeholder.
+     *
+     * The stub path is the package stubs directory plus the given name. Each replacement is
+     * substituted literally. file_get_contents() is cast to string, so a missing stub becomes empty
+     * source. The result is trimmed and given one trailing newline.
+     *
+     * @param string $name Stub path relative to the package stubs directory, such as entities/index.stub.
+     * @param array<string, string> $replace Map of placeholder names to the text that replaces {{ name }}.
+     *
+     * @return string Finished source with one trailing newline.
      */
     private function stub(string $name, array $replace): string
     {
@@ -708,106 +828,144 @@ PHP,
         return $this->file($source);
     }
 
+    /**
+     * Build the menu snippet inserted between the menu markers for this slug.
+     *
+     * The group is named with the quoted plural label, uses priority 100, and is placed in the top
+     * bar. When the list is enabled it chains list() with the label Elenco, the list icon, and order
+     * 1. When create is selected it chains create() with the label Aggiungi and the plus icon.
+     * Create's order is 2 when the list entry exists and 1 otherwise. With neither entry, the group
+     * has no further calls.
+     *
+     * @return string PHP statements from the menu-begin comment through the menu-end comment.
+     */
     public function menuBlock(): string
     {
-        $children = [];
+        $calls = [];
+        $order = 1;
+        $screen = '\\'.$this->namespace.'\\Entities\\'.$this->class.'Entity::class';
 
         if ($this->list) {
-            $children[] = "                    MenuItem::make('Elenco', fn () => route('chikara.{$this->slug}.index')),";
+            $calls[] = "        ->list({$screen}, 'Elenco', 'list', {$order})";
+            $order++;
         }
 
         if ($this->has('create')) {
-            $children[] = "                    MenuItem::make('Aggiungi', fn () => route('chikara.{$this->slug}.create')),";
+            $calls[] = "        ->create({$screen}, 'Aggiungi', 'plus', {$order})";
         }
 
-        $body = implode("\n", $children);
+        $body = implode("\n", $calls);
 
         return <<<PHP
-        Chikara::menu(
-            MenuItem::make({$this->string($this->plural)})
-                ->children(
-{$body}
-                ),
-        );
+    // @chikara:menu-begin {$this->slug}
+    \$menu->group({$this->string($this->plural)}, 100)
+        ->position('topbar')
+{$body};
+    // @chikara:menu-end {$this->slug}
 PHP;
     }
 
+    /**
+     * Insert this entity's controller imports and route block into a routes file.
+     *
+     * A use line is added for each endpoint controller that is not already present. The block is
+     * inserted immediately before the last }); in the file, which is treated as the end of
+     * Chikara::routes(). An empty route block returns the source after those imports and does not
+     * insert a block. Throws RuntimeException when Chikara::routes() is missing, when }); is missing,
+     * or when that }); occurs before the marker.
+     *
+     * @param string $source Current contents of routes/chikara.php.
+     *
+     * @return string Source with the imports and, unless the block is empty, the route block inserted.
+     */
     public function patchRoutes(string $source): string
     {
-        foreach ($this->endpointMap() as $name => $parent) {
-            $view = str_starts_with($parent, 'View');
-            $use = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.($view ? '\\View\\' : '\\').$this->class.$name.'Controller;';
+        foreach ($this->endpointNames() as $name) {
+            $use = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\'.$this->class.$name.'Controller;';
 
             if (! str_contains($source, $use)) {
                 $source = $this->insertUse($source, $use);
             }
         }
 
-        $marker = "\n        });\n    });";
-        $position = strrpos($source, $marker);
+        $marker = 'Chikara::routes(function (): void {';
+        $start = strpos($source, $marker);
+        $close = strrpos($source, '});');
 
-        if ($position === false) {
-            throw new RuntimeException('routes/chikara.php non ha la chiusura attesa del gruppo autenticato.');
+        if ($start === false || $close === false || $close < $start) {
+            throw new RuntimeException('routes/chikara.php non chiama Chikara::routes().');
         }
 
-        return substr($source, 0, $position)."\n".$this->routeBlock().$marker.substr($source, $position + strlen($marker));
+        $block = $this->routeBlock();
+
+        if ($block === '') {
+            return $source;
+        }
+
+        return substr($source, 0, $close).$block."\n".substr($source, $close);
     }
 
-    public function patchProvider(string $source): string
+    /**
+     * Insert the Chikara menu imports and this entity's menu block into a menu file.
+     *
+     * use Chikara\Chikara and use Chikara\Menu\Menu are added when missing. The block is inserted at
+     * the start of the line that closes Chikara::menu(). Throws RuntimeException when Chikara::menu()
+     * is missing, when that call's brace never closes, or when no newline precedes the closing brace.
+     *
+     * @param string $source Current contents of routes/menu.php.
+     *
+     * @return string Source with the imports and the menu block inserted.
+     */
+    public function patchMenu(string $source): string
     {
         if (! str_contains($source, 'use Chikara\\Chikara;')) {
             $source = $this->insertUse($source, 'use Chikara\\Chikara;');
         }
 
-        if (! str_contains($source, 'use Chikara\\Menu\\MenuItem;')) {
-            $source = $this->insertUse($source, 'use Chikara\\Menu\\MenuItem;');
+        if (! str_contains($source, 'use Chikara\\Menu\\Menu;')) {
+            $source = $this->insertUse($source, 'use Chikara\\Menu\\Menu;');
         }
 
-        $close = $this->bootClosingBrace($source);
+        $marker = 'Chikara::menu(function (Menu $menu): void {';
+        $start = strpos($source, $marker);
+
+        if ($start === false) {
+            throw new RuntimeException('routes/menu.php non chiama Chikara::menu().');
+        }
+
+        $close = $this->closingBrace($source, $start);
         $lineStart = strrpos(substr($source, 0, $close), "\n");
 
         if ($lineStart === false) {
-            throw new RuntimeException('boot() non è chiuso.');
+            throw new RuntimeException('routes/menu.php non chiude Chikara::menu().');
         }
 
         return substr($source, 0, $lineStart + 1).$this->menuBlock()."\n".substr($source, $lineStart + 1);
     }
 
-    public function controllerUse(): string
-    {
-        return "use {$this->namespace}\\Http\\Controllers\\Entities\\{$this->class}\\{$this->class}ListController;";
-    }
-
     /**
-     * @param  list<string>  $imports
+     * Join import lines with newlines.
+     *
+     * @param list<string> $imports Lines to join, in the given order. An empty list yields an empty string.
+     *
+     * @return string The lines separated by newlines, with no added use keyword and no trailing newline.
      */
     private function useLines(array $imports): string
     {
         return implode("\n", $imports);
     }
 
-    private function allowsMethod(): string
-    {
-        if ($this->hasEveryOperation()) {
-            return '';
-        }
-
-        $allowed = $this->list($this->allowedOperations());
-
-        return <<<PHP
-
-    protected function allows(string \$operation): bool
-    {
-        if (! in_array(\$operation, {$allowed}, true)) {
-            return false;
-        }
-
-        return parent::allows(\$operation);
-    }
-
-PHP;
-    }
-
+    /**
+     * Return generated afterSave source when create and update are not both selected, or an empty
+     * string.
+     *
+     * The returned text is a protected method for a generated class, not a method of this class. It
+     * rewrites the request input after from stay to index when update is not allowed, and from create
+     * to index when create is not allowed, then returns the parent result. When
+     * needsAfterSaveRedirect() is false, the result is empty.
+     *
+     * @return string Method source including its leading blank line, or an empty string.
+     */
     private function afterSaveMethod(): string
     {
         if (! $this->needsAfterSaveRedirect()) {
@@ -832,143 +990,83 @@ PHP;
 PHP;
     }
 
+    /**
+     * Report whether exactly one of create and update is selected.
+     *
+     * @return bool True when one of the two operations is present and the other is absent.
+     */
     private function needsAfterSaveRedirect(): bool
     {
         return $this->has('create') xor $this->has('update');
     }
 
-    private function hasEveryOperation(): bool
-    {
-        foreach (['show', 'create', 'update', 'delete'] as $operation) {
-            if (! $this->has($operation)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
-     * @return list<string>
-     */
-    private function allowedOperations(): array
-    {
-        $allowed = $this->list ? ['list'] : [];
-
-        foreach (['show', 'create', 'update', 'delete'] as $operation) {
-            if ($this->has($operation)) {
-                $allowed[] = $operation;
-            }
-        }
-
-        if ($this->has('delete') && $this->softDeletes) {
-            $allowed[] = 'softDelete';
-        }
-
-        return $allowed;
-    }
-
-    private function fieldExpression(ColumnField $column): string
-    {
-        $name = $this->string($column->name);
-        $label = $this->string($column->label);
-
-        $expression = match ($column->kind) {
-            'money' => "Field::money({$name}, {$label})",
-            'date' => "Field::date({$name}, {$label})",
-            'boolean' => "Field::boolean({$name}, {$label})",
-            'enum' => "Field::select({$name}, {$label}, ".$this->shortArray($column->options).')',
-            'number' => "new Field({$name}, {$label}, 'number')",
-            'datetime' => "new Field({$name}, {$label}, 'datetime-local')",
-            'time' => "new Field({$name}, {$label}, 'time')",
-            default => "Field::text({$name}, {$label})",
-        };
-
-        if ($column->required) {
-            $expression .= '->required()';
-        }
-
-        return $expression;
-    }
-
-    private function ruleExpression(ColumnField $column, bool &$usesRule): string
-    {
-        $rules = [$column->required ? "'required'" : "'nullable'"];
-
-        $rules = array_merge($rules, match ($column->kind) {
-            'number' => ["'integer'"],
-            'money' => ["'numeric'"],
-            'date', 'datetime' => ["'date'"],
-            'time' => ["'date_format:H:i'"],
-            'boolean' => ["'boolean'"],
-            'enum' => $this->enumRule($column, $usesRule),
-            default => $column->max === null ? ["'string'"] : ["'string'", "'max:{$column->max}'"],
-        });
-
-        return '['.implode(', ', $rules).']';
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function enumRule(ColumnField $column, bool &$usesRule): array
-    {
-        $usesRule = true;
-
-        return ['Rule::in('.$this->list(array_keys($column->options)).')'];
-    }
-
-    /**
-     * @param  array<int|string, string>  $pairs
-     */
-    private function shortArray(array $pairs): string
-    {
-        $parts = [];
-
-        foreach ($pairs as $key => $value) {
-            $parts[] = $this->string((string) $key).' => '.$this->string((string) $value);
-        }
-
-        return '['.implode(', ', $parts).']';
-    }
-
-    /**
-     * @param  list<int|string>  $values
+     * Build a PHP array literal of quoted strings.
+     *
+     * @param list<int|string> $values Values cast to strings and then quoted. Integer keys of an enum are quoted too.
+     *
+     * @return string A bracketed list such as ['open', 'closed'].
      */
     private function list(array $values): string
     {
         return '['.implode(', ', array_map(fn (int|string $value) => $this->string((string) $value), $values)).']';
     }
 
+    /**
+     * Wrap a value as a single-quoted PHP string.
+     *
+     * Backslashes and single quotes are escaped. No other characters are escaped.
+     *
+     * @param string $value Raw text to quote.
+     *
+     * @return string The text inside single quotes.
+     */
     private function string(string $value): string
     {
         return "'".str_replace(['\\', "'"], ['\\\\', "\\'"], $value)."'";
     }
 
+    /**
+     * Insert one use statement after the namespace line.
+     *
+     * The search starts at the first occurrence of "namespace ". When that text is absent, it starts
+     * at the beginning of the file. The statement is placed after the next newline. Throws
+     * RuntimeException when that span contains no newline.
+     *
+     * @param string $source PHP file contents.
+     * @param string $use A complete use statement, without a trailing newline.
+     *
+     * @return string Source with the use line inserted.
+     */
     private function insertUse(string $source, string $use): string
     {
         $namespace = strpos($source, 'namespace ');
         $end = strpos($source, "\n", $namespace === false ? 0 : $namespace);
 
         if ($end === false) {
-            throw new RuntimeException('AppServiceProvider non ha un namespace.');
+            throw new RuntimeException('Il file non ha un namespace.');
         }
 
         return substr($source, 0, $end + 1).$use."\n".substr($source, $end + 1);
     }
 
-    private function bootClosingBrace(string $source): int
+    /**
+     * Find the closing brace that matches the first opening brace at or after a start index.
+     *
+     * Braces inside strings and comments are counted like any other brace. Throws RuntimeException
+     * when no opening brace exists at or after the start, or when the depth never returns to zero.
+     *
+     * @param string $source File contents to scan.
+     * @param int $start Byte offset at which the search for { begins.
+     *
+     * @return int Byte offset of the matching closing brace.
+     */
+    private function closingBrace(string $source, int $start): int
     {
-        $start = strpos($source, 'function boot');
-
-        if ($start === false) {
-            throw new RuntimeException('AppServiceProvider non ha boot().');
-        }
-
         $open = strpos($source, '{', $start);
 
         if ($open === false) {
-            throw new RuntimeException('boot() non è chiuso.');
+            throw new RuntimeException('routes/menu.php non chiude Chikara::menu().');
         }
 
         $depth = 0;
@@ -986,6 +1084,6 @@ PHP;
             }
         }
 
-        throw new RuntimeException('boot() non è chiuso.');
+        throw new RuntimeException('routes/menu.php non chiude Chikara::menu().');
     }
 }

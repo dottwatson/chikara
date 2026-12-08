@@ -4,10 +4,10 @@ namespace {{ namespace }}\Entities\{{ entity }};
 
 use Chikara\Entities\Filters;
 use Chikara\Entities\Listing;
-use Chikara\EntityContext;
+use Chikara\EntityIndex;
 use Illuminate\Database\Eloquent\Builder;
 
-class Index extends EntityContext
+class Index extends EntityIndex
 {
     public function scheme(Listing $list): void
     {

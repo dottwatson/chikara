@@ -4,21 +4,31 @@ return [
 
     'name' => env('APP_NAME', 'Chikara'),
 
+    /*
+    | Ability required on an already authenticated panel. Null does not add the can: middleware.
+    */
+    'gate' => null,
+
+    /*
+    | Extra middleware for the Chikara::routes() group, after web and SetLocale.
+    */
+    'middleware' => [],
+
     'prefix' => 'admin',
 
     /*
-    | Locale del pannello. Null usa la locale dell'applicazione.
+    | Panel locale. Null uses the application locale.
     */
     'locale' => null,
 
     /*
-    | Modo di partenza, se il browser non ha ancora una scelta.
+    | Starting theme, when the browser has not chosen one yet.
     */
     'theme' => 'light',
 
     /*
-    | Skin di partenza, se il browser non ha ancora una scelta.
-    | neutral è Bootstrap più la palette del pacchetto. Le altre sono i CSS Bootswatch.
+    | Starting skin, when the browser has not chosen one yet.
+    | neutral is Bootstrap plus the package palette. The others are the Bootswatch CSS files.
     */
     'skin' => 'neutral',
 
@@ -27,24 +37,45 @@ return [
     'logo_dark' => null,
 
     /*
-    | Barra in alto e colonna a sinistra. Ognuna si accende da sola.
+    | Top bar and left column. Each one turns on by itself.
     */
     'topbar' => true,
 
     'sidebar' => true,
 
     /*
-    | Adapter di lista quando l'entità non indica un motore proprio.
-    | Un controller indice può sovrascrivere tableAdapter().
+    | List adapter when the entity does not name its own engine.
+    | An index controller may override tableAdapter().
     */
     'table' => Chikara\DataTables\DatatablesAdapter::class,
 
     /*
-    | Canale di log del pacchetto. La retention è il numero di file giornalieri tenuti.
+    | Maximum rows on one list page. length=-1 uses this ceiling.
+    */
+    'tables' => [
+        'max_length' => 100,
+    ],
+
+    /*
+    | Package log channel. Retention is the number of daily files kept.
     */
     'log' => [
         'enabled' => true,
         'retention' => 14,
+        'level' => 'debug',
     ],
+
+    /*
+    | Panel guard. Null uses the default guard. The login field is email.
+    */
+    'auth' => [
+        'guard' => null,
+    ],
+
+    /*
+    | Screen directories or classes. Null reads app_path('Entities') on every discovery.
+    | A configured class that does not implement Screen is an error.
+    */
+    'screens' => null,
 
 ];

@@ -5,17 +5,25 @@ namespace Chikara;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\Form\Field;
 
+/**
+ * Read-only detail of one record.
+ *
+ * scheme() lists the attributes to show. fields() turns them into disabled Fields. The view prints
+ * the display value, not an editable control. This class does not authorize.
+ */
 abstract class EntityShow extends EntityContext
 {
     /**
-     * @return list<EntityBlueprintAttribute>
+     * List the attributes shown on the detail page.
+     *
+     * @return list<EntityBlueprintAttribute> Attributes in display order.
      */
     abstract public function scheme(): array;
 
     /**
-     * Gli stessi attributi del form di creazione, in sola lettura.
+     * Turn the scheme into disabled fields.
      *
-     * @return list<Field>
+     * @return list<Field> One disabled field per scheme attribute, using the attribute field type and hint.
      */
     public function fields(): array
     {
@@ -28,6 +36,12 @@ abstract class EntityShow extends EntityContext
         return $fields;
     }
 
+    /**
+     * Build one disabled field from an attribute.
+     *
+     * @param  EntityBlueprintAttribute  $attribute  Source of the name, caption, type, and hint.
+     * @return Field A boolean, date, money, select, or generic field, marked disabled.
+     */
     private function readOnlyField(EntityBlueprintAttribute $attribute): Field
     {
         $label = $attribute->field()->caption();

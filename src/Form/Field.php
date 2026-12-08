@@ -2,9 +2,16 @@
 
 namespace Chikara\Form;
 
-use Chikara\Support\Authorizes;
 use DateTimeInterface;
 
+/**
+ * One read-only or editable control used by the detail page and by form fields that share this
+ * shape.
+ *
+ * name, label, and type identify the control. type defaults to text. required and disabled are
+ * flags. hint is optional help. options is the select map. display() turns a stored value into the
+ * text the detail page prints. isOn() is the set of values treated as a checked boolean.
+ */
 class Field
 {
     public bool $required = false;
@@ -13,27 +20,30 @@ class Field
 
     public ?string $hint = null;
 
-    public ?string $ability = null;
-
     /** @var array<int|string, string> */
     public array $options = [];
 
-    /** @var list<self> */
-    public array $fields = [];
-
+    /**
+     * Store the control identity.
+     *
+     * @param  string  $name  Field name.
+     * @param  string  $label  Caption.
+     * @param  string  $type  Control type. Defaults to "text".
+     * @return void
+     */
     public function __construct(
         public string $name,
         public string $label,
         public string $type = 'text',
     ) {}
 
-    public static function text(string $name, string $label): self
-    {
-        return new self($name, $label);
-    }
-
     /**
-     * @param  array<int|string, string>  $options
+     * Build a select field.
+     *
+     * @param  string  $name  Field name.
+     * @param  string  $label  Caption.
+     * @param  array<int|string, string>  $options  Value-to-label map. Defaults to an empty map.
+     * @return self The select field.
      */
     public static function select(string $name, string $label, array $options = []): self
     {
@@ -43,32 +53,48 @@ class Field
         return $field;
     }
 
+    /**
+     * Build a date field.
+     *
+     * @param  string  $name  Field name.
+     * @param  string  $label  Caption.
+     * @return self The date field.
+     */
     public static function date(string $name, string $label): self
     {
         return new self($name, $label, 'date');
     }
 
+    /**
+     * Build a money field.
+     *
+     * @param  string  $name  Field name.
+     * @param  string  $label  Caption.
+     * @return self The money field.
+     */
     public static function money(string $name, string $label): self
     {
         return new self($name, $label, 'money');
     }
 
+    /**
+     * Build a boolean field.
+     *
+     * @param  string  $name  Field name.
+     * @param  string  $label  Caption.
+     * @return self The boolean field.
+     */
     public static function boolean(string $name, string $label): self
     {
         return new self($name, $label, 'boolean');
     }
 
     /**
-     * @param  list<self>  $fields
+     * Mark the field required or optional.
+     *
+     * @param  bool  $required  True marks it required. Defaults to true.
+     * @return self This field.
      */
-    public static function repeatable(string $name, string $label, array $fields): self
-    {
-        $field = new self($name, $label, 'repeatable');
-        $field->fields = $fields;
-
-        return $field;
-    }
-
     public function required(bool $required = true): self
     {
         $this->required = $required;
@@ -76,6 +102,12 @@ class Field
         return $this;
     }
 
+    /**
+     * Set the help text.
+     *
+     * @param  string|null  $hint  Help text, or null to clear it.
+     * @return self This field.
+     */
     public function hint(?string $hint): self
     {
         $this->hint = $hint;
@@ -84,7 +116,10 @@ class Field
     }
 
     /**
-     * Visibile, ma il controllo non è compilabile.
+     * Mark the control visible but not fillable.
+     *
+     * @param  bool  $disabled  True disables it. Defaults to true.
+     * @return self This field.
      */
     public function disabled(bool $disabled = true): self
     {
@@ -93,24 +128,12 @@ class Field
         return $this;
     }
 
-    public function can(?string $ability): self
-    {
-        $this->ability = $ability;
-
-        return $this;
-    }
-
     /**
-     * @return list<self>
+     * Turn a stored value into the text shown for this field.
+     *
+     * @param  mixed  $value  Stored value. Dates are formatted, booleans become yes or no, selects use the option label, and arrays or objects become an empty string.
+     * @return string The display text. Null and empty values become an empty string except where a boolean or select has a real value.
      */
-    public function visibleChildren(): array
-    {
-        return array_values(array_filter(
-            $this->fields,
-            fn (self $field): bool => Authorizes::can($field->ability),
-        ));
-    }
-
     public function display(mixed $value): string
     {
         if ($value instanceof DateTimeInterface) {
@@ -146,6 +169,12 @@ class Field
         return (string) ($value ?? '');
     }
 
+    /**
+     * Decide whether a value counts as checked.
+     *
+     * @param  mixed  $value  Candidate value.
+     * @return bool True for true, 1, "1", "on", and "true". The comparison is strict.
+     */
     public static function isOn(mixed $value): bool
     {
         return in_array($value, [true, 1, '1', 'on', 'true'], true);

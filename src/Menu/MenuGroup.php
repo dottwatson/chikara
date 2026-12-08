@@ -1,0 +1,166 @@
+<?php
+
+namespace Chikara\Menu;
+
+use Chikara\Chikara;
+use Chikara\Http\Entities\EntityScreen;
+use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use InvalidArgumentException;
+
+/**
+ * A labelled menu group and the children added under it.
+ *
+ * icon(), position(), and order() change the group itself and return the group. list() and
+ * create() add a child whose URL is the Screen route and whose visibility is canList() or
+ * canCreate() for the guard user. link() adds a child with a plain URL. Child order uses the given
+ * number, and children that share it keep the order they were added.
+ */
+final class MenuGroup
+{
+    private int $childSequence = 0;
+
+    /**
+     * Bind the group to its item and its placement.
+     *
+     * @param  MenuItem  $item  The group item. Children are stored on it.
+     * @param  MenuPlacement  $placement  Where the group sits. position() and order() write here too.
+     * @return void
+     */
+    public function __construct(
+        private MenuItem $item,
+        private MenuPlacement $placement,
+    ) {}
+
+    /**
+     * Set the Tabler icon of the group.
+     *
+     * @param  string  $name  Icon name accepted by MenuItem::icon(). An invalid name throws.
+     * @return self This group.
+     */
+    public function icon(string $name): self
+    {
+        $this->item->icon($name);
+
+        return $this;
+    }
+
+    /**
+     * Move the group to a bar.
+     *
+     * @param  string  $position  "topbar", "sidebar", or "both". Any other value throws InvalidArgumentException.
+     * @return self This group.
+     */
+    public function position(string $position): self
+    {
+        $this->placement->position = MenuLink::named($position);
+
+        return $this;
+    }
+
+    /**
+     * Set the sort number on the item and on its placement.
+     *
+     * @param  int  $order  Lower numbers come first.
+     * @return self This group.
+     */
+    public function order(int $order): self
+    {
+        $this->item->order = $order;
+        $this->placement->order = $order;
+
+        return $this;
+    }
+
+    /**
+     * Add a child that opens the Screen list.
+     *
+     * @param  class-string<EntityScreen>  $screen  Screen class. A class that is not an EntityScreen throws.
+     * @param  string  $label  Child label.
+     * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
+     * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @return self This group.
+     */
+    public function list(string $screen, string $label, ?string $icon = null, int $order = 0): self
+    {
+        return $this->screenItem($screen, $label, 'index', 'canList', $icon, $order);
+    }
+
+    /**
+     * Add a child that opens the Screen create form.
+     *
+     * @param  class-string<EntityScreen>  $screen  Screen class. A class that is not an EntityScreen throws.
+     * @param  string  $label  Child label.
+     * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
+     * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @return self This group.
+     */
+    public function create(string $screen, string $label, ?string $icon = null, int $order = 0): self
+    {
+        return $this->screenItem($screen, $label, 'create', 'canCreate', $icon, $order);
+    }
+
+    /**
+     * Add a child with an explicit URL.
+     *
+     * @param  string  $label  Child label.
+     * @param  string|Closure  $url  URL string, or a closure that returns the URL when the menu is rendered.
+     * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
+     * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @return self This group.
+     */
+    public function link(string $label, string|Closure $url, ?string $icon = null, int $order = 0): self
+    {
+        $child = MenuItem::make($label, $url);
+        $this->decorate($child, $icon, $order);
+        $this->item->children[] = $child;
+
+        return $this;
+    }
+
+    /**
+     * Add a child bound to one Screen route and one can*() check.
+     *
+     * @param  class-string<EntityScreen>  $screen  Screen class. A class that is not an EntityScreen throws.
+     * @param  string  $label  Child label.
+     * @param  string  $route  Route suffix, "index" or "create", appended to chikara.{slug}.
+     * @param  string  $ability  Method name called on the Screen, "canList" or "canCreate". The guard user is passed, or null when nobody is signed in.
+     * @param  string|null  $icon  Optional Tabler icon.
+     * @param  int  $order  Sort number among the children.
+     * @return self This group.
+     */
+    private function screenItem(string $screen, string $label, string $route, string $ability, ?string $icon, int $order): self
+    {
+        if (! is_a($screen, EntityScreen::class, true)) {
+            throw new InvalidArgumentException($screen.' non è una EntityScreen.');
+        }
+
+        $child = MenuItem::make($label, fn () => route('chikara.'.$screen::slug().'.'.$route));
+        $child->when(function () use ($screen, $ability): bool {
+            $user = auth()->guard(Chikara::guardName())->user();
+
+            return app($screen)->{$ability}($user instanceof Authenticatable ? $user : null);
+        });
+        $this->decorate($child, $icon, $order);
+        $this->item->children[] = $child;
+
+        return $this;
+    }
+
+    /**
+     * Apply the optional icon, the order, and the next child sequence.
+     *
+     * @param  MenuItem  $child  Child just created.
+     * @param  string|null  $icon  Icon name, or null to leave the child without an icon.
+     * @param  int  $order  Sort number written on the child.
+     */
+    private function decorate(MenuItem $child, ?string $icon, int $order): void
+    {
+        if ($icon !== null) {
+            $child->icon($icon);
+        }
+
+        $child->order = $order;
+        $child->sequence = $this->childSequence++;
+    }
+}

@@ -1,0 +1,403 @@
+<?php
+
+namespace Chikara\Embed;
+
+use BadMethodCallException;
+use Chikara\EntityContext;
+use Chikara\EntityCreate;
+use Chikara\EntityDefinition;
+use Chikara\EntityDelete;
+use Chikara\EntityEdit;
+use Chikara\EntityShow;
+use Chikara\Support\OperationGate;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
+
+/**
+ * HTML embed of one entity operation.
+ *
+ * create(), update(), delete(), and show() bind a definition class, and the last three also bind a
+ * record id. The factories reject a definition that does not provide the operation. refresh()
+ * returns a copy that tells the form or delete embed which selector to refresh. toHtml()
+ * authorizes the operation and renders the matching embed view. show has no refresh().
+ */
+final class Form implements Htmlable
+{
+    private ?string $refresh = null;
+
+    /**
+     * Store the operation, the definition class, and the optional record id.
+     *
+     * The constructor is private. The factories and make() are the only callers. refresh starts null.
+     *
+     * @param string $operation Operation name: create, update, delete, or show.
+     * @param class-string<EntityDefinition> $definition Definition class the embed resolves from the container.
+     * @param string|null $id Record id for update, delete, and show. Null for create. Defaults to null.
+     *
+     * @return void
+     */
+    private function __construct(
+        private string $operation,
+        private string $definition,
+        private ?string $id = null,
+    ) {}
+
+    /**
+     * Start a create embed and require the definition to provide create.
+     *
+     * @param class-string<EntityDefinition> $definition Definition class. A class that is not an EntityDefinition throws InvalidArgumentException from make(). A definition without create throws InvalidArgumentException from context().
+     *
+     * @return self The create embed.
+     */
+    public static function create(string $definition): self
+    {
+        $form = self::make('create', $definition);
+        $form->context();
+
+        return $form;
+    }
+
+    /**
+     * Start an update embed for one record and require the definition to provide update.
+     *
+     * @param class-string<EntityDefinition> $definition Definition class. A class that is not an EntityDefinition throws InvalidArgumentException.
+     * @param string|int $id Record id. An int is stored as its decimal string. A definition without update throws InvalidArgumentException.
+     *
+     * @return self The update embed.
+     */
+    public static function update(string $definition, string|int $id): self
+    {
+        $form = self::make('update', $definition, $id);
+        $form->context();
+
+        return $form;
+    }
+
+    /**
+     * Start a delete embed for one record and require the definition to provide delete.
+     *
+     * @param class-string<EntityDefinition> $definition Definition class. A class that is not an EntityDefinition throws InvalidArgumentException.
+     * @param string|int $id Record id. An int is stored as its decimal string. A definition without delete throws InvalidArgumentException.
+     *
+     * @return self The delete embed.
+     */
+    public static function delete(string $definition, string|int $id): self
+    {
+        $form = self::make('delete', $definition, $id);
+        $form->context();
+
+        return $form;
+    }
+
+    /**
+     * Start a show embed for one record and require the definition to provide show.
+     *
+     * @param class-string<EntityDefinition> $definition Definition class. A class that is not an EntityDefinition throws InvalidArgumentException.
+     * @param string|int $id Record id. An int is stored as its decimal string. A definition without show throws InvalidArgumentException.
+     *
+     * @return self The show embed.
+     */
+    public static function show(string $definition, string|int $id): self
+    {
+        $form = self::make('show', $definition, $id);
+        $form->context();
+
+        return $form;
+    }
+
+    /**
+     * Return a copy that refreshes a selector after the embed is submitted.
+     *
+     * Show throws BadMethodCallException. A selector that contains a newline or a carriage return
+     * throws InvalidArgumentException. The receiver is left unchanged.
+     *
+     * @param string $selector CSS selector stored for the embed view. The default is an empty string, and that empty string is still sent in the fragment metadata.
+     *
+     * @return self The cloned embed.
+     */
+    public function refresh(string $selector = ''): self
+    {
+        if ($this->operation === 'show') {
+            throw new BadMethodCallException('Lo show non ha refresh().');
+        }
+
+        if (str_contains($selector, "\n") || str_contains($selector, "\r")) {
+            throw new InvalidArgumentException('Il selettore non è valido.');
+        }
+
+        $form = clone $this;
+        $form->refresh = $selector;
+
+        return $form;
+    }
+
+    /**
+     * Authorize the operation and render its embed view.
+     *
+     * The gate operation is edit when this embed is an update, and the stored operation otherwise.
+     * OperationGate aborts with 403 when the operation is refused. create and update render the form
+     * embed, delete renders the delete embed, and show renders the show embed. Any other stored
+     * operation throws InvalidArgumentException.
+     *
+     * @return string Rendered HTML.
+     */
+    public function toHtml(): string
+    {
+        app(OperationGate::class)->authorizeDefinition($this->definition, $this->gateOperation());
+
+        $definition = $this->definition();
+
+        return match ($this->operation) {
+            'create' => $this->renderForm($this->createContext($definition)->buildForm()),
+            'update' => $this->renderForm($this->updateContext($definition)->buildForm((string) $this->id)),
+            'delete' => $this->renderDelete($definition),
+            'show' => $this->renderShow($definition),
+            default => throw new InvalidArgumentException('Operazione sconosciuta.'),
+        };
+    }
+
+    /**
+     * Render the embed by calling toHtml().
+     *
+     * @return string Rendered HTML. Throws the same exceptions as toHtml().
+     */
+    public function __toString(): string
+    {
+        return $this->toHtml();
+    }
+
+    /**
+     * Build an embed after checking that the definition class is an EntityDefinition.
+     *
+     * @param string $operation Operation stored on the embed.
+     * @param class-string<EntityDefinition> $definition Class name. Throws InvalidArgumentException when it is not EntityDefinition or a subclass.
+     * @param string|int|null $id Record id cast to string, or null. Defaults to null.
+     *
+     * @return self The new embed, before the factory calls context().
+     */
+    private static function make(string $operation, string $definition, string|int|null $id = null): self
+    {
+        if (! is_a($definition, EntityDefinition::class, true)) {
+            throw new InvalidArgumentException($definition.' non è una definizione.');
+        }
+
+        return new self($operation, $definition, $id === null ? null : (string) $id);
+    }
+
+    /**
+     * Return the operation name passed to the authorization gate.
+     *
+     * @return string edit when the embed operation is update, otherwise the stored operation.
+     */
+    private function gateOperation(): string
+    {
+        return $this->operation === 'update' ? 'edit' : $this->operation;
+    }
+
+    /**
+     * Resolve the operation context, which also checks that the definition provides it.
+     *
+     * create, update, delete, and show each return that operation's context. The factories call this
+     * and discard the result so a missing operation fails before the embed is returned. Any other
+     * operation throws InvalidArgumentException.
+     *
+     * @return EntityContext The create, edit, delete, or show context.
+     */
+    private function context(): EntityContext
+    {
+        $definition = $this->definition();
+
+        return match ($this->operation) {
+            'create' => $this->createContext($definition),
+            'update' => $this->updateContext($definition),
+            'delete' => $this->deleteContext($definition),
+            'show' => $this->showContext($definition),
+            default => throw new InvalidArgumentException('Operazione sconosciuta.'),
+        };
+    }
+
+    /**
+     * Render the form embed view.
+     *
+     * @param \Chikara\Entities\Form $form Form built by the create or edit context.
+     *
+     * @return string HTML from chikara::embed.form, including the fragment metadata.
+     */
+    private function renderForm(\Chikara\Entities\Form $form): string
+    {
+        return view('chikara::embed.form', [
+            'form' => $form,
+            'fragment' => $this->fragmentMeta(),
+        ])->render();
+    }
+
+    /**
+     * Render the delete embed view.
+     *
+     * The form action is the entity delete route including the stored id. A missing route throws
+     * InvalidArgumentException from route().
+     *
+     * @param EntityDefinition $definition Definition whose slug names the route.
+     *
+     * @return string HTML from chikara::embed.delete, including the fragment metadata.
+     */
+    private function renderDelete(EntityDefinition $definition): string
+    {
+        return view('chikara::embed.delete', [
+            'action' => $this->route($definition, 'delete', true),
+            'fragment' => $this->fragmentMeta(),
+        ])->render();
+    }
+
+    /**
+     * Render the show embed view for the stored id.
+     *
+     * @param EntityDefinition $definition Definition used to find the model and to build the show fields.
+     *
+     * @return string HTML from chikara::embed.show. find() throws when no row has the stored id.
+     */
+    private function renderShow(EntityDefinition $definition): string
+    {
+        return view('chikara::embed.show', [
+            'model' => $this->find($definition),
+            'fields' => $this->showContext($definition)->fields(),
+        ])->render();
+    }
+
+    /**
+     * Return the refresh metadata for the form and delete embeds.
+     *
+     * @return array<string, string> An empty array when refresh() was not called. Otherwise the single key refresh mapped to the selector, including when the selector is empty.
+     */
+    private function fragmentMeta(): array
+    {
+        if ($this->refresh === null) {
+            return [];
+        }
+
+        return ['refresh' => $this->refresh];
+    }
+
+    /**
+     * Resolve the stored definition class from the container.
+     *
+     * @return EntityDefinition The container instance of the definition class.
+     */
+    private function definition(): EntityDefinition
+    {
+        $class = $this->definition;
+
+        return app()->make($class);
+    }
+
+    /**
+     * Return the definition's create context.
+     *
+     * @param EntityDefinition $definition Definition asked for its create operation.
+     *
+     * @return EntityCreate The create context. An InvalidArgumentException from the definition is replaced by one that names the missing create operation, with the original as its previous exception.
+     */
+    private function createContext(EntityDefinition $definition): EntityCreate
+    {
+        try {
+            return $definition->getCreateDefinition();
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidArgumentException($definition::class.' non ha l\'operazione create.', previous: $exception);
+        }
+    }
+
+    /**
+     * Return the definition's edit context.
+     *
+     * @param EntityDefinition $definition Definition asked for its edit operation.
+     *
+     * @return EntityEdit The edit context. An InvalidArgumentException from the definition is replaced by one that names the missing update operation, with the original as its previous exception.
+     */
+    private function updateContext(EntityDefinition $definition): EntityEdit
+    {
+        try {
+            return $definition->getEditDefinition();
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidArgumentException($definition::class.' non ha l\'operazione update.', previous: $exception);
+        }
+    }
+
+    /**
+     * Return the definition's delete context.
+     *
+     * @param EntityDefinition $definition Definition asked for its delete operation.
+     *
+     * @return EntityDelete The delete context. An InvalidArgumentException from the definition is replaced by one that names the missing delete operation, with the original as its previous exception.
+     */
+    private function deleteContext(EntityDefinition $definition): EntityDelete
+    {
+        try {
+            return $definition->getDeleteDefinition();
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidArgumentException($definition::class.' non ha l\'operazione delete.', previous: $exception);
+        }
+    }
+
+    /**
+     * Return the definition's show context.
+     *
+     * @param EntityDefinition $definition Definition asked for its show operation.
+     *
+     * @return EntityShow The show context. An InvalidArgumentException from the definition is replaced by one that names the missing show operation, with the original as its previous exception.
+     */
+    private function showContext(EntityDefinition $definition): EntityShow
+    {
+        try {
+            return $definition->getShowDefinition();
+        } catch (InvalidArgumentException $exception) {
+            throw new InvalidArgumentException($definition::class.' non ha l\'operazione show.', previous: $exception);
+        }
+    }
+
+    /**
+     * Load the model row for the stored id.
+     *
+     * The query is a new query for the definition model, passed through scopeRecords(), then
+     * constrained to the model key.
+     *
+     * @param EntityDefinition $definition Definition whose model and record scope are used.
+     *
+     * @return Model The matching row. firstOrFail() throws when the id matches no row.
+     */
+    private function find(EntityDefinition $definition): Model
+    {
+        $class = $definition->getModel();
+        $model = new $class;
+        $query = $model->newQuery();
+        $definition->scopeRecords($query);
+
+        return $query->where($model->getKeyName(), $this->id)->firstOrFail();
+    }
+
+    /**
+     * Build a named entity route, optionally including the stored id.
+     *
+     * The route name is chikara.{slug}.{action}. A name the router does not have throws
+     * InvalidArgumentException.
+     *
+     * @param EntityDefinition $definition Definition whose slug is the middle of the route name.
+     * @param string $action Route suffix, such as delete.
+     * @param bool $id True generates the route with the stored id. False generates it with no parameters.
+     *
+     * @return string The generated URL.
+     */
+    private function route(EntityDefinition $definition, string $action, bool $id): string
+    {
+        $name = 'chikara.'.$definition->slug().'.'.$action;
+
+        if (! Route::has($name)) {
+            throw new InvalidArgumentException($definition::class.' non ha la rotta '.$action.'.');
+        }
+
+        return $id
+            ? route($name, ['id' => $this->id])
+            : route($name);
+    }
+}

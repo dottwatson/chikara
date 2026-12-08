@@ -3,19 +3,18 @@
 @section('title', $title)
 
 @section('content')
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h1 class="h3 mb-0">{{ $title }}</h1>
+    <x-chikara::page-heading :title="$title">
         @if (($headerActions ?? '') !== '' || $createUrl)
-            <div class="d-flex align-items-center gap-1">
+            <x-slot:actions>
                 @if (($headerActions ?? '') !== '')
                     {!! $headerActions !!}
                 @endif
                 @if ($createUrl)
                     <a class="btn btn-primary" href="{{ $createUrl }}">{{ __('chikara::chikara.create') }}</a>
                 @endif
-            </div>
+            </x-slot:actions>
         @endif
-    </div>
+    </x-chikara::page-heading>
     <div class="card shadow-sm">
         <div class="card-body">
             <x-chikara.table

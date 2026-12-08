@@ -6,12 +6,25 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
+/**
+ * Artisan command chikara:inline-editor.
+ *
+ * Creates app/DataTables/InlineEditor/{Name}.php and resources/views/chikara/inline-
+ * editor/{name}.blade.php. The class extends InlineEditor, opens a modal, renders the view,
+ * validates a nullable string, and updates the column named by the editor. The command refuses a
+ * name that is not a PHP class name and refuses to overwrite an existing class or view.
+ */
 class InlineEditorCommand extends Command
 {
     protected $signature = 'chikara:inline-editor {name : Nome della classe, per esempio NotesEditor}';
 
     protected $description = 'Crea un inline editor e la sua view';
 
+    /**
+     * Create the editor class and its Blade view.
+     *
+     * @return int Command::SUCCESS, or Command::FAILURE when the name is invalid or a file already exists.
+     */
     public function handle(): int
     {
         $name = Str::studly(class_basename((string) $this->argument('name')));
@@ -48,6 +61,11 @@ class InlineEditorCommand extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Return the starter textarea view.
+     *
+     * @return string A textarea marked data-chikara-editor-input.
+     */
     private function viewStub(): string
     {
         return <<<'BLADE'
@@ -55,6 +73,13 @@ class InlineEditorCommand extends Command
 BLADE;
     }
 
+    /**
+     * Return the starter editor class.
+     *
+     * @param  string  $name  Studly class name written into the file.
+     * @param  string  $view  Kebab view name used by the render() method.
+     * @return string The PHP source.
+     */
     private function stub(string $name, string $view): string
     {
         return <<<PHP

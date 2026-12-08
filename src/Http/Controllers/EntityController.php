@@ -9,26 +9,42 @@ use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
 use Chikara\Http\Lists\Engine;
 use Chikara\Http\Lists\ServesRows;
-use Chikara\Support\Authorizes;
+use Chikara\Support\OperationGate;
 use Chikara\Tables\Adapter;
 use Illuminate\Contracts\Support\Responsable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 use UnexpectedValueException;
 
+/**
+ * HTTP shared by every screen. The application controller names its Screen through entity().
+ *
+ * index(), table(), and rows() authorize list and delegate to the list engine. inlineRecord()
+ * authorizes update and, when the engine implements EditsCells, saves the cell. listingContext()
+ * includes a URL only when that operation is allowed and the route exists, so the button is absent
+ * without the permission. The in-list pencil requires update and the inline route. Destroy points
+ * at soft-delete when that is allowed and the model uses SoftDeletes, otherwise at delete. Create,
+ * edit, show, and delete pages are not here: the application controllers call authorizeOperation()
+ * and use the definition context.
+ */
 abstract class EntityController
 {
     private ?Screen $screen = null;
 
     /**
-     * @return class-string<Screen>
+     * Name the Screen this controller serves.
+     *
+     * @return class-string<Screen> The Screen class.
      */
     abstract protected function entity(): string;
 
+    /**
+     * Resolve the Screen once and keep it.
+     *
+     * @return Screen The Screen instance. Throws UnexpectedValueException when entity() does not implement Screen.
+     */
     protected function screen(): Screen
     {
         if ($this->screen instanceof Screen) {
@@ -36,7 +52,7 @@ abstract class EntityController
         }
 
         $class = $this->entity();
-        $screen = new $class;
+        $screen = app()->make($class);
 
         if (! $screen instanceof Screen) {
             throw new UnexpectedValueException($class.' deve implementare '.Screen::class.'.');
@@ -45,44 +61,43 @@ abstract class EntityController
         return $this->screen = $screen;
     }
 
+    /**
+     * Abort with 403 unless the Screen allows the operation.
+     *
+     * @param  string  $operation  Operation name passed to OperationGate, such as "list" or "update".
+     */
     protected function authorizeOperation(string $operation): void
     {
         abort_unless($this->allows($operation), 403);
     }
 
+    /**
+     * Report whether the Screen allows the operation.
+     *
+     * @param  string  $operation  Operation name passed to OperationGate.
+     * @return bool True when the gate allows it for the current user.
+     */
     public function permitted(string $operation): bool
     {
         return $this->allows($operation);
     }
 
+    /**
+     * Ask OperationGate about this Screen and operation.
+     *
+     * @param  string  $operation  Operation name.
+     * @return bool The gate answer.
+     */
     protected function allows(string $operation): bool
     {
-        $operations = $this->screen()::operations();
-
-        if ($operations !== null && ! in_array($operation, $operations, true)) {
-            return false;
-        }
-
-        return Authorizes::can($this->abilities()[$operation] ?? null);
+        return app(OperationGate::class)->allows($this->screen()::class, $operation);
     }
 
     /**
-     * @return array<string, ?string>
+     * Render the list page.
+     *
+     * @return View|Responsable The engine page, with the listing context and the header actions. Requires list.
      */
-    protected function abilities(): array
-    {
-        $ability = $this->screen()::permission();
-
-        return [
-            'list' => $ability,
-            'create' => $ability,
-            'update' => $ability,
-            'delete' => $ability,
-            'softDelete' => $ability,
-            'show' => $ability,
-        ];
-    }
-
     public function index(): View|Responsable
     {
         $this->authorizeOperation('list');
@@ -93,9 +108,11 @@ abstract class EntityController
     }
 
     /**
-     * Adapter della lista quando listing() è null. Il controller dell'indice lo sovrascrive.
+     * Choose the list adapter used when the Screen has no listing() engine.
      *
-     * @return class-string<Adapter>
+     * An index controller may override it. The default is config("chikara.table").
+     *
+     * @return class-string<Adapter> The adapter class. Throws UnexpectedValueException when the config value is not an Adapter.
      */
     protected function tableAdapter(): string
     {
@@ -109,7 +126,10 @@ abstract class EntityController
     }
 
     /**
-     * @return array<string, mixed>
+     * Build the list payload for a caller that already has header actions.
+     *
+     * @param  EntityAction  ...$header  Header actions attached to the listing context.
+     * @return array<string, mixed> The engine table payload. Requires list.
      */
     public function table(EntityAction ...$header): array
     {
@@ -118,6 +138,12 @@ abstract class EntityController
         return $this->engine()->table($this->listingContext()->withHeader(...$header));
     }
 
+    /**
+     * Answer the rows endpoint.
+     *
+     * @param  Request  $request  Rows request. The listing context is stored on its attributes for the engine.
+     * @return Responsable The engine JSON. Requires list. Returns 404 when the engine does not implement ServesRows.
+     */
     public function rows(Request $request): Responsable
     {
         $this->authorizeOperation('list');
@@ -131,6 +157,13 @@ abstract class EntityController
         return $listing->rows($request);
     }
 
+    /**
+     * Save one list cell.
+     *
+     * @param  Request  $request  Inline request, including the column and the value.
+     * @param  string  $id  Primary key of the row, loaded through find() so the definition scope applies.
+     * @return Responsable The engine response. Requires update. Returns 404 when the engine does not implement EditsCells.
+     */
     public function inlineRecord(Request $request, string $id): Responsable
     {
         $this->authorizeOperation('update');
@@ -143,28 +176,35 @@ abstract class EntityController
     }
 
     /**
-     * @return list<EntityAction>
+     * Header actions added to the list page. The default is none.
+     *
+     * @return list<EntityAction> Actions passed to the listing context. Empty by default.
      */
     protected function headerActions(): array
     {
         return [];
     }
 
+    /**
+     * Load one row by primary key inside the definition scope.
+     *
+     * @param  string  $id  Primary key value.
+     * @return Model The row. A screen with no definition is not scoped. A missing row raises the query's not-found exception.
+     */
     protected function find(string $id): Model
     {
-        return $this->query()->where($this->newModel()->getKeyName(), $id)->firstOrFail();
+        $model = $this->newModel();
+        $query = $model->newQuery();
+        $this->screenDefinition()?->scopeRecords($query);
+
+        return $query->where($model->getKeyName(), $id)->firstOrFail();
     }
 
-    protected function query(): Builder
-    {
-        return $this->alterQuery($this->newModel()->newQuery());
-    }
-
-    protected function alterQuery(Builder $query): Builder
-    {
-        return $query;
-    }
-
+    /**
+     * Resolve the list engine.
+     *
+     * @return Engine The Screen listing() instance, or the definition adapter when listing() is null. Throws when the listing does not implement Engine or the Screen has no definition.
+     */
     protected function engine(): Engine
     {
         $listing = $this->screen()::listing();
@@ -182,6 +222,11 @@ abstract class EntityController
         return $engine;
     }
 
+    /**
+     * Open the configured table adapter for the Screen definition.
+     *
+     * @return Adapter The adapter bound to the definition. Throws when the Screen has no EntityDefinition.
+     */
     private function definitionEngine(): Adapter
     {
         $class = $this->screen()::definition();
@@ -190,23 +235,32 @@ abstract class EntityController
             throw new UnexpectedValueException($this->screen()::class.' non indica una definizione.');
         }
 
-        return Adapter::open(new $class, $this->tableAdapter());
+        return Adapter::open(app()->make($class), $this->tableAdapter());
     }
 
+    /**
+     * Build the title and the URLs the list view may render.
+     *
+     * @return Context Plural title, and a URL for each operation that is both allowed and routed. dataUrl is the rows route when that route exists.
+     */
     protected function listingContext(): Context
     {
         return new Context(
             title: $this->screen()->plural(),
-            query: $this->query(),
             createUrl: $this->allows('create') ? $this->screenUrl('create') : null,
             showUrl: $this->allows('show') ? $this->screenUrl('show', true) : null,
-            editUrl: $this->allows('update') ? $this->screenUrl('edit', true) : null,
+            editUrl: $this->allows('edit') ? $this->screenUrl('edit', true) : null,
             destroyUrl: $this->filteredDestroyUrl(),
             dataUrl: $this->screenUrl('rows'),
             inlineUrl: $this->inlineUrl(),
         );
     }
 
+    /**
+     * Return the inline-edit URL when update is allowed and the route exists.
+     *
+     * @return string|null The inline route with an __ID__ token, or null.
+     */
     protected function inlineUrl(): ?string
     {
         $name = $this->routeName('inline');
@@ -218,11 +272,24 @@ abstract class EntityController
         return route($name, ['id' => '__ID__']);
     }
 
+    /**
+     * Build one named route of this screen.
+     *
+     * @param  string  $action  Route suffix.
+     * @return string chikara.{slug}.{action}.
+     */
     protected function routeName(string $action): string
     {
         return 'chikara.'.$this->screen()::slug().'.'.$action;
     }
 
+    /**
+     * Return a route URL when the route exists.
+     *
+     * @param  string  $action  Route suffix.
+     * @param  bool  $id  True to append an __ID__ token. Defaults to false.
+     * @return string|null The URL, or null when the named route is not registered.
+     */
     protected function screenUrl(string $action, bool $id = false): ?string
     {
         $name = $this->routeName($action);
@@ -236,9 +303,14 @@ abstract class EntityController
             : route($name);
     }
 
+    /**
+     * Choose the destroy URL.
+     *
+     * @return string|null The soft-delete route when soft-delete is allowed and the model uses SoftDeletes. Otherwise the delete route when delete is allowed. Null when neither is available.
+     */
     protected function filteredDestroyUrl(): ?string
     {
-        if ($this->allows('softDelete') && $this->usesSoftDeletes()) {
+        if ($this->allows('softDelete') && $this->screenDefinition()?->isSoftDelete()) {
             return $this->screenUrl('soft-delete', true);
         }
 
@@ -249,6 +321,11 @@ abstract class EntityController
         return $this->screenUrl('delete', true);
     }
 
+    /**
+     * Make an unsaved model of the Screen.
+     *
+     * @return Model A new instance of Screen::model().
+     */
     protected function newModel(): Model
     {
         $class = $this->screen()::model();
@@ -256,8 +333,21 @@ abstract class EntityController
         return new $class;
     }
 
-    protected function usesSoftDeletes(): bool
+    /**
+     * Instantiate the Screen definition, when it has one.
+     *
+     * @return EntityDefinition|null The definition, or null when the Screen has none or the class is not an EntityDefinition.
+     */
+    private function screenDefinition(): ?EntityDefinition
     {
-        return in_array(SoftDeletes::class, class_uses_recursive($this->newModel()), true);
+        $class = $this->screen()::definition();
+
+        if (! is_string($class) || ! is_a($class, EntityDefinition::class, true)) {
+            return null;
+        }
+
+        $definition = app()->make($class);
+
+        return $definition instanceof EntityDefinition ? $definition : null;
     }
 }

@@ -3,126 +3,110 @@
 namespace Chikara;
 
 use Chikara\Entities\AbilityChecker;
-use Chikara\Entities\ColumnType;
-use Chikara\Entities\Data;
+use Chikara\Entities\Column;
 use Chikara\Entities\EntityBlueprint;
 use Chikara\Entities\EntityBlueprintAttribute;
+use Chikara\Entities\Filter;
 use Chikara\Entities\Filters;
 use Chikara\Entities\Listing;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 
 /**
- * Colonne e filtri visibili a un utente, letti dalla dichiarazione di {@see Entity::toArray()}.
+ * The columns and filters a list engine reads from one Index.
+ *
+ * fromIndex() runs the Index scheme, order, and filters, then keeps the query callback. columns()
+ * drops columns whose see() ability is denied. filters() follows the visible columns. query()
+ * starts from the model, eager-loads relations named by visible columns, applies scopeRecords(),
+ * then the Index query.
  */
 class EntityList
 {
     /**
-     * @param  array<string, mixed>  $resource  Dichiarazione di {@see Entity::toArray()}.
+     * Store the pieces fromIndex() assembled.
+     *
+     * @param  class-string<Model>  $model  Eloquent model of the list.
+     * @param  EntityBlueprint  $blueprint  Field scheme of the definition.
+     * @param  Listing  $listing  Columns and order declared by the Index.
+     * @param  Filters  $filters  Filters after the Index has adjusted them.
+     * @param  Closure  $listQuery  Receives the Eloquent builder and applies EntityIndex::query(). The shape is Closure(Builder): void.
+     * @param  AbilityChecker  $access  Named-ability check used to hide columns.
+     * @param  EntityDefinition  $definition  Definition that scopes the query.
+     * @return void
      */
     public function __construct(
-        private array $resource,
+        private string $model,
+        private EntityBlueprint $blueprint,
+        private Listing $listing,
+        private Filters $filters,
+        private Closure $listQuery,
         private AbilityChecker $access,
+        private EntityDefinition $definition,
     ) {}
 
-    public static function from(Entity $resource, AbilityChecker $access): self
-    {
-        return new self($resource->toArray(), $access);
-    }
-
     /**
-     * Colonne, filtri e query letti da Index, con gli attributi dello scheme della definizione.
+     * Build a list from an Index that has already been constructed.
+     *
+     * @param  EntityIndex  $index  Index whose scheme, order, filters, and query are read.
+     * @param  AbilityChecker  $access  Check passed to the new list.
+     * @return self The assembled list.
      */
-    public static function fromIndex(EntityContext $index, AbilityChecker $access): self
+    public static function fromIndex(EntityIndex $index, AbilityChecker $access): self
     {
-        foreach (['scheme', 'order', 'filters', 'query'] as $method) {
-            if (! method_exists($index, $method)) {
-                throw new InvalidArgumentException($index::class.' non dichiara '.$method.'().');
-            }
-        }
-
         $definition = $index->definition();
-        $singular = $definition::$singular;
-        $plural = $definition::$plural;
-
-        if (! is_string($singular) || $singular === '' || ! is_string($plural) || $plural === '') {
-            throw new InvalidArgumentException('singular o plural mancante.');
-        }
-
-        $data = self::dataFromBlueprint($definition->scheme());
-        $listing = new Listing($data);
+        $blueprint = $definition->scheme();
+        $listing = new Listing($blueprint);
         $index->scheme($listing);
         $index->order($listing);
-        $filters = new Filters($data);
+        $filters = new Filters($blueprint);
         $index->filters($filters);
-        $resource = (new IndexResource($definition->getModel(), $singular, $plural))->export(
-            $data,
+
+        return new self(
+            $definition->getModel(),
+            $blueprint,
             $listing,
             $filters,
             function (Builder $query) use ($index): void {
                 $index->query($query);
             },
+            $access,
+            $definition,
         );
-
-        return new self($resource, $access);
     }
 
     /**
-     * Colonne di lista visibili, nell'ordine di Listing: order, listable rimasti, custom.
-     * `editor` è già il risultato dei permessi.
+     * Return the columns the current user may see.
      *
-     * @return list<array{
-     *     name: string,
-     *     label: string,
-     *     searchable: bool,
-     *     orderable: bool,
-     *     hidden: bool,
-     *     exportable: bool,
-     *     align: string,
-     *     render?: Closure,
-     *     editor: string|false|null,
-     *     relation?: string
-     * }>
+     * @return list<array{name: string, label: string, searchable: bool, searchable_explicit: bool, orderable: bool, hidden: bool, exportable: bool, align: string, render?: Closure, orderLogic?: Closure, editor: string|false|null, relation?: string}> One row per visible column, in listing order.
      */
     public function columns(): array
     {
-        if (! $this->allows($this->resource['crud']['list'])) {
-            return [];
-        }
-
         $columns = [];
 
-        foreach ($this->declaredColumns() as $declared) {
-            if (! $this->allows($this->seeAbility($declared['column'], $declared['attribute']))) {
+        foreach ($this->listing->columns() as $column) {
+            if (! $this->access->allows($column->resolvedSee())) {
                 continue;
             }
 
-            $columns[] = $this->column($declared);
+            $columns[] = $this->column($column);
         }
 
         return $columns;
     }
 
     /**
-     * Un filtro per ogni colonna visibile che ha un attributo e un tipo filtro.
-     * Il tipo resta quello dichiarato: select non diventa list.
+     * Return a filter for each visible column that has one.
      *
-     * @return list<array{
-     *     name: string,
-     *     label: string,
-     *     type: string,
-     *     options: array<array-key, mixed>,
-     *     logic?: Closure
-     * }>
+     * @return list<array{name: string, label: string, type: string, options: array<array-key, mixed>, logic?: Closure}> Filters in column order. A column with no filter type is skipped.
      */
     public function filters(): array
     {
-        $attributes = $this->attributesByName();
         $filters = [];
 
         foreach ($this->columns() as $column) {
-            $attribute = $attributes[$column['name']] ?? null;
+            $attribute = $this->attribute($column['name']);
 
             if ($attribute === null) {
                 continue;
@@ -141,12 +125,13 @@ class EntityList
     }
 
     /**
-     * `model::query()`, le relation delle colonne visibili una volta sola, poi `listQuery`.
-     * Senza colonne non c'è `with`, ma la Closure si applica lo stesso.
+     * Build the Eloquent query for the list.
+     *
+     * @return Builder Model query, with eager relations, the definition scope, and the Index query applied.
      */
     public function query(): Builder
     {
-        $model = $this->resource['model'];
+        $model = $this->model;
         $query = $model::query();
         $with = $this->eagerRelations();
 
@@ -154,132 +139,73 @@ class EntityList
             $query->with($with);
         }
 
-        ($this->resource['listQuery'])($query);
+        $this->definition->scopeRecords($query);
+        ($this->listQuery)($query);
 
         return $query;
     }
 
-    public function exportable(): bool
-    {
-        return $this->allows($this->resource['crud']['export'] ?? null);
-    }
-
     /**
-     * @return array<string, array<string, mixed>>
+     * Turn one listing column into the array the engine reads.
+     *
+     * @param  Column  $column  Listing column.
+     * @return array<string, mixed> Name, label, search and order flags, alignment, and the optional render, order logic, editor, and relation.
      */
-    private function attributesByName(): array
+    private function column(Column $column): array
     {
-        $attributes = [];
-
-        foreach ($this->resource['attributes'] as $attribute) {
-            $attributes[$attribute['name']] = $attribute;
-        }
-
-        return $attributes;
-    }
-
-    /**
-     * @return list<array{name: string, column: array<string, mixed>, attribute: array<string, mixed>|null}>
-     */
-    private function declaredColumns(): array
-    {
-        $attributes = $this->attributesByName();
-        $pending = [];
-
-        foreach ($this->resource['attributes'] as $attribute) {
-            if (! $attribute['listable']) {
-                continue;
-            }
-
-            $pending[$attribute['name']] = $this->resource['list']['columns'][$attribute['name']];
-        }
-
-        $ordered = [];
-
-        foreach ($this->resource['list']['order'] as $name) {
-            $ordered[] = [
-                'name' => $name,
-                'column' => $pending[$name],
-                'attribute' => $attributes[$name],
-            ];
-            unset($pending[$name]);
-        }
-
-        foreach ($pending as $name => $column) {
-            $ordered[] = [
-                'name' => $name,
-                'column' => $column,
-                'attribute' => $attributes[$name],
-            ];
-        }
-
-        foreach ($this->resource['list']['custom'] as $column) {
-            $ordered[] = [
-                'name' => $column['name'],
-                'column' => $column,
-                'attribute' => null,
-            ];
-        }
-
-        return $ordered;
-    }
-
-    /**
-     * @param  array{name: string, column: array<string, mixed>, attribute: array<string, mixed>|null}  $declared
-     * @return array<string, mixed>
-     */
-    private function column(array $declared): array
-    {
-        $column = $declared['column'];
-        $attribute = $declared['attribute'];
+        $attribute = $column->attribute();
         $resolved = [
-            'name' => $declared['name'],
-            'label' => $this->columnLabel($column, $attribute, $declared['name']),
-            'searchable' => $column['searchable'],
-            'orderable' => $column['orderable'],
-            'hidden' => $column['hidden'],
-            'exportable' => (bool) ($column['exportable'] ?? true),
-            'align' => is_string($column['align'] ?? null) ? $column['align'] : 'left',
+            'name' => $column->name,
+            'label' => $column->resolvedLabel(),
+            'searchable' => $column->searchable,
+            'searchable_explicit' => $column->searchSpecified(),
+            'orderable' => $column->orderable,
+            'hidden' => $column->hidden,
+            'exportable' => $column->exportable,
+            'align' => $column->align,
         ];
 
-        if (($column['render'] ?? null) instanceof Closure) {
-            $resolved['render'] = $column['render'];
+        $render = $column->resolvedRender();
+
+        if ($render instanceof Closure) {
+            $resolved['render'] = $render;
         }
 
-        if (($column['orderLogic'] ?? null) instanceof Closure) {
-            $resolved['orderLogic'] = $column['orderLogic'];
+        $orderLogic = $column->resolvedOrderLogic();
+
+        if ($orderLogic instanceof Closure) {
+            $resolved['orderLogic'] = $orderLogic;
         }
 
         $resolved['editor'] = $this->editor($column, $attribute);
 
-        $relation = $attribute['relation'] ?? null;
-
-        if (is_string($relation) && $relation !== '') {
-            $resolved['relation'] = $relation;
+        if ($attribute instanceof EntityBlueprintAttribute && is_string($attribute->relation) && $attribute->relation !== '') {
+            $resolved['relation'] = $attribute->relation;
         }
 
         return $resolved;
     }
 
     /**
-     * @param  array<string, mixed>  $column
-     * @param  array<string, mixed>|null  $attribute
+     * Resolve the inline editor for one column.
+     *
+     * @param  Column  $column  Listing column.
+     * @param  EntityBlueprintAttribute|null  $attribute  Blueprint attribute of the same name, or null when the column is not on the scheme.
+     * @return string|false|null The editor name, false when the attribute exists but is not manageable, or null when there is no editor.
      */
-    private function columnLabel(array $column, ?array $attribute, string $name): string
+    private function editor(Column $column, ?EntityBlueprintAttribute $attribute): string|false|null
     {
-        if (is_string($column['label']) && $column['label'] !== '') {
-            return $column['label'];
+        if ($attribute === null || ! $attribute->manageable) {
+            return $attribute === null ? $column->resolvedEditor() : false;
         }
 
-        if ($attribute !== null && is_string($attribute['label']) && $attribute['label'] !== '') {
-            return $attribute['label'];
-        }
-
-        return $name;
+        return $column->resolvedEditor();
     }
 
     /**
-     * @return list<string>
+     * Collect relation names from the visible columns.
+     *
+     * @return list<string> Unique relation names, in column order.
      */
     private function eagerRelations(): array
     {
@@ -297,75 +223,29 @@ class EntityList
     }
 
     /**
-     * Senza attributo resta il valore dichiarato. Altrimenti è false se il campo
-     * non è manageable, se manage non è consentito o se crud.update non è consentito.
+     * Build the filter array of one visible column.
      *
-     * @param  array<string, mixed>  $column
-     * @param  array<string, mixed>|null  $attribute
+     * @param  string  $name  Attribute name.
+     * @param  string  $label  Column label, used when the declared filter has no label.
+     * @param  EntityBlueprintAttribute  $attribute  Blueprint attribute. Its type supplies the filter widget when no filter was declared.
+     * @return array<string, mixed>|null The filter, or null when neither the declaration nor the column type has a filter widget. A logic option that is not a Closure throws.
      */
-    private function editor(array $column, ?array $attribute): string|false|null
+    private function filter(string $name, string $label, EntityBlueprintAttribute $attribute): ?array
     {
-        if ($attribute === null) {
-            return $column['editor'];
-        }
-
-        if (
-            ! $attribute['manageable']
-            || ! $this->allows($attribute['manage'])
-            || ! $this->allows($this->resource['crud']['update'])
-        ) {
-            return false;
-        }
-
-        return $column['editor'];
-    }
-
-    /**
-     * @param  array<string, mixed>  $column
-     * @param  array<string, mixed>|null  $attribute
-     */
-    private function seeAbility(array $column, ?array $attribute): ?string
-    {
-        if (array_key_exists('see', $column)) {
-            return $column['see'];
-        }
-
-        if ($attribute === null) {
-            return null;
-        }
-
-        return $attribute['see'];
-    }
-
-    /**
-     * @param  array<string, mixed>  $attribute
-     * @return array<string, mixed>|null
-     */
-    private function filter(string $name, string $label, array $attribute): ?array
-    {
-        $declared = $this->resource['filters'][$name] ?? [];
-        $type = array_key_exists('type', $declared)
-            ? $declared['type']
-            : ColumnType::{$attribute['type']}->filterType();
+        $declared = $this->filters->named($name);
+        $type = $declared instanceof Filter ? $declared->resolvedType() : $attribute->type->filterType();
 
         if (! is_string($type)) {
             return null;
         }
 
-        if (array_key_exists('options', $declared)) {
-            $options = $declared['options'];
-        } elseif ($type === 'relation') {
-            $options = [
-                'relation' => $attribute['relation'],
-                'model' => $attribute['relatedModel'],
-            ];
-        } else {
-            $options = [];
-        }
+        $options = $declared instanceof Filter
+            ? $declared->resolvedOptions()
+            : ($type === 'relation' ? ['relation' => $attribute->relation, 'model' => $attribute->relatedModel] : []);
 
         $filter = [
             'name' => $name,
-            'label' => is_string($declared['label'] ?? null) ? $declared['label'] : $label,
+            'label' => $declared?->label ?? $label,
             'type' => $type,
             'options' => $options,
         ];
@@ -385,51 +265,18 @@ class EntityList
         return $filter;
     }
 
-    private function allows(?string $ability): bool
+    /**
+     * Look up a blueprint attribute by name.
+     *
+     * @param  string  $name  Attribute name.
+     * @return EntityBlueprintAttribute|null The attribute, or null when the blueprint has no such name.
+     */
+    private function attribute(string $name): ?EntityBlueprintAttribute
     {
-        if ($ability === null) {
-            return true;
+        if (! $this->blueprint->has($name)) {
+            return null;
         }
 
-        return $this->access->allows($ability);
-    }
-
-    private static function dataFromBlueprint(EntityBlueprint $blueprint): Data
-    {
-        $data = new Data;
-
-        foreach ($blueprint->all() as $attribute) {
-            self::copyAttribute($data, $attribute);
-        }
-
-        return $data;
-    }
-
-    private static function copyAttribute(Data $data, EntityBlueprintAttribute $attribute): void
-    {
-        $built = match ($attribute->type) {
-            ColumnType::Id => $attribute->name === 'id' ? $data->id() : $data->integer($attribute->name),
-            ColumnType::String => $data->string($attribute->name, $attribute->length ?? 255),
-            ColumnType::Integer => $data->integer($attribute->name),
-            ColumnType::Decimal => $data->decimal($attribute->name, $attribute->precision ?? 8, $attribute->scale ?? 2),
-            ColumnType::Boolean => $data->boolean($attribute->name),
-            ColumnType::Date => $data->date($attribute->name),
-            ColumnType::DateTime => $data->dateTime($attribute->name),
-            ColumnType::ForeignId => $data->foreignId($attribute->name),
-            ColumnType::Json => $data->json($attribute->name),
-        };
-
-        $built->nullable = $attribute->nullable;
-        $built->hasDefault = $attribute->hasDefault;
-        $built->default = $attribute->default;
-        $built->listable = $attribute->listable;
-        $built->onForm = $attribute->onForm;
-        $built->api = $attribute->api;
-        $built->manageable = $attribute->manageable;
-        $built->explicitCast = $attribute->explicitCast;
-        $built->label = $attribute->label;
-        $built->relation = $attribute->relation;
-        $built->relatedModel = $attribute->relatedModel;
-        $built->extraRules = $attribute->extraRules;
+        return $this->blueprint->attribute($name);
     }
 }

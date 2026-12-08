@@ -4,26 +4,33 @@ namespace Chikara\DataTables;
 
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\EntityAction;
-use Chikara\Console\ColumnField;
+use Chikara\Chikara;
+use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\Column as EntityColumn;
+use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\EntityContext;
-use Chikara\EntityList;
+use Chikara\EntityIndex;
 use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
 use Chikara\Http\Lists\ServesRows;
-use Chikara\Support\Authorizes;
-use Chikara\Support\LocaleFormat;
+use Chikara\Logging\Channel;
+use Chikara\Support\TableLimit;
 use Chikara\Tables\Adapter;
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 use Yajra\DataTables\EloquentDataTable;
@@ -31,13 +38,19 @@ use Yajra\DataTables\Facades\DataTables;
 use Yajra\DataTables\Html\Column;
 
 /**
- * Motore Yajra della lista.
+ * Yajra DataTables engine for a list.
  *
- * Una tabella scritta a mano sovrascrive columns() e query().
- * La lista di un'entità arriva da forIndex().
+ * columns() registers the Yajra columns, filters, editors, and row actions. table() builds the
+ * view payload, rows() and ajax() return the JSON rows, and saveCell() writes one inline cell.
+ * forIndex() binds an entity index.
  */
 class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
+    /**
+     * Return the Blade view this adapter renders.
+     *
+     * @return string The view name chikara::tables.datatables.
+     */
     public static function view(): string
     {
         return 'chikara::tables.datatables';
@@ -68,11 +81,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     protected array $columnEditors = [];
 
-    /**
-     * @var array<string, array<string, mixed>>|null
-     */
-    private ?array $schemaColumns = null;
-
     private string $surfaceAssets = '';
 
     private ?Model $storedModel = null;
@@ -83,9 +91,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     private array $storedRow = [];
 
     /**
-     * @var list<string>
+     * @var array<string, true>
      */
-    private const EDITOR_TYPES = ['text', 'textarea', 'number', 'date', 'datetime', 'time', 'select', 'boolean'];
+    private array $globalColumns = [];
 
     private ?ActionGroup $actions = null;
 
@@ -97,36 +105,68 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
     private ?string $screenDelete = null;
 
+    private bool $editSchemeKnown = false;
+
+    /** @var list<string>|null */
+    private ?array $editSchemeNames = null;
+
     /**
-     * Colonne Yajra. Il default traduce entity() e le registra con column().
+     * Build the Yajra columns for the list.
      *
-     * @return list<Column>
+     * Display columns and the entity list filters are passed to ListedColumns::translate(). Each
+     * result is registered through column(), then withActionColumn() may append the actions column.
+     *
+     * @return list<Column> The registered columns, including the actions column when one was added.
      */
     public function columns(): array
     {
         $columns = [];
+        $list = $this->entityList();
 
-        foreach ($this->translateColumns($this->entityList()) as $column) {
+        foreach (app(ListedColumns::class)->translate($this->displayColumns(), $list->filters()) as $column) {
             $columns[] = $this->column($column['name'], $column);
         }
 
         return $this->withActionColumn($columns);
     }
 
+    /**
+     * Report whether an entity index is bound.
+     *
+     * @return bool True when index() is not null.
+     */
     public function usesEntity(): bool
     {
-        return $this->index() !== null || $this->entity() !== null;
+        return $this->index() !== null;
     }
 
+    /**
+     * Report whether the list may export.
+     *
+     * When index() is not an EntityIndex, this returns true. Otherwise it returns that index's
+     * canExport() for the user from Auth::guard(Chikara::guardName()), or for null when that user is
+     * missing or is not an Authenticatable.
+     *
+     * @return bool True when export stays available.
+     */
     public function exports(): bool
     {
-        if (! $this->usesEntity()) {
+        $index = $this->index();
+
+        if (! $index instanceof EntityIndex) {
             return true;
         }
 
-        return $this->entityList()->exportable();
+        $user = Auth::guard(Chikara::guardName())->user();
+
+        return $index->canExport($user instanceof Authenticatable ? $user : null);
     }
 
+    /**
+     * Render the header actions of a bound entity.
+     *
+     * @return string HTML from the action group, or an empty string when no entity index is bound.
+     */
     public function renderHeader(): string
     {
         if (! $this->usesEntity()) {
@@ -136,6 +176,16 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         return $this->actionGroup()->renderHeader($this->access());
     }
 
+    /**
+     * Join the entity header and the context header actions into one HTML string.
+     *
+     * Each context header action is rendered with header set to true. One part is returned as-is.
+     * Several parts are rendered through the chikara::components.action-group view. No parts yield an
+     * empty string.
+     *
+     * @param  Context  $context  List context whose headerActions are rendered.
+     * @return string The header HTML, or an empty string when there is nothing to show.
+     */
     private function pageHeader(Context $context): string
     {
         $parts = [];
@@ -162,6 +212,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         ])->render();
     }
 
+    /**
+     * Store the screen URLs and forget the cached action group.
+     *
+     * @param  string|null  $create  Create URL, or null when create is absent.
+     * @param  string|null  $show  Detail URL, or null when show is absent.
+     * @param  string|null  $edit  Edit URL, or null when edit is absent.
+     * @param  string|null  $delete  Delete URL, or null when delete is absent.
+     */
     public function bindScreen(?string $create, ?string $show, ?string $edit, ?string $delete): void
     {
         $this->screenCreate = $create;
@@ -171,14 +229,28 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->actions = null;
     }
 
+    /**
+     * Bind an entity index and clear the edit-scheme cache and the action group.
+     *
+     * The stored scheme flag and names are reset before parent::forIndex() runs, so the next edit
+     * check reads the new index. The cached action group is dropped after that call.
+     *
+     * @param  EntityContext  $index  Index passed to the parent binding.
+     */
     public function forIndex(EntityContext $index): void
     {
+        $this->editSchemeKnown = false;
+        $this->editSchemeNames = null;
         parent::forIndex($index);
         $this->actions = null;
     }
 
     /**
-     * @return list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>
+     * Return the column filters that belong to visible columns.
+     *
+     * Filters whose name is not among visibleColumns() are left out. The result is reindexed.
+     *
+     * @return list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}> The filters for visible columns.
      */
     public function filters(): array
     {
@@ -191,38 +263,48 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @return list<array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}>
+     * Resolve the inline editors for visible, allowed columns that are in the edit scheme.
+     *
+     * surfaceAssets is cleared first. A stored editor is skipped when its column is not visible,
+     * allowsColumn() rejects its rules, attributeInEditScheme() rejects the name, or
+     * InlineEditorResolver::resolve() returns null. Accepted asset markup is appended to
+     * surfaceAssets.
+     *
+     * @return list<array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>, label?: string, surface?: string, size?: string|null, side?: string|null, width?: int|null, body?: string}> One resolver editor per accepted column. Builtin editors carry name, type, nullable, max, and options. Surface editors also carry label, surface, size, side, width, and body.
      */
     public function editors(): array
     {
         $this->surfaceAssets = '';
         $visible = $this->visibleColumns()->map(fn (Column $column) => $column->name)->all();
         $model = $this->query()->getModel();
-        $schema = $this->schemaColumns($model);
+        $resolver = app(InlineEditorResolver::class);
         $editors = [];
 
         foreach ($this->columnEditors as $name => $definition) {
-            if (! in_array($name, $visible, true) || ! $this->allowsColumn($definition['rules'])) {
+            if (! in_array($name, $visible, true) || ! $this->allowsColumn($definition['rules']) || ! $this->attributeInEditScheme($name)) {
                 continue;
             }
 
             $column = $this->visibleColumns()->first(fn (Column $column): bool => $column->name === $name);
-            $label = (string) ($column->title ?? $name);
-            $editor = is_string($definition['class'] ?? null)
-                ? $this->surfaceEditor($name, $label, $definition['class'])
-                : $this->resolveEditor($name, $definition, $model, $schema[$name] ?? null);
+            $resolved = $resolver->resolve($name, (string) ($column->title ?? $name), $definition, $model);
 
-            if ($editor !== null) {
-                $editors[] = $editor;
+            if ($resolved === null) {
+                continue;
             }
+
+            $this->surfaceAssets .= $resolved['assets'];
+            $editors[] = $resolved['editor'];
         }
 
         return $editors;
     }
 
     /**
-     * Script and stylesheet tags lifted out of inline-editor views.
-     * They belong on the page, not inside the modal body.
+     * Return the script and stylesheet tags collected while resolving inline editors.
+     *
+     * This calls editors(), which clears and refills surfaceAssets before the markup is returned.
+     *
+     * @return string The concatenated asset markup, or an empty string when no editor contributed any.
      */
     public function editorAssets(): string
     {
@@ -232,10 +314,27 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @return array<string, mixed>
+     * Build the payload the table view consumes.
+     *
+     * When row actions are hidden, show, edit, and destroy on a cloned context are set to null before
+     * those URLs are stored. A bound entity passes the context URLs to bindScreen(). A non-empty
+     * entity header replaces createUrl with null. Editors are resolved only when inlineUrl is set, and
+     * that URL is cleared when an index is bound and no editor resolves. Filters are limited to names
+     * that also appear in the columns. editorAssets() runs only while an inline URL remains, and that
+     * call resolves the editors again.
+     *
+     * @param  Context  $context  Title, operation URLs, and header actions for this list.
+     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
      */
     public function table(Context $context): array
     {
+        if (! $this->showsRowActions()) {
+            $context = clone $context;
+            $context->showUrl = null;
+            $context->editUrl = null;
+            $context->destroyUrl = null;
+        }
+
         if ($this->usesEntity()) {
             $this->bindScreen(
                 $context->createUrl,
@@ -247,6 +346,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
         $columns = $this->tableColumns();
         $headerReplacesCreate = $this->usesEntity() && $this->renderHeader() !== '';
+        $inlineUrl = $context->inlineUrl;
+        $editors = $inlineUrl === null ? [] : $this->editors();
+
+        if ($inlineUrl !== null && $this->index() !== null && $editors === []) {
+            $inlineUrl = null;
+        }
 
         return [
             'title' => $context->title,
@@ -262,15 +367,35 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'showUrl' => $context->showUrl,
             'editUrl' => $context->editUrl,
             'destroyUrl' => $context->destroyUrl,
-            'editors' => $context->inlineUrl === null ? [] : $this->editors(),
-            'editorAssets' => $context->inlineUrl === null ? '' : $this->editorAssets(),
-            'inlineUrl' => $context->inlineUrl,
+            'editors' => $inlineUrl === null ? [] : $editors,
+            'editorAssets' => $inlineUrl === null ? '' : $this->editorAssets(),
+            'inlineUrl' => $inlineUrl,
         ];
     }
 
+    /**
+     * Answer the rows request with the DataTables JSON.
+     *
+     * The request replaces the application request, then constrainListRequest() rewrites its input.
+     * When the Context attribute is present and row actions are hidden, show, edit, and destroy on a
+     * clone are set to null. A bound entity stores the context URLs. The JSON comes from ajax().
+     *
+     * @param  Request  $request  Incoming rows request, including paging, search, and column input. Its length is capped and search regex flags are forced off.
+     * @return Responsable The ajax JSON wrapped so it can be returned as a response.
+     */
     public function rows(Request $request): Responsable
     {
+        app()->instance('request', $request);
+        $this->constrainListRequest($request);
+
         $context = $request->attributes->get(Context::class);
+
+        if ($context instanceof Context && ! $this->showsRowActions()) {
+            $context = clone $context;
+            $context->showUrl = null;
+            $context->editUrl = null;
+            $context->destroyUrl = null;
+        }
 
         if ($context instanceof Context && $this->usesEntity()) {
             $this->bindScreen(
@@ -281,11 +406,22 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             );
         }
 
-        app()->instance('request', $request);
-
         return $this->asResponsable($this->ajax());
     }
 
+    /**
+     * Validate and store one inline cell, then return the refreshed row values.
+     *
+     * column must match an editor from editors() and the model must be fillable for that name; either
+     * failure aborts with 404. When the index definition's scheme has that attribute, the edit
+     * definition writes the submitted value. Otherwise the column InlineEditor validates value and
+     * saves it inside a transaction, and a missing editor aborts with 404. The model is refreshed in
+     * both cases.
+     *
+     * @param  Request  $request  Inline request. column is the attribute name and value is the submitted cell.
+     * @param  Model  $model  Row being saved. isFillable() must accept the column name.
+     * @return Responsable JSON whose data key is inlinePayload() for the saved column.
+     */
     public function saveCell(Request $request, Model $model): Responsable
     {
         $name = (string) $request->input('column');
@@ -294,27 +430,30 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         abort_unless(is_array($editor), 404);
         abort_unless($model->isFillable($name), 404);
 
-        $value = $request->input('value');
-        $inline = $this->inlineEditor($name);
+        $definition = $this->index()?->definition();
+        $attribute = null;
 
-        if ($inline !== null) {
+        if ($definition !== null) {
+            $scheme = $definition->scheme();
+
+            if ($scheme->has($name)) {
+                $attribute = $scheme->attribute($name);
+            }
+        }
+
+        if ($definition !== null && $attribute instanceof EntityBlueprintAttribute) {
+            $definition->getEditDefinition()->writeAttribute($request, $model, $attribute, $request->input('value'));
+        } else {
+            $inline = $this->inlineEditor($name);
+
+            abort_if($inline === null, 404);
+
             $validated = Validator::make(
-                ['value' => $value],
+                ['value' => $request->input('value')],
                 ['value' => $inline->validate()],
             )->validate();
 
-            $inline->save($model, $validated['value']);
-        } else {
-            if ($value === '') {
-                $value = null;
-            }
-
-            $validated = Validator::make(
-                ['value' => $value],
-                ['value' => $this->inlineRules($editor)],
-            )->validate();
-
-            $model->update([$name => $validated['value']]);
+            DB::transaction(fn () => $inline->save($model, $validated['value']));
         }
 
         $model->refresh();
@@ -324,18 +463,50 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         ]));
     }
 
+    /**
+     * Build the DataTables JSON for the current query.
+     *
+     * datatables.error is set to throw around prepare() and dataTable(), then restored to its previous
+     * value. A QueryException is logged on Channel::NAME and answered with draw from the current
+     * request, zero record counts, an empty data list, and the translated query error.
+     *
+     * @return JsonResponse The DataTables payload, or that error payload when the query throws QueryException.
+     */
     public function ajax(): JsonResponse
     {
-        return $this->prepare($this->dataTable($this->query()))->toJson();
+        $previous = config('datatables.error');
+        config(['datatables.error' => 'throw']);
+
+        try {
+            return $this->prepare($this->dataTable($this->query()))->toJson();
+        } catch (QueryException $exception) {
+            Log::channel(Channel::NAME)->error($exception->getMessage(), [
+                'exception' => $exception,
+            ]);
+
+            return new JsonResponse([
+                'draw' => (int) request()->input('draw', 0),
+                'recordsTotal' => 0,
+                'recordsFiltered' => 0,
+                'data' => [],
+                'error' => __('chikara::chikara.error.query'),
+            ]);
+        } finally {
+            config(['datatables.error' => $previous]);
+        }
     }
 
     /**
-     * Values the inline editor writes back into the row.
+     * Build the values an inline save writes back into the row.
      *
-     * The column key is what the cell shows. Every inline editor also receives
-     * `{name}__chikara_raw`, the stored attribute.
+     * visibleColumns() runs first. id is the model key and the column key starts as the stored
+     * attribute. When inlineEditorShows() is true, that stored value moves to {name}__chikara_raw and
+     * the column key becomes the render closure result, or the presenter result when no closure is
+     * stored.
      *
-     * @return array<string, mixed>
+     * @param  Model  $model  Row whose stored attribute is read. The same instance reuses the cached toArray() from storedAttribute().
+     * @param  string  $name  Column name to read and, when an editor shows, to render.
+     * @return array<string, mixed> id, the column value, and the raw key when the editor shows.
      */
     public function inlinePayload(Model $model, string $name): array
     {
@@ -354,19 +525,41 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $render = $this->columnRenders[$name] ?? null;
         $payload[$name.'__chikara_raw'] = $stored;
         $payload[$name] = $render instanceof Closure
-            ? $render($model)
-            : $this->presentStored($model, $name, $stored);
+            ? $this->renderedColumn($render($model))
+            : app(ValuePresenter::class)->present($model, $name, $stored, false);
 
         return $payload;
     }
 
+    /**
+     * Wrap the list query in an Eloquent DataTable.
+     *
+     * @param  Builder  $query  Eloquent query DataTables::eloquent() reads.
+     * @return EloquentDataTable The Yajra table before prepare() adds columns, filters, and order.
+     */
     public function dataTable(Builder $query): EloquentDataTable
     {
         return DataTables::eloquent($query);
     }
 
     /**
-     * @param  array<string, mixed>|string  $options
+     * Register one Yajra column and store the options that affect search, order, edit, and filter.
+     *
+     * A string is read as the label. label, data, orderable, exportable, printable, width, addClass,
+     * and responsivePriority are applied when those keys are set. hidden true makes the column
+     * invisible. searchable is taken from SearchableColumn::allows() for the query model:
+     * searchable_explicit forces the explicit flag, otherwise the flag is explicit when searchable is
+     * present, and a missing searchable key requests search. Alignment comes from
+     * EntityColumn::alignment(), using left when align is missing or not a string. Alignment classes
+     * are added unless addClass already contains chikara-actions and align was not passed. permission
+     * or permissions install an allowsColumn() callback. render is stored as given.
+     * orderLogic is kept only when it is a Closure. editable other than false or null stores an editor
+     * definition; false, null, or a missing key removes one. An array filter stores name, label, type,
+     * placeholder, and options, and keeps filter logic only when it is a Closure.
+     *
+     * @param  string  $name  Column name passed to Column::make().
+     * @param  array<string, mixed>|string  $options  Column options, or a string used as the label. Keys this method does not read are ignored. Defaults to an empty array, which leaves the Yajra defaults except for the search and alignment handling above.
+     * @return Column The configured Yajra column.
      */
     protected function column(string $name, array|string $options = []): Column
     {
@@ -384,10 +577,23 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             $column->data($options['data']);
         }
 
-        foreach (['searchable', 'orderable', 'exportable', 'printable'] as $flag) {
+        foreach (['orderable', 'exportable', 'printable'] as $flag) {
             if (array_key_exists($flag, $options)) {
                 $column->{$flag}((bool) $options[$flag]);
             }
+        }
+
+        $explicit = array_key_exists('searchable_explicit', $options)
+            ? (bool) $options['searchable_explicit']
+            : array_key_exists('searchable', $options);
+        $requested = array_key_exists('searchable', $options) ? (bool) $options['searchable'] : true;
+        $searchable = app(SearchableColumn::class)->allows($this->query()->getModel(), $name, $explicit, $requested);
+        $column->searchable($searchable);
+
+        if ($searchable) {
+            $this->globalColumns[$name] = true;
+        } else {
+            unset($this->globalColumns[$name]);
         }
 
         if (array_key_exists('hidden', $options) && (bool) $options['hidden']) {
@@ -450,8 +656,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  array<string, mixed>  $options
-     * @return array{roles: list<string>, permissions: list<string>}
+     * Collect role and permission names from column options.
+     *
+     * A string permissions value becomes one permission. An array is read for its permissions and
+     * roles keys; a list without those keys contributes no names. The singular permission value is
+     * appended to the permission list. names() drops empty strings.
+     *
+     * @param  array<string, mixed>  $options  Options that may contain permission and permissions. permissions may be a string or an array. permission may be one name or a list.
+     * @return array{roles: list<string>, permissions: list<string>} The names allowsColumn() checks.
      */
     protected function permissionRules(array $options): array
     {
@@ -474,7 +686,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  array{roles: list<string>, permissions: list<string>}  $rules
+     * Decide whether the current guard user may see a column with these rules.
+     *
+     * Empty role and permission lists allow the column. No user from Auth::guard(Chikara::guardName())
+     * rejects it. hasAnyRole() allows it when a role matches. Otherwise any permission for which
+     * AbilityChecker::allows() is true allows it.
+     *
+     * @param  array{roles: list<string>, permissions: list<string>}  $rules  Role and permission names, as returned by permissionRules().
+     * @return bool True when the lists are empty or the user matches a role or a permission.
      */
     protected function allowsColumn(array $rules): bool
     {
@@ -482,7 +701,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             return true;
         }
 
-        $user = Auth::user();
+        $user = Auth::guard(Chikara::guardName())->user();
 
         if ($user === null) {
             return false;
@@ -493,7 +712,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         }
 
         foreach ($rules['permissions'] as $permission) {
-            if (Authorizes::can($permission)) {
+            if (app(AbilityChecker::class)->allows($permission)) {
                 return true;
             }
         }
@@ -502,7 +721,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @return list<string>
+     * Turn mixed names into a list of non-empty strings.
+     *
+     * The value is cast to an array, each entry is cast with strval, and empty strings are removed.
+     *
+     * @param  mixed  $values  One name or a list of names. Objects and other array-castable values are stringified entry by entry.
+     * @return list<string> The remaining names, reindexed.
      */
     protected function names(mixed $values): array
     {
@@ -513,7 +737,15 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  list<string>  $roles
+     * Report whether the user has any of the given roles.
+     *
+     * An empty role list, or a user with no hasRole() method, returns false. Each name is passed to
+     * hasRole(). A throwable whose class is Spatie\Permission\Exceptions\RoleDoesNotExist is ignored.
+     * Any other throwable is rethrown.
+     *
+     * @param  object  $user  Object that may expose hasRole(). Without that method this returns false.
+     * @param  list<string>  $roles  Role names to test. An empty list returns false.
+     * @return bool True when hasRole() accepts one of the names.
      */
     protected function hasAnyRole(object $user, array $roles): bool
     {
@@ -536,10 +768,25 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         return false;
     }
 
+    /**
+     * Attach cell rendering, raw editor values, the id, filters, and custom order to the DataTable.
+     *
+     * For each visible column, a showing inline editor adds {name}__chikara_raw from
+     * storedAttribute(). A render Closure replaces the cell through renderedColumn() and is marked
+     * raw. Otherwise a presenter kind other than null replaces the cell with the presented stored
+     * value. Those raw names are passed to rawColumns(). id is the model key. only() keeps each column
+     * data key, the raw keys, and id. whitelist() keeps the names of columns that are searchable or
+     * orderable. ColumnFilters::apply() then receives the stored filters, their closures, the visible
+     * names, and the global-search names among those columns. Stored order closures are applied last.
+     *
+     * @param  EloquentDataTable  $dataTable  Table built from the list query.
+     * @return EloquentDataTable The same table after those columns, filters, and orders are registered.
+     */
     protected function prepare(EloquentDataTable $dataTable): EloquentDataTable
     {
         $columns = $this->visibleColumns();
         $model = $this->query()->getModel();
+        $presenter = app(ValuePresenter::class);
         $raw = [];
 
         foreach ($columns as $column) {
@@ -555,10 +802,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
             if ($render instanceof Closure) {
                 $raw[] = $name;
-                $dataTable->editColumn($name, $render);
-            } elseif ($this->displayKind($name, $model) !== null) {
-                $dataTable->editColumn($name, function (Model $row) use ($name) {
-                    return $this->presentStored($row, $name, $this->storedAttribute($row, $name));
+                $dataTable->editColumn($name, function (Model $row) use ($render): string {
+                    return $this->renderedColumn($render($row));
+                });
+            } elseif ($presenter->kind($model, $name, false) !== null) {
+                $dataTable->editColumn($name, function (Model $row) use ($name, $presenter): mixed {
+                    return $presenter->present($row, $name, $this->storedAttribute($row, $name), false);
                 });
             }
         }
@@ -581,20 +830,25 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
                     ->all()
             );
 
-        $this->applyLogicFilters($prepared);
-        $this->applyRangeFilters($prepared);
-        $prepared->filter(function (mixed $query): void {
-            if ($query instanceof Builder) {
-                $this->applyFiltersHiddenFromSearch($query);
-            }
-        }, true);
+        $names = $columns->map(fn (Column $column): string => $column->name)->all();
+
+        app(ColumnFilters::class)->apply(
+            $prepared,
+            $this->columnFilters,
+            $this->columnFilterLogics,
+            $names,
+            array_values(array_intersect(array_keys($this->globalColumns), $names)),
+        );
         $this->applyColumnOrders($prepared);
 
         return $prepared;
     }
 
     /**
-     * @param  array<string, mixed>  $options
+     * Store or drop the custom order closure for a column.
+     *
+     * @param  string  $name  Column name used as the storage key.
+     * @param  array<string, mixed>  $options  Column options. orderLogic is kept only when it is a Closure. Any other value, including a missing key, removes a previously stored closure.
      */
     private function rememberColumnOrder(string $name, array $options): void
     {
@@ -609,6 +863,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         unset($this->columnOrders[$name]);
     }
 
+    /**
+     * Register each stored order closure on the DataTable.
+     *
+     * The DataTables callback ignores a query that is not an Eloquent Builder. The direction given to
+     * the closure is normalized by sortDirection().
+     *
+     * @param  EloquentDataTable  $dataTable  Table that receives orderColumn() for each stored closure.
+     */
     private function applyColumnOrders(EloquentDataTable $dataTable): void
     {
         foreach ($this->columnOrders as $name => $logic) {
@@ -622,386 +884,42 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         }
     }
 
+    /**
+     * Normalize a DataTables order direction.
+     *
+     * @param  string  $direction  Direction text. The comparison is case-insensitive.
+     * @return string "desc" when the lowercase value is desc, otherwise "asc".
+     */
     private function sortDirection(string $direction): string
     {
         return strtolower($direction) === 'desc' ? 'desc' : 'asc';
     }
 
     /**
-     * A logic closure replaces Yajra's search for that column. Yajra calls the
-     * handler twice, from the column search and from ColumnControl, so the
-     * closure itself runs once.
-     */
-    protected function applyLogicFilters(EloquentDataTable $dataTable): void
-    {
-        $visible = $this->visibleColumns()->map(fn (Column $column) => $column->name)->all();
-        $applied = [];
-
-        foreach ($this->columnFilterLogics as $name => $logic) {
-            if (! in_array($name, $visible, true)) {
-                continue;
-            }
-
-            $dataTable->filterColumn($name, function (Builder $query, string $keyword) use ($name, $logic, &$applied): void {
-                $global = trim((string) request()->input('search.value', ''));
-                $terms = preg_split('/\s+/', $global, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-                if ($terms !== [] && in_array($keyword, $terms, true) && ! isset($applied['global:'.$name.':'.$keyword])) {
-                    $applied['global:'.$name.':'.$keyword] = true;
-                    $column = $query->getModel()->qualifyColumn($name);
-                    $wrapped = $query->getQuery()->getGrammar()->wrap($column);
-                    $query->whereRaw('lower('.$wrapped.') like ?', ['%'.mb_strtolower($global, 'UTF-8').'%']);
-
-                    return;
-                }
-
-                if (isset($applied[$name])) {
-                    return;
-                }
-
-                $applied[$name] = true;
-                $arguments = $this->filterLogicArguments($name);
-
-                if ($arguments === null) {
-                    return;
-                }
-
-                $logic($query, $arguments['type'], $name, $arguments['condition'], $arguments['value']);
-            });
-        }
-    }
-
-    /**
-     * @return array{type: string, condition: string, value: string|array<int, string>|null}|null
-     */
-    private function filterLogicArguments(string $name): ?array
-    {
-        $filter = $this->columnFilters[$name] ?? null;
-
-        if (! is_array($filter)) {
-            return null;
-        }
-
-        $column = collect(request()->array('columns'))
-            ->first(fn (mixed $column): bool => is_array($column) && (string) ($column['name'] ?? '') === $name);
-
-        if (! is_array($column)) {
-            return null;
-        }
-
-        $type = $filter['type'];
-        $control = is_array($column['columnControl'] ?? null) ? $column['columnControl'] : [];
-
-        if ($type === 'list') {
-            $list = $control['list'] ?? [];
-
-            if (! is_array($list) || $list === []) {
-                return null;
-            }
-
-            return [
-                'type' => $type,
-                'condition' => 'in',
-                'value' => array_values(array_map(strval(...), $list)),
-            ];
-        }
-
-        $search = is_array($control['search'] ?? null) ? $control['search'] : [];
-        $condition = (string) ($search['logic'] ?? '');
-        $value = trim((string) ($search['value'] ?? ''));
-        $range = is_array($control['range'] ?? null) ? $control['range'] : null;
-
-        if ($condition === 'empty' || $condition === 'notEmpty') {
-            return [
-                'type' => $type,
-                'condition' => $condition,
-                'value' => null,
-            ];
-        }
-
-        if (in_array($type, ['number', 'date'], true) && ($value === 'range' || $condition === 'between' || $range !== null)) {
-            $from = trim((string) ($range['from'] ?? ''));
-            $to = trim((string) ($range['to'] ?? ''));
-
-            if ($from === '' && $to === '') {
-                return null;
-            }
-
-            return [
-                'type' => $type,
-                'condition' => 'between',
-                'value' => [$from, $to],
-            ];
-        }
-
-        if ($value === '') {
-            return null;
-        }
-
-        if ($condition === '') {
-            $condition = $type === 'text' ? 'contains' : 'equal';
-        }
-
-        return [
-            'type' => $type,
-            'condition' => $condition,
-            'value' => $value,
-        ];
-    }
-
-    /**
-     * Yajra legge `searchable` sia per la ricerca in alto sia per ColumnControl.
-     * Qui il filtro di colonna viene applicato lo stesso quando la colonna è fuori
-     * da quella ricerca. Il secondo argomento di filter() tiene accesa la ricerca globale.
-     */
-    private function applyFiltersHiddenFromSearch(Builder $query): void
-    {
-        foreach (request()->array('columns') as $column) {
-            if (! is_array($column) || $this->yajraSearchesColumn($column)) {
-                continue;
-            }
-
-            $name = (string) ($column['name'] ?? '');
-
-            if ($name === '' || ! isset($this->columnFilters[$name])) {
-                continue;
-            }
-
-            if (isset($this->columnFilterLogics[$name])) {
-                $arguments = $this->filterLogicArguments($name);
-
-                if ($arguments === null) {
-                    continue;
-                }
-
-                $this->columnFilterLogics[$name]($query, $arguments['type'], $name, $arguments['condition'], $arguments['value']);
-
-                continue;
-            }
-
-            $this->applyBuiltinColumnFilter($query, $name, $column);
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $column
-     */
-    private function yajraSearchesColumn(array $column): bool
-    {
-        $flag = $column['searchable'] ?? 'true';
-
-        return $flag === true || $flag === 'true';
-    }
-
-    /**
-     * @param  array<string, mixed>  $column
-     */
-    private function applyBuiltinColumnFilter(Builder $query, string $name, array $column): void
-    {
-        $filter = $this->columnFilters[$name];
-        $control = is_array($column['columnControl'] ?? null) ? $column['columnControl'] : [];
-        $type = (string) $filter['type'];
-        $qualified = $query->getModel()->qualifyColumn($name);
-
-        if ($type === 'list') {
-            $list = $control['list'] ?? [];
-
-            if (! is_array($list) || $list === []) {
-                return;
-            }
-
-            $query->whereIn($qualified, array_values(array_map(strval(...), $list)));
-
-            return;
-        }
-
-        $range = is_array($control['range'] ?? null) ? $control['range'] : null;
-
-        if (in_array($type, ['number', 'date'], true) && is_array($range)) {
-            $from = trim((string) ($range['from'] ?? ''));
-            $to = trim((string) ($range['to'] ?? ''));
-
-            if ($type === 'date') {
-                if ($this->rangeBound('date', $from)) {
-                    $query->whereDate($qualified, '>=', $from);
-                }
-
-                if ($this->rangeBound('date', $to)) {
-                    $query->whereDate($qualified, '<=', $to);
-                }
-
-                return;
-            }
-
-            if ($this->rangeBound('number', $from)) {
-                $query->where($qualified, '>=', $from + 0);
-            }
-
-            if ($this->rangeBound('number', $to)) {
-                $query->where($qualified, '<=', $to + 0);
-            }
-
-            return;
-        }
-
-        $search = is_array($control['search'] ?? null) ? $control['search'] : [];
-        $condition = (string) ($search['logic'] ?? '');
-        $value = trim((string) ($search['value'] ?? ''));
-
-        if ($condition === 'empty') {
-            $query->whereNull($qualified);
-
-            return;
-        }
-
-        if ($condition === 'notEmpty') {
-            $query->whereNotNull($qualified);
-
-            return;
-        }
-
-        if ($value === '' || $value === 'range') {
-            return;
-        }
-
-        if ($condition === '') {
-            $condition = $type === 'text' ? 'contains' : 'equal';
-        }
-
-        $operator = match ($condition) {
-            'notContains' => 'not like',
-            'equal' => '=',
-            'notEqual' => '!=',
-            'starts', 'ends', 'contains' => 'like',
-            'greater' => '>',
-            'greaterOrEqual' => '>=',
-            'less' => '<',
-            'lessOrEqual' => '<=',
-            default => null,
-        };
-
-        if ($operator === null) {
-            return;
-        }
-
-        $compared = match ($condition) {
-            'contains', 'notContains' => '%'.$value.'%',
-            'starts' => $value.'%',
-            'ends' => '%'.$value,
-            'greater', 'greaterOrEqual', 'less', 'lessOrEqual' => is_numeric($value) ? $value + 0 : $value,
-            default => $value,
-        };
-
-        if ($type === 'date' && in_array($condition, ['equal', 'notEqual', 'greater', 'greaterOrEqual', 'less', 'lessOrEqual'], true)) {
-            $query->whereDate($qualified, $operator, $value);
-
-            return;
-        }
-
-        $query->where($qualified, $operator, $compared);
-    }
-
-    /**
-     * A range has two bounds. ColumnControl only submits one search value, so the
-     * client sends the word "range" and the bounds beside it. This handler consumes
-     * that request; otherwise Yajra would compare the column to the word "range".
-     */
-    protected function applyRangeFilters(EloquentDataTable $dataTable): void
-    {
-        $filters = collect($this->filters())->keyBy('name');
-
-        foreach (request()->array('columns') as $column) {
-            if (! is_array($column)) {
-                continue;
-            }
-
-            $name = (string) ($column['name'] ?? '');
-            $filter = $filters->get($name);
-            $range = $column['columnControl']['range'] ?? null;
-
-            if (isset($this->columnFilterLogics[$name])) {
-                continue;
-            }
-
-            if (! is_array($filter) || ! in_array($filter['type'], ['number', 'date'], true) || ! is_array($range)) {
-                continue;
-            }
-
-            $from = trim((string) ($range['from'] ?? ''));
-            $to = trim((string) ($range['to'] ?? ''));
-
-            if (! $this->rangeBound($filter['type'], $from) && ! $this->rangeBound($filter['type'], $to)) {
-                continue;
-            }
-
-            $dataTable->filterColumn($name, function (Builder $query) use ($filter, $from, $to): void {
-                if ($filter['type'] === 'date') {
-                    if ($this->rangeBound('date', $from)) {
-                        $query->whereDate($filter['name'], '>=', $from);
-                    }
-
-                    if ($this->rangeBound('date', $to)) {
-                        $query->whereDate($filter['name'], '<=', $to);
-                    }
-
-                    return;
-                }
-
-                if ($this->rangeBound('number', $from)) {
-                    $query->where($filter['name'], '>=', $from + 0);
-                }
-
-                if ($this->rangeBound('number', $to)) {
-                    $query->where($filter['name'], '<=', $to + 0);
-                }
-            });
-        }
-    }
-
-    /**
-     * @param  array<mixed>  $options
-     * @return list<array{value: string, label: string}>
+     * Normalize filter options into value and label pairs.
+     *
+     * The options are passed to FilterOptions::normalize(). An entry that already has value and label
+     * is cast to strings. Any other entry uses its key as the value and the entry as the label.
+     *
+     * @param  array<mixed>  $options  Raw option list or map. Non-string values are cast to strings by the normalizer.
+     * @return list<array{value: string, label: string}> The normalized options.
      */
     protected function filterOptions(array $options): array
     {
-        $normalized = [];
-
-        foreach ($options as $key => $value) {
-            if (is_array($value) && array_key_exists('value', $value) && array_key_exists('label', $value)) {
-                $normalized[] = [
-                    'value' => (string) $value['value'],
-                    'label' => (string) $value['label'],
-                ];
-
-                continue;
-            }
-
-            $normalized[] = [
-                'value' => (string) $key,
-                'label' => (string) $value,
-            ];
-        }
-
-        return $normalized;
+        return app(FilterOptions::class)->normalize($options);
     }
 
-    private function rangeBound(string $type, string $value): bool
-    {
-        if ($value === '') {
-            return false;
-        }
-
-        if ($type === 'date') {
-            if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) !== 1) {
-                return false;
-            }
-
-            return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
-        }
-
-        return is_numeric($value);
-    }
-
+    /**
+     * Make the InlineEditor registered for a column.
+     *
+     * visibleColumns() runs first, which rebuilds the column definitions. The stored class must be a
+     * string subclass of InlineEditor. A missing class, a non-string, or a class that is not an
+     * InlineEditor returns null. The instance is built with the column name and the visible column
+     * title, or the name when that column has no title.
+     *
+     * @param  string  $name  Column name looked up in the editor definitions.
+     * @return InlineEditor|null A new editor, or null when this column has no editor class.
+     */
     public function inlineEditor(string $name): ?InlineEditor
     {
         $this->visibleColumns();
@@ -1014,11 +932,23 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
         $column = $this->visibleColumns()->first(fn (Column $column): bool => $column->name === $name);
 
-        return new $class($name, (string) ($column->title ?? $name));
+        return app()->make($class, [
+            'name' => $name,
+            'label' => (string) ($column->title ?? $name),
+        ]);
     }
 
     /**
-     * @return array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>}
+     * Normalize the editable option into an editor definition.
+     *
+     * An InlineEditor instance or subclass name becomes a definition with a null type, no options,
+     * empty rules, and that class. Any other string is wrapped as the type. Any other non-array,
+     * including true, false, and null, becomes an empty definition. The type is lowercased, and an
+     * empty string is stored as null. Options are normalized when they are an array, otherwise they
+     * are empty. Rules come from permissionRules().
+     *
+     * @param  mixed  $editable  An InlineEditor instance, a subclass name, a type string, or an array with type, options, permission, and permissions. Other values produce an empty definition and are not rejected here.
+     * @return array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>} The stored definition. class is present only for an InlineEditor instance or subclass.
      */
     protected function editorDefinition(mixed $editable): array
     {
@@ -1051,28 +981,10 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @return array{body: string, assets: string}
-     */
-    private function splitSurfaceMarkup(string $html): array
-    {
-        $assets = '';
-
-        foreach (['/<script\b[^>]*>.*?<\/script>/is', '/<link\b[^>]*>/is'] as $pattern) {
-            $html = preg_replace_callback($pattern, function (array $match) use (&$assets): string {
-                $assets .= $match[0];
-
-                return '';
-            }, $html) ?? $html;
-        }
-
-        return [
-            'body' => trim($html),
-            'assets' => $assets,
-        ];
-    }
-
-    /**
-     * @return class-string<InlineEditor>|null
+     * Read an InlineEditor class from the editable option.
+     *
+     * @param  mixed  $editable  An InlineEditor instance, whose class is returned, or a class name. A string is accepted only when the class exists and is a subclass of InlineEditor. Every other value is rejected by returning null.
+     * @return class-string<InlineEditor>|null The class name, or null when the value is not an editor class.
      */
     private function inlineEditorClass(mixed $editable): ?string
     {
@@ -1088,239 +1000,15 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  class-string<InlineEditor>  $class
-     * @return array{name: string, label: string, type: string, nullable: bool, max: null, options: list<empty>, surface: string, size: ?string, side: ?string, width: ?int, body: string}|null
+     * Read one attribute from the model's array form.
+     *
+     * The first call for a model instance stores toArray(). A later call for that same instance reuses
+     * the array. A different instance replaces the cache.
+     *
+     * @param  Model  $model  Row whose attributes are cached by object identity.
+     * @param  string  $name  Attribute key in that array.
+     * @return mixed The stored value, or null when the key is absent.
      */
-    private function surfaceEditor(string $name, string $label, string $class): ?array
-    {
-        if (! is_subclass_of($class, InlineEditor::class)) {
-            return null;
-        }
-
-        $instance = new $class($name, $label);
-        $markup = $this->splitSurfaceMarkup($instance->render(null));
-        $this->surfaceAssets .= $markup['assets'];
-
-        return [
-            'name' => $name,
-            'label' => $instance->label,
-            'type' => 'surface',
-            'nullable' => true,
-            'max' => null,
-            'options' => [],
-            'surface' => $instance->surface(),
-            'size' => $instance->size(),
-            'side' => $instance->side(),
-            'width' => $instance->width(),
-            'body' => $markup['body'],
-        ];
-    }
-
-    /**
-     * @param  array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}}  $definition
-     * @param  array<string, mixed>|null  $schema
-     * @return array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}|null
-     */
-    private function resolveEditor(string $name, array $definition, Model $model, ?array $schema): ?array
-    {
-        $type = $definition['type'];
-        $options = $definition['options'];
-        $nullable = (bool) ($schema['nullable'] ?? true);
-        $max = null;
-
-        if ($type === null) {
-            $fromCast = $this->typeFromCast($model, $name);
-
-            if ($fromCast !== null) {
-                $type = $fromCast;
-            }
-        }
-
-        if (($type === null || ($type === 'select' && $options === [])) && is_array($schema)) {
-            $column = $schema;
-            $column['auto_increment'] = (bool) ($schema['auto_increment'] ?? false);
-            $column['generation'] = $schema['generation'] ?? null;
-            $interpreted = ColumnField::interpret($column);
-
-            if ($interpreted !== null) {
-                $type ??= match ($interpreted->kind) {
-                    'money' => 'number',
-                    'enum' => 'select',
-                    'text' => $this->schemaIsLongText($schema) ? 'textarea' : 'text',
-                    default => $interpreted->kind,
-                };
-
-                if ($options === []) {
-                    $options = $this->filterOptions($interpreted->options);
-                }
-
-                $max = $interpreted->max;
-                $nullable = ! $interpreted->required;
-            }
-        }
-
-        if (! is_string($type) || ! in_array($type, self::EDITOR_TYPES, true)) {
-            return null;
-        }
-
-        if ($type === 'boolean' && $options === []) {
-            $options = $this->filterOptions(['0' => 'No', '1' => 'Sì']);
-        }
-
-        if ($type === 'select' && $options === []) {
-            return null;
-        }
-
-        return [
-            'name' => $name,
-            'type' => $type,
-            'nullable' => $nullable,
-            'max' => $max,
-            'options' => $options,
-        ];
-    }
-
-    private function typeFromCast(Model $model, string $name): ?string
-    {
-        $cast = $model->getCasts()[$name] ?? null;
-
-        if (! is_string($cast)) {
-            return null;
-        }
-
-        $cast = strtolower($cast);
-
-        if (str_starts_with($cast, 'decimal')) {
-            return 'number';
-        }
-
-        return match ($cast) {
-            'date', 'immutable_date' => 'date',
-            'datetime', 'immutable_datetime', 'timestamp', 'immutable_timestamp' => 'datetime',
-            'bool', 'boolean' => 'boolean',
-            'int', 'integer', 'float', 'double', 'real' => 'number',
-            'array', 'json', 'collection', 'object' => 'textarea',
-            default => null,
-        };
-    }
-
-    /**
-     * @param  array<string, mixed>  $schema
-     */
-    private function schemaIsLongText(array $schema): bool
-    {
-        return in_array(strtolower((string) ($schema['type_name'] ?? '')), ['text', 'tinytext', 'mediumtext', 'longtext', 'json'], true);
-    }
-
-    /**
-     * @return array<string, array<string, mixed>>
-     */
-    private function schemaColumns(Model $model): array
-    {
-        if ($this->schemaColumns !== null) {
-            return $this->schemaColumns;
-        }
-
-        $this->schemaColumns = [];
-
-        try {
-            $columns = $model->getConnection()->getSchemaBuilder()->getColumns($model->getTable());
-        } catch (\Throwable) {
-            return $this->schemaColumns;
-        }
-
-        foreach ($columns as $column) {
-            if (is_array($column) && isset($column['name'])) {
-                $this->schemaColumns[(string) $column['name']] = $column;
-            }
-        }
-
-        return $this->schemaColumns;
-    }
-
-    private function presentStored(Model $model, string $name, mixed $stored): mixed
-    {
-        $kind = $this->displayKind($name, $model);
-
-        if ($kind === null) {
-            return $stored;
-        }
-
-        return LocaleFormat::present(
-            $kind,
-            $stored,
-            $kind === 'decimal' ? $this->decimalScale($model, $name) : 0,
-        );
-    }
-
-    private function displayKind(string $name, Model $model): ?string
-    {
-        if (isset($this->columnRenders[$name]) || $name === $model->getKeyName() || str_ends_with($name, '_id')) {
-            return null;
-        }
-
-        $schema = $this->schemaColumns($model)[$name] ?? null;
-
-        if (is_array($schema) && ($schema['auto_increment'] ?? false)) {
-            return null;
-        }
-
-        $cast = strtolower((string) ($model->getCasts()[$name] ?? ''));
-
-        if (str_starts_with($cast, 'decimal')) {
-            return 'decimal';
-        }
-
-        $fromCast = match ($cast) {
-            'date', 'immutable_date' => 'date',
-            'datetime', 'immutable_datetime', 'timestamp', 'immutable_timestamp' => 'datetime',
-            'int', 'integer' => 'integer',
-            'float', 'double', 'real' => 'decimal',
-            default => null,
-        };
-
-        if ($fromCast !== null) {
-            return $fromCast;
-        }
-
-        if (! is_array($schema)) {
-            return null;
-        }
-
-        $typeName = strtolower((string) ($schema['type_name'] ?? ''));
-        $type = strtolower((string) ($schema['type'] ?? ''));
-
-        if ($typeName === 'tinyint' || str_starts_with($type, 'tinyint')) {
-            return null;
-        }
-
-        return match ($typeName) {
-            'date' => 'date',
-            'datetime', 'timestamp' => 'datetime',
-            'time' => 'time',
-            'decimal', 'numeric', 'float', 'double', 'real' => 'decimal',
-            'int', 'integer', 'bigint', 'smallint', 'mediumint' => 'integer',
-            default => null,
-        };
-    }
-
-    private function decimalScale(Model $model, string $name): int
-    {
-        $cast = strtolower((string) ($model->getCasts()[$name] ?? ''));
-
-        if (preg_match('/^decimal:(\d+)/', $cast, $match)) {
-            return (int) $match[1];
-        }
-
-        $type = strtolower((string) ($this->schemaColumns($model)[$name]['type'] ?? ''));
-
-        if (preg_match('/(?:decimal|numeric)\(\d+,\s*(\d+)\)/', $type, $match)) {
-            return (int) $match[1];
-        }
-
-        return 2;
-    }
-
     private function storedAttribute(Model $model, string $name): mixed
     {
         if ($this->storedModel !== $model) {
@@ -1331,175 +1019,117 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         return $this->storedRow[$name] ?? null;
     }
 
+    /**
+     * Report whether a column may be edited under the current scheme.
+     *
+     * Scheme names are resolved once and reused. A null scheme allows every name. That includes a
+     * missing index and an edit definition that throws InvalidArgumentException.
+     *
+     * @param  string  $name  Column or attribute name.
+     * @return bool True when the scheme is null or the name is in it.
+     */
+    private function attributeInEditScheme(string $name): bool
+    {
+        if (! $this->editSchemeKnown) {
+            $this->editSchemeNames = $this->resolveEditSchemeNames();
+            $this->editSchemeKnown = true;
+        }
+
+        if ($this->editSchemeNames === null) {
+            return true;
+        }
+
+        return in_array($name, $this->editSchemeNames, true);
+    }
+
+    /**
+     * Read the edit-scheme attribute names, or null when there is nothing to enforce.
+     *
+     * A missing index returns null. InvalidArgumentException from the edit definition's scheme() also
+     * returns null. Otherwise each attribute name on that scheme is collected.
+     *
+     * @return list<string>|null The attribute names, or null when the scheme is not available.
+     */
+    private function resolveEditSchemeNames(): ?array
+    {
+        $index = $this->index();
+
+        if ($index === null) {
+            return null;
+        }
+
+        try {
+            $attributes = $index->definition()->getEditDefinition()->scheme();
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+
+        $names = [];
+
+        foreach ($attributes as $attribute) {
+            $names[] = $attribute->name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * Report whether a column currently has a usable inline editor.
+     *
+     * This returns false when no definition is stored, allowsColumn() rejects its rules, the name is
+     * outside the edit scheme, or InlineEditorResolver::resolve() returns null. The resolver receives
+     * the column name as both the name and the label, plus the query model.
+     *
+     * @param  string  $name  Column name.
+     * @return bool True when the resolver returns an editor.
+     */
     private function inlineEditorShows(string $name): bool
     {
         $definition = $this->columnEditors[$name] ?? null;
 
-        if ($definition === null || ! $this->allowsColumn($definition['rules'])) {
+        if ($definition === null || ! $this->allowsColumn($definition['rules']) || ! $this->attributeInEditScheme($name)) {
             return false;
         }
 
-        $model = $this->query()->getModel();
-
-        return $this->resolveEditor($name, $definition, $model, $this->schemaColumns($model)[$name] ?? null) !== null;
+        return app(InlineEditorResolver::class)->resolve(
+            $name,
+            $name,
+            $definition,
+            $this->query()->getModel(),
+        ) !== null;
     }
 
     /**
-     * @return Collection<int, Column>
+     * Return the authorized columns and rebuild the global-search column set.
+     *
+     * globalColumns is cleared first. columns() then runs, which fills search, filter, editor, and
+     * order state again. Only columns for which isAuthorized() is true are kept.
+     *
+     * @return Collection<int, Column> The authorized columns, reindexed.
      */
     protected function visibleColumns(): Collection
     {
+        $this->globalColumns = [];
+
         return collect($this->columns())
             ->filter(fn (Column $column) => $column->isAuthorized())
             ->values();
     }
 
     /**
-     * @return list<array{
-     *     name: string,
-     *     label: string,
-     *     searchable: bool,
-     *     orderable: bool,
-     *     hidden?: true,
-     *     render?: Closure,
-     *     editable?: class-string<InlineEditor>|true,
-     *     filter?: array{type: string, placeholder: string, options: array<array-key, mixed>, logic?: Closure}
-     * }>
-     */
-    private function translateColumns(EntityList $list): array
-    {
-        $filters = [];
-
-        foreach ($list->filters() as $filter) {
-            $filters[$filter['name']] = $filter;
-        }
-
-        $columns = [];
-
-        foreach ($list->columns() as $column) {
-            $columns[] = $this->translateColumn($column, $filters[$column['name']] ?? null);
-        }
-
-        return $columns;
-    }
-
-    /**
-     * @param  array<string, mixed>  $column
-     * @param  array<string, mixed>|null  $filter
-     * @return array<string, mixed>
-     */
-    private function translateColumn(array $column, ?array $filter): array
-    {
-        $drawn = [
-            'name' => $column['name'],
-            'label' => $column['label'],
-            'searchable' => $column['searchable'],
-            'orderable' => $column['orderable'],
-            'exportable' => (bool) ($column['exportable'] ?? true),
-            'align' => is_string($column['align'] ?? null) ? $column['align'] : 'left',
-        ];
-
-        if ($column['hidden'] === true) {
-            $drawn['hidden'] = true;
-        }
-
-        if (($column['render'] ?? null) instanceof Closure) {
-            $drawn['render'] = $column['render'];
-        }
-
-        if (($column['orderLogic'] ?? null) instanceof Closure) {
-            $drawn['orderLogic'] = $column['orderLogic'];
-        }
-
-        $editable = $this->editable($column['editor']);
-
-        if ($editable !== null) {
-            $drawn['editable'] = $editable;
-        }
-
-        if ($filter !== null) {
-            $drawnFilter = $this->drawnFilter($filter, $column['label']);
-
-            if ($drawnFilter !== null) {
-                $drawn['filter'] = $drawnFilter;
-            }
-        }
-
-        return $drawn;
-    }
-
-    /**
-     * @return class-string<InlineEditor>|true|null
-     */
-    private function editable(string|false|null $editor): string|true|null
-    {
-        if (is_string($editor)) {
-            return $editor;
-        }
-
-        if ($editor === null) {
-            return true;
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  array<string, mixed>  $filter
-     * @return array{type: string, placeholder: string, options: array<array-key, mixed>, logic?: Closure}|null
-     */
-    private function drawnFilter(array $filter, string $label): ?array
-    {
-        $container = is_array($filter['options']) ? $filter['options'] : [];
-        $type = match ($filter['type']) {
-            'text', 'number', 'date' => $filter['type'],
-            'select', 'boolean' => 'list',
-            'relation' => $this->relationLists($container) ? 'list' : null,
-            default => null,
-        };
-
-        if ($type === null) {
-            return null;
-        }
-
-        $dropdown = $container['options'] ?? null;
-        $placeholder = $container['placeholder'] ?? null;
-        $drawn = [
-            'type' => $type,
-            'placeholder' => is_string($placeholder) ? $placeholder : $label,
-            'options' => is_array($dropdown) ? $dropdown : [],
-        ];
-
-        if (! array_key_exists('logic', $container)) {
-            return $drawn;
-        }
-
-        $logic = $container['logic'];
-
-        if (! $logic instanceof Closure) {
-            throw new InvalidArgumentException("La chiave logic del filtro [{$filter['name']}] non è una Closure.");
-        }
-
-        $drawn['logic'] = $logic;
-
-        return $drawn;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $container
-     */
-    private function relationLists(array $container): bool
-    {
-        return array_key_exists('options', $container) && is_array($container['options']);
-    }
-
-    /**
-     * @param  list<Column>  $columns
-     * @return list<Column>
+     * Append the actions column when the row has actions to render.
+     *
+     * The list is returned unchanged when row actions are hidden or the action group has no row
+     * actions. Otherwise an actions column is added with the translated actions label, search, order,
+     * export, and print turned off, and the chikara-actions classes. Its render closure returns the
+     * action group's row HTML for the model key.
+     *
+     * @param  list<Column>  $columns  Columns already built.
+     * @return list<Column> The same list, plus the actions column when one was added.
      */
     private function withActionColumn(array $columns): array
     {
-        if ($this->actionGroup()->rowActions($this->access()) === []) {
+        if (! $this->showsRowActions() || $this->actionGroup()->rowActions($this->access()) === []) {
             return $columns;
         }
 
@@ -1510,40 +1140,36 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'exportable' => false,
             'printable' => false,
             'addClass' => 'text-end text-nowrap chikara-actions',
-            'render' => function (Model $row): string {
-                return $this->actionGroup()->renderRow(
+            'render' => function (Model $row): HtmlString {
+                return new HtmlString($this->actionGroup()->renderRow(
                     $this->access(),
                     (string) $row->getKey(),
-                );
+                ));
             },
         ]);
 
         return $columns;
     }
 
+    /**
+     * Return the cached action group, filling the default screen actions on first use.
+     *
+     * When an index is bound, fillDefaultActions() adds create, show, edit, and delete for the screen
+     * URLs that are set. Later calls return the same instance until bindScreen() or forIndex() clears
+     * it.
+     *
+     * @return ActionGroup The cached group.
+     */
     private function actionGroup(): ActionGroup
     {
         if ($this->actions instanceof ActionGroup) {
             return $this->actions;
         }
 
-        $resource = $this->entity();
-        $group = $resource === null ? new ActionGroup : $resource->actionGroup();
+        $group = new ActionGroup;
 
-        if ($resource !== null) {
-            $resource->actions($group);
-        }
-
-        if (! $group->declared() && ($resource !== null || $this->index() !== null)) {
-            $crud = $resource !== null
-                ? $resource->toArray()['crud']
-                : [
-                    'create' => null,
-                    'read' => null,
-                    'update' => null,
-                    'delete' => null,
-                ];
-            $this->fillDefaultActions($group, $crud);
+        if ($this->index() !== null) {
+            $this->fillDefaultActions($group);
         }
 
         $this->actions = $group;
@@ -1552,27 +1178,33 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  array{create?: ?string, read?: ?string, update?: ?string, delete?: ?string}  $crud
+     * Add the default header and row actions for the stored screen URLs.
+     *
+     * Create is a header action when screenCreate is set. Show, edit, and delete are row actions when
+     * their URLs are set. Each action is built with null as its ability. Empty groups are not passed
+     * to header() or row().
+     *
+     * @param  ActionGroup  $group  Group that receives the header and row actions.
      */
-    private function fillDefaultActions(ActionGroup $group, array $crud): void
+    private function fillDefaultActions(ActionGroup $group): void
     {
         $header = [];
         $row = [];
 
         if ($this->screenCreate !== null) {
-            $header[] = EntityAction::create($this->screenCreate, $crud['create'] ?? null);
+            $header[] = EntityAction::create($this->screenCreate, null);
         }
 
         if ($this->screenShow !== null) {
-            $row[] = EntityAction::show($this->screenShow, $crud['read'] ?? null);
+            $row[] = EntityAction::show($this->screenShow, null);
         }
 
         if ($this->screenEdit !== null) {
-            $row[] = EntityAction::edit($this->screenEdit, $crud['update'] ?? null);
+            $row[] = EntityAction::edit($this->screenEdit, null);
         }
 
         if ($this->screenDelete !== null) {
-            $row[] = EntityAction::delete($this->screenDelete, $crud['delete'] ?? null);
+            $row[] = EntityAction::delete($this->screenDelete, null);
         }
 
         if ($header !== []) {
@@ -1585,7 +1217,16 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * Map the authorized Yajra columns into the arrays the client table expects.
+     *
+     * columns() is filtered with isAuthorized(). data, name, title, orderable, searchable, and visible
+     * are always present. name and title fall back to data. orderable and searchable fall back to
+     * true, and visible is true unless the attribute is exactly false. className is included when any
+     * class remains, with chikara-no-export or chikara-no-print added when exportable or printable is
+     * false and that token is not already present. width is included when it is set and not an empty
+     * string. responsivePriority is included when it is set.
+     *
+     * @return list<array{data: mixed, name: mixed, title: mixed, orderable: bool, searchable: bool, visible: bool, className?: string, width?: mixed, responsivePriority?: mixed}> One array per authorized column.
      */
     protected function tableColumns(): array
     {
@@ -1633,45 +1274,87 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * @param  array{type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}  $editor
-     * @return list<mixed>
+     * Report whether a class attribute already contains a token.
+     *
+     * @param  string  $class  Class attribute. It is split on whitespace. An empty string has no tokens.
+     * @param  string  $token  Token to find. The comparison is exact.
+     * @return bool True when the token is one of the split parts.
      */
-    protected function inlineRules(array $editor): array
-    {
-        $rules = match ($editor['type']) {
-            'number' => ['numeric'],
-            'date' => ['date_format:Y-m-d'],
-            'datetime' => ['date'],
-            'time' => ['date_format:H:i'],
-            'boolean' => ['boolean'],
-            'select' => [Rule::in(array_map(fn (array $option): string => $option['value'], $editor['options']))],
-            default => ['string'],
-        };
-
-        if ($editor['nullable']) {
-            array_unshift($rules, 'nullable');
-        } else {
-            array_unshift($rules, 'required');
-        }
-
-        if (in_array($editor['type'], ['text', 'textarea'], true) && is_int($editor['max'])) {
-            $rules[] = 'max:'.$editor['max'];
-        }
-
-        return $rules;
-    }
-
     private function classListed(string $class, string $token): bool
     {
         return in_array($token, preg_split('/\s+/', $class, -1, PREG_SPLIT_NO_EMPTY) ?: [], true);
     }
 
+    /**
+     * Cap the page length and force search regex off on the rows request.
+     *
+     * length is replaced with TableLimit::page(), using 10 when length is missing. When search is an
+     * array, its regex entry becomes the string false. Each column whose search value is an array gets
+     * the same regex entry. The merged array replaces the request input.
+     *
+     * @param  Request  $request  Rows request whose input is rewritten.
+     */
+    private function constrainListRequest(Request $request): void
+    {
+        $input = $request->all();
+        $input['length'] = TableLimit::page($input['length'] ?? 10);
+
+        if (isset($input['search']) && is_array($input['search'])) {
+            $input['search']['regex'] = 'false';
+        }
+
+        if (isset($input['columns']) && is_array($input['columns'])) {
+            foreach ($input['columns'] as $index => $column) {
+                if (! is_array($column) || ! isset($column['search']) || ! is_array($column['search'])) {
+                    continue;
+                }
+
+                $input['columns'][$index]['search']['regex'] = 'false';
+            }
+        }
+
+        $request->merge($input);
+    }
+
+    /**
+     * Turn a column render result into an HTML string.
+     *
+     * @param  mixed  $value  Render result. An Htmlable is returned from toHtml(). Anything else is cast to string and escaped with e().
+     * @return string HTML for the cell.
+     */
+    private function renderedColumn(mixed $value): string
+    {
+        if ($value instanceof Htmlable) {
+            return $value->toHtml();
+        }
+
+        return e((string) $value);
+    }
+
+    /**
+     * Wrap a Symfony response so it satisfies Responsable.
+     *
+     * @param  Response  $response  Response the wrapper returns from toResponse().
+     * @return Responsable Anonymous wrapper that holds this response.
+     */
     private function asResponsable(Response $response): Responsable
     {
         return new class($response) implements Responsable
         {
+            /**
+             * Store the response this wrapper returns.
+             *
+             * @param  Response  $response  Response toResponse() returns unchanged.
+             * @return void
+             */
             public function __construct(private Response $response) {}
 
+            /**
+             * Return the stored response.
+             *
+             * @param  mixed  $request  Ignored. The parameter is untyped and is not read.
+             * @return Response The response given to the constructor.
+             */
             public function toResponse($request): Response
             {
                 return $this->response;

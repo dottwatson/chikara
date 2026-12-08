@@ -4,36 +4,53 @@ namespace Chikara\Console;
 
 use Chikara\Install\Installer;
 use Illuminate\Console\Command;
-use Symfony\Component\Process\Process;
 
+/**
+ * Artisan command chikara:install.
+ *
+ * Publishes config/chikara.php, routes/chikara.php, and routes/menu.php when those files are
+ * absent, appends their requires to routes/web.php when they are not already loaded, and publishes
+ * the chikara-assets tag when the package dist directory exists. An existing file is left as it
+ * is. --dry-run prints the writes without performing them. A missing routes/web.php fails the
+ * command. A panel already required from bootstrap/app.php is treated as loaded when the menu is
+ * also loaded.
+ */
 class InstallCommand extends Command
 {
-    protected $signature = 'chikara:install {--no-npm : Salta npm install e la build}';
+    protected $signature = 'chikara:install {--dry-run : Stampa le operazioni senza scrivere file}';
 
-    protected $description = 'Collega config, rotte, Vite e il workspace npm di Chikara';
+    protected $description = 'Pubblica config, rotte e asset di Chikara';
 
+    /**
+     * Publish the config, the routes, the menu, the web requires, and the assets.
+     *
+     * @param  Installer  $installer  Paths and stub contents.
+     * @return int Command::SUCCESS, or Command::FAILURE when routes/web.php is missing.
+     */
     public function handle(Installer $installer): int
     {
-        $this->publishConfig($installer);
-        $this->publishRoutes($installer);
-        $bootstrapReady = $this->linkBootstrap($installer);
-        $viteReady = $this->linkVite($installer);
-        $workspaceAdded = $this->linkWorkspace($installer);
+        $dry = (bool) $this->option('dry-run');
 
-        if (! $bootstrapReady || ! $viteReady) {
+        $this->publishConfig($installer, $dry);
+        $this->publishRoutes($installer, $dry);
+        $this->publishMenu($installer, $dry);
+
+        if (! $this->linkWeb($installer, $dry)) {
             return self::FAILURE;
         }
 
-        if ($this->option('no-npm')) {
-            $this->components->twoColumnDetail('npm', 'saltato');
+        $this->publishAssets($installer, $dry);
 
-            return self::SUCCESS;
-        }
-
-        return $this->installFrontend($workspaceAdded);
+        return self::SUCCESS;
     }
 
-    private function publishConfig(Installer $installer): void
+    /**
+     * Copy the package config when the application does not have one.
+     *
+     * @param  Installer  $installer  Source of config/chikara.php.
+     * @param  bool  $dry  True prints the planned copy and does not write.
+     */
+    private function publishConfig(Installer $installer, bool $dry): void
     {
         $target = config_path('chikara.php');
 
@@ -43,11 +60,23 @@ class InstallCommand extends Command
             return;
         }
 
+        if ($dry) {
+            $this->components->twoColumnDetail('Config', 'pubblicherei config/chikara.php');
+
+            return;
+        }
+
         copy($installer->configSource(), $target);
         $this->components->twoColumnDetail('Config', 'pubblicata');
     }
 
-    private function publishRoutes(Installer $installer): void
+    /**
+     * Write the routes stub when routes/chikara.php does not exist.
+     *
+     * @param  Installer  $installer  Source of the stub.
+     * @param  bool  $dry  True prints the planned write and does not write.
+     */
+    private function publishRoutes(Installer $installer, bool $dry): void
     {
         $target = base_path('routes/chikara.php');
 
@@ -57,139 +86,116 @@ class InstallCommand extends Command
             return;
         }
 
+        if ($dry) {
+            $this->components->twoColumnDetail('Rotte', 'scriverei routes/chikara.php');
+
+            return;
+        }
+
         file_put_contents($target, $installer->routesStub());
         $this->components->twoColumnDetail('Rotte', 'scritte');
     }
 
-    private function linkBootstrap(Installer $installer): bool
+    /**
+     * Write the menu stub when routes/menu.php does not exist.
+     *
+     * @param  Installer  $installer  Source of the stub.
+     * @param  bool  $dry  True prints the planned write and does not write.
+     */
+    private function publishMenu(Installer $installer, bool $dry): void
     {
-        $path = base_path('bootstrap/app.php');
-        $original = (string) file_get_contents($path);
-        $patched = $installer->patchBootstrap($original);
+        $target = base_path('routes/menu.php');
 
-        if ($patched !== $original) {
-            file_put_contents($path, $patched);
-            $this->components->twoColumnDetail('Bootstrap', 'collegato');
-        } else {
-            $this->components->twoColumnDetail('Bootstrap', 'già collegato');
+        if (is_file($target)) {
+            $this->components->twoColumnDetail('Menu', 'già presente');
+
+            return;
         }
 
-        $ready = str_contains($patched, 'routes/chikara.php')
-            && str_contains($patched, 'shouldRenderJsonWhen')
-            && str_contains($patched, 'ajax()');
+        if ($dry) {
+            $this->components->twoColumnDetail('Menu', 'scriverei routes/menu.php');
 
-        if (! $ready) {
-            $this->components->error('bootstrap/app.php non ha la forma attesa. Servono il require di routes/chikara.php e shouldRenderJsonWhen per le richieste ajax.');
+            return;
         }
 
-        return $ready;
-    }
-
-    private function linkVite(Installer $installer): bool
-    {
-        $path = base_path('vite.config.js');
-
-        if (! is_file($path)) {
-            $this->components->error('Manca vite.config.js.');
-
-            return false;
-        }
-
-        $original = (string) file_get_contents($path);
-        $patched = $installer->patchViteConfig($original);
-
-        if ($patched !== $original) {
-            file_put_contents($path, $patched);
-            $this->components->twoColumnDetail('Vite', 'collegato');
-        } else {
-            $this->components->twoColumnDetail('Vite', 'già collegato');
-        }
-
-        $ready = str_contains($patched, Installer::JS) && str_contains($patched, 'preserveSymlinks');
-
-        if (! $ready) {
-            $this->components->error('vite.config.js non ha la forma attesa. Servono preserveSymlinks e gli input di Chikara.');
-        }
-
-        return $ready;
-    }
-
-    private function linkWorkspace(Installer $installer): bool
-    {
-        $path = base_path('package.json');
-        $workspace = $installer->workspacePath(base_path());
-        $original = (string) file_get_contents($path);
-        $patched = $installer->patchPackageJson($original, $workspace);
-
-        if ($patched !== $original) {
-            file_put_contents($path, $patched);
-            $this->components->twoColumnDetail('Workspace', $workspace);
-
-            return true;
-        }
-
-        $this->components->twoColumnDetail('Workspace', 'già presente');
-
-        return false;
-    }
-
-    private function installFrontend(bool $workspaceAdded): int
-    {
-        $needsInstall = $workspaceAdded
-            || ! is_file(base_path('node_modules/bootstrap/package.json'))
-            || ! is_file(base_path('node_modules/@tabler/icons-webfont/package.json'));
-        $needsBuild = $needsInstall || ! $this->manifestHasChikara();
-
-        if ($needsInstall && ! $this->runNpm(['install'])) {
-            return self::FAILURE;
-        }
-
-        if (! $needsInstall) {
-            $this->components->twoColumnDetail('npm install', 'dipendenze presenti');
-        }
-
-        if ($needsBuild && ! $this->runNpm(['run', 'build'])) {
-            return self::FAILURE;
-        }
-
-        if (! $needsBuild) {
-            $this->components->twoColumnDetail('Build', 'manifest presente');
-        }
-
-        return self::SUCCESS;
-    }
-
-    private function manifestHasChikara(): bool
-    {
-        $manifest = base_path('public/build/manifest.json');
-
-        if (! is_file($manifest)) {
-            return false;
-        }
-
-        $contents = (string) file_get_contents($manifest);
-
-        return str_contains($contents, Installer::JS)
-            && str_contains($contents, Installer::DATATABLES_JS);
+        file_put_contents($target, $installer->menuStub());
+        $this->components->twoColumnDetail('Menu', 'scritto');
     }
 
     /**
-     * @param  list<string>  $arguments
+     * Append the missing requires to routes/web.php.
+     *
+     * @param  Installer  $installer  Decides which requires are already present and builds the new contents.
+     * @param  bool  $dry  True prints the planned requires and does not write.
+     * @return bool False when routes/web.php is missing. True when the file was already linked, is loaded from bootstrap/app.php, or was updated.
      */
-    private function runNpm(array $arguments): bool
+    private function linkWeb(Installer $installer, bool $dry): bool
     {
-        $process = new Process(['npm', ...$arguments], base_path());
-        $process->setTimeout(300);
-        $process->run(function (string $type, string $output): void {
-            $this->output->write($output);
-        });
+        $path = base_path('routes/web.php');
 
-        if ($process->isSuccessful()) {
+        if (! is_file($path)) {
+            $this->components->error('Manca routes/web.php.');
+
+            return false;
+        }
+
+        $contents = (string) file_get_contents($path);
+
+        if ($installer->loadsPanel($contents) && $installer->loadsMenu($contents)) {
+            $this->components->twoColumnDetail('Web', 'già presente');
+
             return true;
         }
 
-        $this->components->error('npm '.implode(' ', $arguments).' non è riuscito.');
+        $bootstrap = base_path('bootstrap/app.php');
 
-        return false;
+        if (is_file($bootstrap) && str_contains((string) file_get_contents($bootstrap), 'routes/chikara.php') && $installer->loadsMenu($contents)) {
+            $this->components->twoColumnDetail('Web', 'già caricato da bootstrap/app.php');
+
+            return true;
+        }
+
+        if ($dry) {
+            if (! $installer->loadsPanel($contents)) {
+                $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/chikara.php'");
+            }
+
+            if (! $installer->loadsMenu($contents)) {
+                $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/menu.php'");
+            }
+
+            return true;
+        }
+
+        file_put_contents($path, $installer->withWebRequire($contents));
+        $this->components->twoColumnDetail('Web', 'collegato');
+
+        return true;
+    }
+
+    /**
+     * Publish the chikara-assets tag when dist exists.
+     *
+     * @param  Installer  $installer  Supplies the dist path.
+     * @param  bool  $dry  True prints the planned publish and does not call vendor:publish.
+     * @return void Does nothing beyond a notice when dist is absent.
+     */
+    private function publishAssets(Installer $installer, bool $dry): void
+    {
+        if (! is_dir($installer->distPath())) {
+            $this->components->twoColumnDetail('Asset', 'dist assente');
+
+            return;
+        }
+
+        if ($dry) {
+            $this->components->twoColumnDetail('Asset', 'pubblicherei il tag chikara-assets');
+
+            return;
+        }
+
+        $this->call('vendor:publish', [
+            '--tag' => 'chikara-assets',
+        ]);
     }
 }

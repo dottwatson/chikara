@@ -3,10 +3,9 @@
 namespace {{ namespace }}\Entities;
 
 use {{ modelNamespace }}\{{ model }};
-{{ uses }}
-use Chikara\Http\Entities\Screen;
+{{ uses }}use Chikara\Http\Entities\EntityScreen;
 
-class {{ entity }}Entity implements Screen
+class {{ entity }}Entity extends EntityScreen
 {
     public static function slug(): string
     {
@@ -28,21 +27,6 @@ class {{ entity }}Entity implements Screen
         return {{ definition }};
     }
 
-    public static function permission(): ?string
-    {
-        return {{ permission }};
-    }
-
-    public static function formRequest(): ?string
-    {
-        return {{ formRequest }};
-    }
-
-    public static function operations(): ?array
-    {
-        return {{ operations }};
-    }
-
     public function singular(): string
     {
         return {{ singular }};
@@ -51,17 +35,5 @@ class {{ entity }}Entity implements Screen
     public function plural(): string
     {
         return {{ plural }};
-    }
-
-    public function fields(): array
-    {
-        return [
-{{ fields }}
-        ];
-    }
-
-    public function layout(): ?string
-    {
-        return {{ layout }};
     }
 }

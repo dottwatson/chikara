@@ -4,10 +4,36 @@ namespace Chikara\Console;
 
 use Illuminate\Support\Str;
 
+/**
+ * One database column interpreted as a form field.
+ *
+ * interpret() skips auto-increment columns, generated columns, and binary columns. The kind is
+ * text, number, boolean, money, date, datetime, time, or enum. tinyint(1) is boolean. Decimal and
+ * float types are money. An enum with no parsed values falls back to text. The label is the column
+ * name as a headline. required is the opposite of nullable. A default of NULL or current_timestamp
+ * is not treated as a default. foreignTable is not set by interpret().
+ */
 class ColumnField
 {
     /**
-     * @param  array<int|string, string>  $options
+     * Store the interpreted field.
+     *
+     * @param  string  $name  Column name.
+     * @param  string  $label  Headline label.
+     * @param  string  $kind  Field kind: text, number, boolean, money, date, datetime, time, or enum.
+     * @param  bool  $required  True when the column is not nullable.
+     * @param  string|null  $filter  Filter widget: text, number, date, list, or null.
+     * @param  array<int|string, string>  $options  Enum or boolean choices.
+     * @param  int|null  $max  Character length of a varchar or char column, or null.
+     * @param  string|null  $cast  Eloquent cast: date, datetime, decimal:{scale}, or null.
+     * @param  bool  $nullable  True when the column accepts null. Defaults to false.
+     * @param  bool  $hasDefault  True when a usable default was found. Defaults to false.
+     * @param  mixed  $default  The default value, or null when there is no usable default.
+     * @param  int|null  $precision  Total digits of a money column. Defaults to null.
+     * @param  int|null  $scale  Digits after the decimal point. Defaults to null.
+     * @param  bool  $json  True when the column type is json. Defaults to false.
+     * @param  string|null  $foreignTable  Related table, when known. interpret() leaves this null.
+     * @return void
      */
     public function __construct(
         public string $name,
@@ -28,7 +54,10 @@ class ColumnField
     ) {}
 
     /**
-     * @param  array{name: string, type_name: string, type: string, nullable: bool, auto_increment: bool, generation: mixed}  $column
+     * Turn one schema column into a field, or skip it.
+     *
+     * @param  array{name: string, type_name: string, type: string, nullable: bool, auto_increment: bool, generation: mixed}  $column  Column descriptor. A default key is read when present.
+     * @return self|null The field, or null for an auto-increment, generated, or binary column.
      */
     public static function interpret(array $column): ?self
     {
@@ -58,7 +87,7 @@ class ColumnField
         $options = [];
 
         if ($kind === 'boolean') {
-            $options = ['0' => 'No', '1' => 'Sì'];
+            $options = ['0' => __('chikara::chikara.no'), '1' => __('chikara::chikara.yes')];
         }
 
         if ($kind === 'enum') {

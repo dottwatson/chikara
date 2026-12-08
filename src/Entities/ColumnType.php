@@ -2,6 +2,12 @@
 
 namespace Chikara\Entities;
 
+/**
+ * The attribute kinds a scheme column can have.
+ *
+ * Id and Json have no filter widget. String, Integer, Decimal, Boolean, Date, and DateTime map to
+ * a filter, and ForeignId maps to a relation filter. rules() is the validation list for that kind.
+ */
 enum ColumnType
 {
     case Id;
@@ -14,21 +20,12 @@ enum ColumnType
     case ForeignId;
     case Json;
 
-    public function cast(?int $scale): string
-    {
-        return match ($this) {
-            self::String => 'string',
-            self::Integer, self::ForeignId, self::Id => 'integer',
-            self::Decimal => 'decimal:'.$scale,
-            self::Boolean => 'boolean',
-            self::Date => 'date',
-            self::DateTime => 'datetime',
-            self::Json => 'array',
-        };
-    }
-
     /**
-     * @return list<string>
+     * Validation rules for this kind.
+     *
+     * @param  int|null  $length  Maximum length, used only by String as the max rule. Other kinds ignore it.
+     * @param  int|null  $scale  Decimal scale, used only by Decimal as the upper bound of the decimal rule. Other kinds ignore it.
+     * @return list<string> The Laravel rule strings for this kind.
      */
     public function rules(?int $length, ?int $scale): array
     {
@@ -42,6 +39,11 @@ enum ColumnType
         };
     }
 
+    /**
+     * Name of the filter widget for this kind.
+     *
+     * @return string|null "text", "number", "boolean", "date", or "relation". Null for Id and Json, which are not filtered.
+     */
     public function filterType(): ?string
     {
         return match ($this) {

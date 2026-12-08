@@ -1,10 +1,8 @@
 <?php
 
-namespace {{ namespace }}\Http\Controllers\Entities\{{ entity }}{{ directory }};
+namespace {{ namespace }}\Http\Controllers\Entities\{{ entity }};
 
-use {{ entityNamespace }}\{{ entity }}Entity;
 {{ uses }}
-use {{ parentNamespace }}\{{ parent }};
 
 class {{ entity }}{{ name }}Controller extends {{ parent }}
 {
@@ -12,6 +10,4 @@ class {{ entity }}{{ name }}Controller extends {{ parent }}
     {
         return {{ entity }}Entity::class;
     }
-
-{{ invoke }}
-}
+{{ invoke }}}

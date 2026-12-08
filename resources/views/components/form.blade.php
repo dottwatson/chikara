@@ -1,7 +1,17 @@
-@props(['form'])
+@props(['form', 'cancelUrl' => null, 'fragment' => null])
 
-<form method="POST" action="{{ $form->action }}" novalidate @if ($form->enctype() !== null) enctype="{{ $form->enctype() }}" @endif {{ $attributes->class($form->layout === null ? 'col-lg-7' : '') }}>
+@php
+    $formId = $attributes->get('id');
+@endphp
+
+<form method="POST" action="{{ $form->action }}" novalidate @if ($form->enctype() !== null) enctype="{{ $form->enctype() }}" @endif @if (is_array($fragment)) data-chikara-fragment @endif @if (is_array($fragment) && array_key_exists('refresh', $fragment)) data-chikara-refresh="{{ $fragment['refresh'] }}" @endif {{ $attributes }}>
     @csrf
+    @if (is_array($fragment))
+        <input type="hidden" name="_chikara_fragment" value="1">
+        @if (array_key_exists('refresh', $fragment))
+            <input type="hidden" name="_chikara_refresh" value="{{ $fragment['refresh'] }}">
+        @endif
+    @endif
     @foreach ($form->returns as $choice => $url)
         <input type="hidden" name="return_{{ $choice }}" value="{{ $url }}">
     @endforeach
@@ -19,52 +29,7 @@
         'form' => $form,
         'chikaraTabs' => $chikaraTabs,
     ])
-    <div class="d-flex flex-wrap gap-2">
-        <div class="btn-group" data-chikara-save>
-            <button class="btn btn-primary" type="submit" name="after" value="index" data-chikara-save-submit>{{ __('chikara::chikara.save_back') }}</button>
-            <button class="btn btn-primary dropdown-toggle dropdown-toggle-split" type="button" data-bs-toggle="dropdown" data-bs-reference="parent" aria-expanded="false">
-                <span class="visually-hidden">{{ __('chikara::chikara.save_choice') }}</span>
-            </button>
-            <ul class="dropdown-menu">
-                <li><button class="dropdown-item active" type="button" data-chikara-save-choice="index" aria-current="true">{{ __('chikara::chikara.save_back') }}</button></li>
-                <li><button class="dropdown-item" type="button" data-chikara-save-choice="stay">{{ __('chikara::chikara.save_stay') }}</button></li>
-                <li><button class="dropdown-item" type="button" data-chikara-save-choice="create">{{ __('chikara::chikara.save_new') }}</button></li>
-            </ul>
-            <script>
-                (function () {
-                    var group = document.currentScript.parentElement;
-                    var saved = 'index';
-
-                    try {
-                        var stored = localStorage.getItem('chikara-save-after');
-
-                        if (stored === 'index' || stored === 'stay' || stored === 'create') {
-                            saved = stored;
-                        }
-                    } catch (error) {}
-
-                    var choice = group.querySelector('[data-chikara-save-choice="' + saved + '"]');
-                    var submit = group.querySelector('[data-chikara-save-submit]');
-
-                    if (!choice || !submit) {
-                        return;
-                    }
-
-                    submit.value = saved;
-                    submit.textContent = choice.textContent.trim();
-                    group.querySelectorAll('[data-chikara-save-choice]').forEach(function (item) {
-                        var current = item === choice;
-                        item.classList.toggle('active', current);
-
-                        if (current) {
-                            item.setAttribute('aria-current', 'true');
-                        } else {
-                            item.removeAttribute('aria-current');
-                        }
-                    });
-                })();
-            </script>
-        </div>
+    @include('chikara::form.actions', ['formId' => $formId, 'cancelUrl' => $cancelUrl])
         <script>
             (function () {
                 var form = document.currentScript.closest('form');
@@ -167,5 +132,4 @@
                 });
             })();
         </script>
-    </div>
 </form>

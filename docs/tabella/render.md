@@ -10,19 +10,19 @@ Filtro e ordinamento usano la colonna sul database. Il testo disegnato nella cel
 
 ## `render`
 
-La closure riceve il model della riga e ritorna il testo della cella, oppure HTML.
+La closure riceve il model della riga e ritorna il testo della cella, oppure HTML marcato come tale (`HtmlString` o un altro `Htmlable`).
 
 ```php
 'render' => fn (Article $article) => strtoupper($article->title),
 ```
 
-Un ritorno che contiene un tag viene disegnato come HTML. Un badge resta un badge. Il markup è quello della closure: Chikara lo mostra così com’è.
+Una stringa ritornata è sempre escapata: un tag scritto in una `string` appare come testo. Per un badge si ritorna un `HtmlString`: il markup è quello della closure e Chikara lo mostra così com’è, quindi i dati dell’utente dentro il markup vanno passati da `e()`.
 
 ```php
 'render' => function (Article $article) {
-    return $article->active
+    return new HtmlString($article->active
         ? '<span class="badge bg-success">Attivo</span>'
-        : '<span class="badge bg-danger">Spento</span>';
+        : '<span class="badge bg-danger">Spento</span>');
 },
 ```
 

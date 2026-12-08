@@ -646,14 +646,14 @@ body {
     border-bottom-right-radius: 0;
 }
 
-/* 992px è il breakpoint lg di Bootstrap: in riga lo switch scende sulla linea del controllo. */
+/* 992px is Bootstrap's lg breakpoint: in a row the switch drops onto the control line. */
 @media (min-width: 992px) {
     .row:has(> [class*='col-'] > .mb-3 > .form-label) > [class*='col-'] > .mb-3:has(> .form-switch) {
         padding-top: calc((var(--bs-body-line-height) * 1em) + 0.875rem + var(--bs-border-width));
     }
 }
 
-/* 768px è il breakpoint md di Bootstrap. */
+/* 768px is Bootstrap's md breakpoint. */
 .chikara-choices {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

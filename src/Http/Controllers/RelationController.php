@@ -5,21 +5,40 @@ namespace Chikara\Http\Controllers;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\EntityCreate;
 use Chikara\EntityDefinition;
-use Chikara\EntityUpdate;
-use Chikara\Http\Entities\Screen;
+use Chikara\EntityEdit;
 use Chikara\Http\Entities\Screens;
-use Chikara\Support\Authorizes;
+use Chikara\Support\OperationGate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
+/**
+ * JSON lookup for a relation field on a create or edit form.
+ *
+ * The caller is the Screen named in the URL. The request is allowed when that Screen passes
+ * canCreate() or canEdit(). The column must be a relation attribute on the Create or Edit scheme
+ * of that Screen. The response is id, text, and optional html from the field matches. A search
+ * shorter than two characters is treated as empty. This does not require list permission on the
+ * related model.
+ */
 class RelationController
 {
+    /**
+     * Return the relation matches for one form column.
+     *
+     * @param  Request  $request  The lookup request. The q query parameter is the search text.
+     * @param  string  $screen  Screen slug. An unknown slug is 404.
+     * @param  string  $column  Attribute name. A column that is not a relation on the create or edit scheme is 404.
+     * @return JsonResponse A list of id, text, and html. 403 when the Screen may neither create nor edit.
+     */
     public function __invoke(Request $request, string $screen, string $column): JsonResponse
     {
         $class = Screens::find($screen);
 
         abort_unless(is_string($class), 404);
-        abort_unless($this->allows($class, 'create') || $this->allows($class, 'update'), 403);
+
+        $gate = app(OperationGate::class);
+
+        abort_unless($gate->allows($class, 'create') || $gate->allows($class, 'edit'), 403);
 
         $definition = $class::definition();
 
@@ -27,7 +46,7 @@ class RelationController
             abort(404);
         }
 
-        $attribute = $this->searchableAttribute(new $definition, $column);
+        $attribute = $this->searchableAttribute(app()->make($definition), $column);
 
         abort_unless($attribute instanceof EntityBlueprintAttribute, 404);
 
@@ -37,23 +56,23 @@ class RelationController
             $term = '';
         }
 
-        return response()->json($attribute->field()->relationMatches($term));
+        return response()->json(array_map(
+            static fn (array $match): array => [
+                'id' => $match['id'],
+                'text' => $match['text'],
+                'html' => $match['html'] ?? null,
+            ],
+            $attribute->field()->relationMatches($term),
+        ));
     }
 
     /**
-     * @param  class-string<Screen>  $screen
+     * Find the relation attribute in the create or edit scheme.
+     *
+     * @param  EntityDefinition  $definition  Definition of the calling Screen.
+     * @param  string  $column  Attribute name to find.
+     * @return EntityBlueprintAttribute|null The matching relation attribute, or null when neither scheme has it. A missing Create or Edit class is skipped.
      */
-    private function allows(string $screen, string $operation): bool
-    {
-        $operations = $screen::operations();
-
-        if ($operations !== null && ! in_array($operation, $operations, true)) {
-            return false;
-        }
-
-        return Authorizes::can($screen::permission());
-    }
-
     private function searchableAttribute(EntityDefinition $definition, string $column): ?EntityBlueprintAttribute
     {
         $namespace = substr($definition::class, 0, (int) strrpos($definition::class, '\\'));
@@ -63,7 +82,7 @@ class RelationController
             $schemes[] = $definition->getCreateDefinition()->scheme();
         }
 
-        if (is_subclass_of($namespace.'\\Update', EntityUpdate::class)) {
+        if (is_subclass_of($namespace.'\\Edit', EntityEdit::class)) {
             $schemes[] = $definition->getEditDefinition()->scheme();
         }
 

@@ -4,6 +4,15 @@ namespace Chikara\Entities;
 
 use InvalidArgumentException;
 
+/**
+ * The columns of one list, in the order the Index asked for.
+ *
+ * The constructor keeps a column for every listable blueprint attribute. order() sets which of
+ * those come first. Names that are not on the scheme throw. Repeated names throw. A non-listable
+ * name is skipped. column() returns the stored column, or a fresh one when the attribute is not
+ * listable. addColumn() appends a column that does not come from the scheme. columns() returns the
+ * ordered listable columns, then the remaining listable columns, then the added columns.
+ */
 final class Listing
 {
     /** @var array<string, Column> */
@@ -15,9 +24,15 @@ final class Listing
     /** @var list<Column> */
     private array $extras = [];
 
-    public function __construct(private Data $data)
+    /**
+     * Build a column for every listable attribute.
+     *
+     * @param  EntityBlueprint  $blueprint  Scheme whose attributes are scanned.
+     * @return void
+     */
+    public function __construct(private EntityBlueprint $blueprint)
     {
-        foreach ($this->data->all() as $attribute) {
+        foreach ($this->blueprint->all() as $attribute) {
             if (! $attribute->listable) {
                 continue;
             }
@@ -26,6 +41,11 @@ final class Listing
         }
     }
 
+    /**
+     * Put these listable attributes first.
+     *
+     * @param  string  ...$names  Attribute names. A repeated name or a name missing from the scheme throws. A non-listable name is ignored.
+     */
     public function order(string ...$names): void
     {
         $seen = [];
@@ -37,11 +57,11 @@ final class Listing
             }
 
             $seen[$name] = true;
-            $attribute = $this->data->find($name);
-
-            if ($attribute === null) {
-                throw new InvalidArgumentException("order() richiede un campo di data() [{$name}].");
+            if (! $this->blueprint->has($name)) {
+                throw new InvalidArgumentException("order() richiede un attributo dello scheme [{$name}].");
             }
+
+            $attribute = $this->blueprint->attribute($name);
 
             if (! $attribute->listable) {
                 continue;
@@ -54,23 +74,18 @@ final class Listing
     }
 
     /**
-     * Nomi listable tenuti da order(). I campi presenti ma non listabili non entrano.
-     * Non espande i listable rimasti né le colonne custom.
+     * Return the column of one scheme attribute.
      *
-     * @return list<string>
+     * @param  string  $name  Attribute name. A name missing from the scheme throws.
+     * @return Column The stored column, or a new one when the attribute is not listable.
      */
-    public function orderNames(): array
-    {
-        return $this->order;
-    }
-
     public function column(string $name): Column
     {
-        $attribute = $this->data->find($name);
-
-        if ($attribute === null) {
-            throw new InvalidArgumentException("column() richiede un campo di data() [{$name}].");
+        if (! $this->blueprint->has($name)) {
+            throw new InvalidArgumentException("column() richiede un attributo dello scheme [{$name}].");
         }
+
+        $attribute = $this->blueprint->attribute($name);
 
         if (! $attribute->listable) {
             return Column::fromAttribute($attribute);
@@ -79,9 +94,14 @@ final class Listing
         return $this->fields[$name];
     }
 
+    /**
+     * Append a column that is not a scheme field.
+     *
+     * @param  Column  $column  Extra column. A name that already belongs to a field, or that was already added, throws.
+     */
     public function addColumn(Column $column): void
     {
-        if ($this->data->has($column->name)) {
+        if ($this->blueprint->has($column->name)) {
             throw new InvalidArgumentException("La colonna [{$column->name}] nasce già da un campo.");
         }
 
@@ -95,7 +115,9 @@ final class Listing
     }
 
     /**
-     * @return list<Column>
+     * List the columns in display order.
+     *
+     * @return list<Column> Ordered listable columns, then the other listable columns, then the added columns.
      */
     public function columns(): array
     {

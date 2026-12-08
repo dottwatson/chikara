@@ -7,17 +7,44 @@ use Illuminate\Support\Str;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
+/**
+ * Reads the package manual and answers topic and search requests.
+ *
+ * package() points the root at the package docs directory. topics() returns a topic for each
+ * level-1 or level-2 heading, except a level-1 heading with no text of its own. search() ranks
+ * heading sections that contain every query word of at least two letters. Markdown files under the
+ * review directory are skipped, and manuale.md is ordered first.
+ */
 final class Manual
 {
+    /**
+     * Store the documentation root directory.
+     *
+     * @param string $root Directory walked for Markdown files. It does not need to exist; a missing directory makes files() return an empty list.
+     *
+     * @return void
+     */
     public function __construct(private string $root) {}
 
+    /**
+     * Point a manual at the package docs directory.
+     *
+     * The directory is docs beside the package root, two levels above this class file.
+     *
+     * @return self A manual rooted at that docs directory.
+     */
     public static function package(): self
     {
         return new self(dirname(__DIR__, 2).'/docs');
     }
 
     /**
-     * @return list<Topic>
+     * Collect the topics of every manual file.
+     *
+     * Unreadable files are skipped. Headings deeper than level 2 are not topics. A level-1 heading
+     * with no text of its own before the next heading is skipped.
+     *
+     * @return list<Topic> Topics in file order. manuale.md comes first, and each file keeps its heading order.
      */
     public function topics(): array
     {
@@ -37,9 +64,14 @@ final class Manual
     }
 
     /**
-     * Parole della query, in minuscolo, lunghe almeno due lettere.
+     * Split a query into unique lowercase words of at least two characters.
      *
-     * @return list<string>
+     * The query is trimmed and lowercased, then split on unicode whitespace. The first occurrence of
+     * each surviving word is kept. A split failure yields an empty list.
+     *
+     * @param string $query Raw search text.
+     *
+     * @return list<string> Terms in first-seen order.
      */
     public function terms(string $query): array
     {
@@ -52,7 +84,17 @@ final class Manual
     }
 
     /**
-     * @return list<Snippet>
+     * Find the manual sections that contain every search term.
+     *
+     * An empty term list returns no snippets and does not read files. Each readable file contributes
+     * hits. Hits are ordered by score descending, then by path, line, and title ascending. Only the
+     * first $limit hits become snippets. The snippet carries the title, path, excerpt, and body, not
+     * the score.
+     *
+     * @param string $query Text passed to terms().
+     * @param int $limit Maximum number of snippets. Defaults to 8.
+     *
+     * @return list<Snippet> The highest ranked snippets, at most $limit of them.
      */
     public function search(string $query, int $limit = 8): array
     {
@@ -89,7 +131,14 @@ final class Manual
     }
 
     /**
-     * @return list<string>
+     * List the Markdown files under the root, with manuale.md first.
+     *
+     * A root that is not a directory returns an empty list. The walk is recursive and skips dot
+     * entries. Only files whose extension is md, compared case-insensitively, are kept. A relative
+     * path that starts with review/ is skipped. The remaining paths are sorted so manuale.md is first
+     * and the other relative paths are ascending.
+     *
+     * @return list<string> Absolute Markdown paths.
      */
     private function files(): array
     {
@@ -103,9 +152,15 @@ final class Manual
         );
 
         foreach ($iterator as $file) {
-            if ($file->isFile() && strtolower($file->getExtension()) === 'md') {
-                $paths[] = $file->getPathname();
+            if (! $file->isFile() || strtolower($file->getExtension()) !== 'md') {
+                continue;
             }
+
+            if (str_starts_with($this->relative($file->getPathname()), 'review/')) {
+                continue;
+            }
+
+            $paths[] = $file->getPathname();
         }
 
         usort($paths, function (string $left, string $right): int {
@@ -116,6 +171,13 @@ final class Manual
         return $paths;
     }
 
+    /**
+     * Return a path relative to the documentation root, with forward slashes.
+     *
+     * @param string $path Absolute or already relative path.
+     *
+     * @return string The path with the root prefix removed when it starts with that prefix. Backslashes are replaced by forward slashes either way.
+     */
     private function relative(string $path): string
     {
         $root = rtrim($this->root, '/').'/';
@@ -125,7 +187,16 @@ final class Manual
     }
 
     /**
-     * @return list<Topic>
+     * Build the level-1 and level-2 topics in one Markdown document.
+     *
+     * A level-1 body stops at the next heading of any level. A level-2 body stops at the next level-1
+     * or level-2 heading, so it includes deeper headings. A level-1 heading whose own lines before the
+     * next heading are empty is omitted. Deeper headings do not become topics.
+     *
+     * @param string $path Relative manual path stored on each topic.
+     * @param string $markdown Full Markdown contents of that file.
+     *
+     * @return list<Topic> Topics in heading order.
      */
     private function topicsIn(string $path, string $markdown): array
     {
@@ -156,8 +227,20 @@ final class Manual
     }
 
     /**
-     * @param  list<string>  $terms
-     * @return list<array{title: string, path: string, excerpt: string, body: string, score: int, line: int}>
+     * Find the heading sections in one file that contain every term.
+     *
+     * The first pass keeps a heading when its title plus the lines before the next heading contain
+     * every term. For those hits, a level-1 body stops at the next heading, and any other body stops
+     * at the next heading of the same or higher level. When this pass finds anything, it is the whole
+     * result. Otherwise a heading matches when its full body, through the next heading of the same or
+     * higher level, contains every term. A fallback hit that is an ancestor of another fallback hit is
+     * removed, so the deeper heading is kept.
+     *
+     * @param string $path Relative manual path stored on each hit.
+     * @param string $markdown Full Markdown contents of that file.
+     * @param list<string> $terms Lowercase terms that must all occur.
+     *
+     * @return list<array{title: string, path: string, excerpt: string, body: string, score: int, line: int}> Matching sections. Empty when neither pass matches.
      */
     private function hitsIn(string $path, string $markdown, array $terms): array
     {
@@ -208,9 +291,19 @@ final class Manual
     }
 
     /**
-     * @param  array{level: int, title: string, line: int}  $heading
-     * @param  list<string>  $terms
-     * @return array{title: string, path: string, excerpt: string, body: string, score: int, line: int}
+     * Score one heading and build its search hit.
+     *
+     * Each term adds its number of occurrences in the lowercased prose. A term that also occurs in the
+     * lowercased title adds its title occurrences plus 5. The excerpt is taken from the prose when the
+     * prose is not empty, and otherwise from the title.
+     *
+     * @param string $path Relative manual path.
+     * @param array{level: int, title: string, line: int} $heading Heading that matched. Level is not copied into the hit.
+     * @param list<string> $terms Lowercase terms counted in the prose and title.
+     * @param string $prose Text scored and excerpted. Own matches pass the heading's own prose, and fallback matches pass the body without its heading line.
+     * @param string $body Section text stored on the hit, including the heading line.
+     *
+     * @return array{title: string, path: string, excerpt: string, body: string, score: int, line: int} The hit. Line is the heading's zero-based line number.
      */
     private function hit(string $path, array $heading, array $terms, string $prose, string $body): array
     {
@@ -236,7 +329,11 @@ final class Manual
     }
 
     /**
-     * @return list<string>
+     * Split Markdown into lines without keeping the line breaks.
+     *
+     * @param string $markdown Full document or section.
+     *
+     * @return list<string> Lines split on unicode newlines. A split failure returns an empty list.
      */
     private function lines(string $markdown): array
     {
@@ -244,8 +341,16 @@ final class Manual
     }
 
     /**
-     * @param  list<string>  $lines
-     * @return list<array{level: int, title: string, line: int}>
+     * Collect ATX headings that are outside fenced code.
+     *
+     * A line of zero to three spaces followed by a fence of backticks or tildes toggles the fence and
+     * is not a heading. Inside a fence, heading-shaped lines are ignored. Outside, a heading is zero
+     * to three spaces, one to six hashes, whitespace, and a title. The title is trimmed and trailing
+     * hash marks are removed.
+     *
+     * @param list<string> $lines Markdown lines from lines().
+     *
+     * @return list<array{level: int, title: string, line: int}> Headings in document order. Line is the zero-based index in $lines.
      */
     private function headings(array $lines): array
     {
@@ -272,7 +377,16 @@ final class Manual
     }
 
     /**
-     * @param  list<array{level: int, title: string, line: int}>  $headings
+     * Find the next heading at the given level or higher.
+     *
+     * A smaller level number is a higher heading. Level 6 therefore stops at the next heading of any
+     * level.
+     *
+     * @param list<array{level: int, title: string, line: int}> $headings Headings in the document.
+     * @param int $index Index in $headings of the heading being left.
+     * @param int $level Deepest level that ends the section. The search looks for a following heading whose level is less than or equal to this number.
+     *
+     * @return int Zero-based line of that heading, or PHP_INT_MAX when none exists.
      */
     private function nextHeading(array $headings, int $index, int $level): int
     {
@@ -288,7 +402,16 @@ final class Manual
     }
 
     /**
-     * @param  list<string>  $lines
+     * Join a line range into the text of a section.
+     *
+     * The range is clamped to the lines. The start line is included and the end line is not. The
+     * joined text is right-trimmed.
+     *
+     * @param list<string> $lines Document lines.
+     * @param int $start First line to include.
+     * @param int $end Line at which to stop, or a value past the end such as PHP_INT_MAX.
+     *
+     * @return string The section text, without trailing whitespace. An end at or before the start returns an empty string.
      */
     private function slice(array $lines, int $start, int $end): string
     {
@@ -297,6 +420,16 @@ final class Manual
         return rtrim(implode("\n", array_slice($lines, $start, $length)));
     }
 
+    /**
+     * Drop the first line of a section body.
+     *
+     * The first line is the heading. The remaining lines are joined and trimmed, so the result is the
+     * text under that heading.
+     *
+     * @param string $body Section text that begins with its heading line.
+     *
+     * @return string The body without the heading line.
+     */
     private function prose(string $body): string
     {
         $lines = $this->lines($body);
@@ -306,7 +439,16 @@ final class Manual
     }
 
     /**
-     * @param  list<array{level: int, title: string, line: int}>  $headings
+     * Report whether one heading contains another later heading.
+     *
+     * The ancestor index must be less than the child index. Every heading strictly between them must
+     * be deeper than the ancestor, and the child itself must be deeper than the ancestor.
+     *
+     * @param list<array{level: int, title: string, line: int}> $headings Headings in the document.
+     * @param int $ancestor Index of the possible parent heading.
+     * @param int $child Index of the possible descendant heading.
+     *
+     * @return bool True when the ancestor heading contains the child heading.
      */
     private function ancestor(array $headings, int $ancestor, int $child): bool
     {
@@ -326,7 +468,15 @@ final class Manual
     }
 
     /**
-     * @param  list<string>  $terms
+     * Report whether every term occurs in a haystack.
+     *
+     * The comparison is case-sensitive. Callers lowercase the haystack and pass the already lowercase
+     * terms.
+     *
+     * @param string $haystack Text to search.
+     * @param list<string> $terms Terms that must each occur at least once. An empty list returns true.
+     *
+     * @return bool True when no term is missing.
      */
     private function containsAll(string $haystack, array $terms): bool
     {
@@ -339,6 +489,16 @@ final class Manual
         return true;
     }
 
+    /**
+     * Remove fenced code blocks from prose before an excerpt is chosen.
+     *
+     * A line of zero to three spaces followed by a fence of backticks or tildes toggles the fence and
+     * is dropped. Lines inside the fence are dropped. The remaining lines are joined and trimmed.
+     *
+     * @param string $prose Section prose, which may still contain fences.
+     *
+     * @return string Prose with fenced blocks removed.
+     */
     private function visibleProse(string $prose): string
     {
         $visible = [];
@@ -360,7 +520,18 @@ final class Manual
     }
 
     /**
-     * @param  list<string>  $terms
+     * Build a short excerpt around the earliest search term.
+     *
+     * When any term occurs in the prose after fenced blocks are removed, that visible prose is used.
+     * Otherwise the original prose is used, fences included. Whitespace is collapsed to single spaces.
+     * The window starts 50 characters before the earliest term and is at most 160 characters. A window
+     * that does not start at the beginning drops its first partial word and gains a leading ellipsis.
+     * A window that does not reach the end drops its last partial word and gains a trailing ellipsis.
+     *
+     * @param string $prose Text to excerpt.
+     * @param list<string> $terms Lowercase terms. The earliest match in the flattened text sets the window.
+     *
+     * @return string The clipped excerpt.
      */
     private function excerpt(string $prose, array $terms): string
     {

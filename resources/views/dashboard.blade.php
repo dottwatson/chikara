@@ -3,5 +3,5 @@
 @section('title', __('chikara::chikara.dashboard'))
 
 @section('content')
-    <h1 class="h3">{{ config('chikara.name') }}</h1>
+    <x-chikara::page-heading :title="config('chikara.name')" />
 @endsection

@@ -10,12 +10,6 @@ class Definition extends EntityDefinition
 {
     public static ?string $model = {{ model }}::class;
 
-    public static ?string $singular = {{ singular }};
-
-    public static ?string $plural = {{ plural }};
-
-    public static ?string $route = {{ route }};
-
     public function scheme(): EntityBlueprint
     {
         $scheme = new EntityBlueprint;

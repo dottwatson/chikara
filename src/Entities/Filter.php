@@ -2,9 +2,17 @@
 
 namespace Chikara\Entities;
 
-use Closure;
 use InvalidArgumentException;
 
+/**
+ * One column filter, built from a blueprint attribute and optionally overridden.
+ *
+ * type(), options(), and label() replace the defaults and return the filter. resolvedType() uses
+ * the override or the attribute filter widget, and throws when the attribute has none.
+ * resolvedOptions() returns the bag passed to options(). Without that call, a relation filter
+ * exposes relation and model and every other type exposes an empty array. The options bag is not
+ * merged with the default. A select's choices live under the options key inside that bag.
+ */
 final class Filter
 {
     public ?string $type = null;
@@ -14,23 +22,45 @@ final class Filter
 
     public ?string $label = null;
 
+    /**
+     * Bind the filter to its attribute. Only fromAttribute() calls this.
+     *
+     * @param  EntityBlueprintAttribute  $attribute  Attribute this filter belongs to.
+     * @return void
+     */
     private function __construct(
-        private Attribute $attribute,
+        private EntityBlueprintAttribute $attribute,
     ) {}
 
     /**
-     * @internal Filters crea così il filtro di un campo, anche se poi non lo tiene in lista.
+     * Build a filter for one attribute.
+     *
+     * Filters uses this even when it later keeps the filter out of the stored list.
+     *
+     * @param  EntityBlueprintAttribute  $attribute  Attribute this filter belongs to.
+     * @return self The new filter, still on the attribute defaults.
      */
-    public static function fromAttribute(Attribute $attribute): self
+    public static function fromAttribute(EntityBlueprintAttribute $attribute): self
     {
         return new self($attribute);
     }
 
-    public function attribute(): Attribute
+    /**
+     * Return the attribute this filter was built from.
+     *
+     * @return EntityBlueprintAttribute The bound attribute.
+     */
+    public function attribute(): EntityBlueprintAttribute
     {
         return $this->attribute;
     }
 
+    /**
+     * Override the filter widget.
+     *
+     * @param  string  $type  Widget name. An empty string throws InvalidArgumentException.
+     * @return self This filter.
+     */
     public function type(string $type): self
     {
         if ($type === '') {
@@ -43,9 +73,10 @@ final class Filter
     }
 
     /**
-     * Contenitore delle opzioni aggiuntive. Le voci di una tendina stanno nella chiave `options`.
+     * Replace the option bag.
      *
-     * @param  array<array-key, mixed>  $options
+     * @param  array<array-key, mixed>  $options  Extra options. A select's choices live under the options key. A logic key, when present, is a Closure checked later by EntityList.
+     * @return self This filter.
      */
     public function options(array $options): self
     {
@@ -54,6 +85,12 @@ final class Filter
         return $this;
     }
 
+    /**
+     * Override the filter label.
+     *
+     * @param  string  $label  Label text. An empty string throws InvalidArgumentException.
+     * @return self This filter.
+     */
     public function label(string $label): self
     {
         if ($label === '') {
@@ -65,6 +102,11 @@ final class Filter
         return $this;
     }
 
+    /**
+     * Return the widget name.
+     *
+     * @return string The override, or the attribute filter type. Throws InvalidArgumentException when the attribute has no filter widget and none was set.
+     */
     public function resolvedType(): string
     {
         if ($this->type !== null) {
@@ -81,10 +123,9 @@ final class Filter
     }
 
     /**
-     * Contenitore passato a options(), senza estrarre chiavi e senza fonderlo col default.
-     * Senza chiamata, un filtro relation espone relation e model; gli altri tipi un array vuoto.
+     * Return the option bag without merging it with the default.
      *
-     * @return array<array-key, mixed>
+     * @return array<array-key, mixed> The bag passed to options(). Without that call, a relation filter returns relation and model, and other types return an empty array.
      */
     public function resolvedOptions(): array
     {
@@ -103,25 +144,10 @@ final class Filter
     }
 
     /**
-     * Chiave `logic` del contenitore, se è una Closure. Non la toglie da resolvedOptions().
+     * Return the label.
+     *
+     * @return string The override, or the attribute label.
      */
-    public function resolvedLogic(): ?Closure
-    {
-        $options = $this->resolvedOptions();
-
-        if (! array_key_exists('logic', $options)) {
-            return null;
-        }
-
-        $logic = $options['logic'];
-
-        if (! $logic instanceof Closure) {
-            throw new InvalidArgumentException("La chiave logic del filtro [{$this->attribute->name}] non è una Closure.");
-        }
-
-        return $logic;
-    }
-
     public function resolvedLabel(): string
     {
         if ($this->label !== null) {

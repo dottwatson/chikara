@@ -9,6 +9,14 @@ use RuntimeException;
 
 use function Laravel\Prompts\multiselect;
 
+/**
+ * Artisan command chikara:entity.
+ *
+ * Asks for a table, an entity name, a slug, whether a list is required, and which CRUD operations
+ * to generate. It then writes the scaffold from EntityScaffolder and patches routes/chikara.php
+ * and routes/menu.php. Existing class files are left untouched unless --force is confirmed. Route
+ * and menu blocks that already exist for the slug are not rewritten.
+ */
 class EntityCommand extends Command
 {
     /**
@@ -25,6 +33,28 @@ class EntityCommand extends Command
 
     protected $description = 'Crea modello, lista e CRUD di una entity a partire da una tabella';
 
+    /**
+     * Ask for the scaffold inputs, write the missing files, and patch the routes and menu.
+     *
+     * Returns FAILURE when the database has no tables, when neither a list nor an operation was
+     * chosen, when the user declines a --force overwrite, or when patching throws RuntimeException.
+     * Choosing any operation turns the list on. A deleted_at column enables soft deletes. The primary
+     * column is left out of the fields. When that column is seen, incrementing is taken from its
+     * auto_increment flag, and primaryKind is string for varchar, char, text, tinytext, mediumtext,
+     * and longtext, otherwise integer. created_at, updated_at, and deleted_at are also left out of the
+     * fields. A column that ColumnField::interpret() cannot map is reported and skipped. Only a
+     * single-column foreign key is stored on the field. When both created_at and updated_at exist, the
+     * model uses timestamps and the separate timestamp-column list is cleared; a single one of those
+     * names is passed through instead. Existing targets are listed and kept unless --force is set and
+     * the overwrite is confirmed. Routes are rewritten only when the file contains neither the begin
+     * marker followed by this slug and a space nor the route-name prefix chikara.{slug}. The menu is
+     * rewritten only when its begin marker for the slug is absent. Those markers are left in place
+     * even with --force. When the menu marker is absent and routes/menu.php is missing or empty,
+     * patching throws before the menu is changed. Each mapped column is then printed with its Italian
+     * kind label.
+     *
+     * @return int Command::SUCCESS after the writes. Command::FAILURE when there is nothing to create, the overwrite is refused, or a patch throws RuntimeException.
+     */
     public function handle(): int
     {
         $table = $this->askTable();
@@ -155,11 +185,11 @@ class EntityCommand extends Command
         }
 
         $routesPath = base_path('routes/chikara.php');
-        $providerPath = app_path('Providers/AppServiceProvider.php');
+        $menuPath = base_path('routes/menu.php');
         $routes = (string) file_get_contents($routesPath);
-        $provider = (string) file_get_contents($providerPath);
-        $routesPresent = str_contains($routes, "chikara.{$slug}.");
-        $menuPresent = str_contains($provider, "chikara.{$slug}.index") || str_contains($provider, "chikara.{$slug}.create");
+        $menu = is_file($menuPath) ? (string) file_get_contents($menuPath) : '';
+        $routesPresent = str_contains($routes, "@chikara:begin {$slug} ") || str_contains($routes, "chikara.{$slug}.");
+        $menuPresent = str_contains($menu, "@chikara:menu-begin {$slug}");
 
         if (! $routesPresent || ! $menuPresent) {
             try {
@@ -168,7 +198,11 @@ class EntityCommand extends Command
                 }
 
                 if (! $menuPresent) {
-                    $provider = $scaffolder->patchProvider($provider);
+                    if ($menu === '') {
+                        throw new RuntimeException('Manca routes/menu.php.');
+                    }
+
+                    $menu = $scaffolder->patchMenu($menu);
                 }
             } catch (RuntimeException $exception) {
                 $this->components->error($exception->getMessage());
@@ -200,8 +234,8 @@ class EntityCommand extends Command
         }
 
         if (! $menuPresent) {
-            file_put_contents($providerPath, $provider);
-            $this->components->twoColumnDetail('Menu', 'app/Providers/AppServiceProvider.php');
+            file_put_contents($menuPath, $menu);
+            $this->components->twoColumnDetail('Menu', 'routes/menu.php');
         } else {
             $this->components->twoColumnDetail('Menu', 'già presente');
         }
@@ -217,6 +251,15 @@ class EntityCommand extends Command
         return self::SUCCESS;
     }
 
+    /**
+     * Ask for a table name or its number in the printed grid.
+     *
+     * Table names come from the schema without schema qualification and are sorted as strings. An
+     * empty database prints an error and returns null. Otherwise the grid is printed and the question
+     * repeats until the answer is a table name or a 1-based index in that list.
+     *
+     * @return string|null The chosen table name, or null when the database has no tables.
+     */
     private function askTable(): ?string
     {
         $tables = Schema::getTableListing(schemaQualified: false);
@@ -250,7 +293,15 @@ class EntityCommand extends Command
     }
 
     /**
-     * @param  list<string>  $tables
+     * Print the tables in rows of three numbered choices.
+     *
+     * Numbers are 1-based across the whole list. Each number is padded to the width of the table
+     * count, and each name is padded to the longest name. The rows are separated from the surrounding
+     * output by a blank line.
+     *
+     * @param list<string> $tables Table names in the order their numbers are assigned. The caller passes a non-empty list.
+     *
+     * @return void
      */
     private function writeTableGrid(array $tables): void
     {
@@ -274,7 +325,13 @@ class EntityCommand extends Command
     }
 
     /**
-     * @return list<string>
+     * Ask which CRUD operations to generate.
+     *
+     * The choices are show, create, update, and delete, labeled Scheda, Crea, Modifica, and Cancella.
+     * The prompt is not required, so an empty selection is returned. The result follows the order of
+     * those four keys, not the order of the selection.
+     *
+     * @return list<string> The selected operation names.
      */
     private function askOperations(): array
     {
@@ -296,6 +353,14 @@ class EntityCommand extends Command
         return $operations;
     }
 
+    /**
+     * Ask for the entity name until it forms a PHP class name.
+     *
+     * The stored name is the trimmed answer. It is accepted when it is not empty and its studly form
+     * matches an uppercase letter followed by letters and digits only.
+     *
+     * @return string The accepted entity name, before it is turned into a class name.
+     */
     private function askEntityName(): string
     {
         while (true) {
@@ -310,6 +375,14 @@ class EntityCommand extends Command
         }
     }
 
+    /**
+     * Ask for the route slug until it is a lowercase hyphenated name and not reserved.
+     *
+     * The accepted form is a lowercase letter, then lowercase letters or digits, with further words
+     * separated by single hyphens. login, password, and account are rejected.
+     *
+     * @return string The accepted slug.
+     */
     private function askSlug(): string
     {
         while (true) {
@@ -331,6 +404,14 @@ class EntityCommand extends Command
         }
     }
 
+    /**
+     * Read the application namespace from the PSR-4 autoload entry for app.
+     *
+     * composer.json is decoded and the first psr-4 namespace whose path is app or app/ is returned
+     * without a trailing backslash. A missing or unusable autoload map returns App.
+     *
+     * @return string Namespace such as App.
+     */
     private function appNamespace(): string
     {
         $composer = json_decode((string) file_get_contents(base_path('composer.json')), true);
@@ -345,6 +426,13 @@ class EntityCommand extends Command
         return 'App';
     }
 
+    /**
+     * Return the only column of the first single-column primary index.
+     *
+     * @param string $table Table passed to the schema index lookup.
+     *
+     * @return string|null That column name, or null when no primary index has exactly one column.
+     */
     private function primaryColumn(string $table): ?string
     {
         foreach (Schema::getIndexes($table) as $index) {
@@ -356,11 +444,28 @@ class EntityCommand extends Command
         return null;
     }
 
+    /**
+     * Show a path relative to the application base path.
+     *
+     * @param string $path Absolute path, usually a file this command wrote or found.
+     *
+     * @return string The path after the application base path is removed and one leading slash is stripped.
+     */
     private function relative(string $path): string
     {
         return ltrim(str_replace(base_path(), '', $path), '/');
     }
 
+    /**
+     * Return the Italian label printed beside a mapped column.
+     *
+     * number is numero, money is importo, date is data, datetime is data e ora, time is ora, boolean
+     * is sì/no, and enum is scelta. Every other kind is testo.
+     *
+     * @param string $kind Column kind from ColumnField.
+     *
+     * @return string The Italian label.
+     */
     private function kindLabel(string $kind): string
     {
         return match ($kind) {

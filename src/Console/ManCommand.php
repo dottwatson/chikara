@@ -11,12 +11,26 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use function Termwind\parse;
 use function Termwind\renderUsing;
 
+/**
+ * Artisan command chikara:man.
+ *
+ * Opens the manual index and stays in a loop. A topic number shows that topic through Termwind.
+ * The last number searches. Zero exits. An empty search cancels. A search shorter than the manual
+ * minimum reports that at least two letters are required. A result number shows that topic and
+ * returns to the index prompt.
+ */
 class ManCommand extends Command
 {
     protected $signature = 'chikara:man';
 
     protected $description = 'Apre l\'indice del manuale di Chikara';
 
+    /**
+     * Show the index until the user exits.
+     *
+     * @param  Manual  $manual  Manual whose topics fill the index.
+     * @return int Command::FAILURE when there are no topics. Command::SUCCESS when the user enters 0.
+     */
     public function handle(Manual $manual): int
     {
         $topics = $manual->topics();
@@ -54,7 +68,9 @@ class ManCommand extends Command
     }
 
     /**
-     * @param  list<Topic>  $topics
+     * Print the numbered topic list and the search entry.
+     *
+     * @param  list<Topic>  $topics  Topics in index order. The search entry is one past the last topic.
      */
     private function writeIndex(array $topics): void
     {
@@ -82,6 +98,12 @@ class ManCommand extends Command
         $this->newLine();
     }
 
+    /**
+     * Ask for a query, print the hits, and optionally open one.
+     *
+     * @param  Manual  $manual  Manual that splits the query and searches.
+     * @return void Returns immediately when the query is empty, too short, or has no hits.
+     */
     private function search(Manual $manual): void
     {
         $query = trim((string) $this->ask('Cerca (invio annulla)'));
@@ -136,6 +158,12 @@ class ManCommand extends Command
         }
     }
 
+    /**
+     * Render one topic body in the terminal.
+     *
+     * @param  string  $path  Topic path printed above the body.
+     * @param  string  $body  Markdown body passed through TerminalMarkdown and Termwind.
+     */
     private function show(string $path, string $body): void
     {
         $this->newLine();
@@ -151,6 +179,13 @@ class ManCommand extends Command
         $this->newLine();
     }
 
+    /**
+     * Pad or shorten a title to a fixed width.
+     *
+     * @param  string  $title  Title text.
+     * @param  int  $width  Column width. A longer title is limited with an ellipsis.
+     * @return string The padded or shortened title.
+     */
     private function fit(string $title, int $width): string
     {
         if (Str::length($title) <= $width) {
@@ -161,7 +196,11 @@ class ManCommand extends Command
     }
 
     /**
-     * @param  list<string>  $terms
+     * Wrap each search term in a yellow bold console tag.
+     *
+     * @param  string  $text  Title or excerpt.
+     * @param  list<string>  $terms  Terms already accepted by the manual. They are matched case-insensitively.
+     * @return string The escaped text, with each match wrapped. The plain escaped text when the split fails.
      */
     private function highlight(string $text, array $terms): string
     {

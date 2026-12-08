@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', config('chikara.name')) — {{ config('chikara.name') }}</title>
-    <script>
+    <script{!! app()->bound('csp-nonce') && is_string($_chikaraNonce = app('csp-nonce')) && $_chikaraNonce !== '' ? ' nonce="'.e($_chikaraNonce).'"' : '' !!}>
         (function () {
             var map = @json(\Chikara\Support\Skin::stylesheets());
             var fallback = @json((string) config('chikara.skin', 'neutral'));
@@ -61,18 +61,16 @@
                 document.documentElement.classList.add('chikara-sidebar-collapsed');
             }
         })();
-        window.chikara = { loginUrl: @json(route('login')) };
+        window.chikara = { loginUrl: @json(route('chikara.login')) };
     </script>
     <style id="chikara-php-skin">{!! \Chikara\Support\Skin::css() !!}</style>
-    <script>
+    <script{!! isset($_chikaraNonce) && is_string($_chikaraNonce) && $_chikaraNonce !== '' ? ' nonce="'.e($_chikaraNonce).'"' : '' !!}>
         if (!window.chikaraSkinPhp) {
             var chikaraPhpSkin = document.getElementById('chikara-php-skin');
             if (chikaraPhpSkin) chikaraPhpSkin.disabled = true;
         }
     </script>
-    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        @vite(['vendor/dottwatson/chikara/resources/css/chikara.css', 'vendor/dottwatson/chikara/resources/js/chikara.js'])
-    @endif
+    {!! \Chikara\Support\Assets::render([\Chikara\Support\Assets::PANEL_STYLE, \Chikara\Support\Assets::PANEL_SCRIPT]) !!}
 </head>
 <body>
     @auth

@@ -1,7 +1,5 @@
 @once
-    @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
-        @vite(['vendor/dottwatson/chikara/resources/css/datatables.css', 'vendor/dottwatson/chikara/resources/js/datatables.js'])
-    @endif
+    {!! \Chikara\Support\Assets::render([\Chikara\Support\Assets::TABLE_STYLE, \Chikara\Support\Assets::TABLE_SCRIPT]) !!}
 @endonce
 
 <table

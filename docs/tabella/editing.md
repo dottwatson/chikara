@@ -4,7 +4,7 @@
 
 Data e data con ora aprono il calendario. I nomi dei giorni e dei mesi seguono la lingua dell’utente. L’ora è su 24 ore. Il valore che viene salvato è quello del campo, in forma `aaaa-mm-gg` o `aaaa-mm-ggThh:mm`, non il testo localizzato della cella.
 
-La matita c’è se la risorsa ha la modifica in lista e l’utente ha l’abilità `update`. Senza una delle due, la cella è solo lettura.
+La matita c’è se la risorsa ha la rotta `inline`, `OperationGate` consente `update` (`canUpdate` sulla `EntityScreen`) e, per colonne entity, l’attributo è `manageable` nello `scheme()` di `Edit`. Senza una di queste condizioni, la cella è solo lettura o il salvataggio risponde 403/404.
 
 ```php
 $this->column('title', [
@@ -39,7 +39,9 @@ $this->column('status', [
 
 Su una colonna **entity** legata a un campo, `editor` non impostato equivale a `null` e attiva l’editor di default (come `true` in `column()` manuale). Su una colonna `Column::custom`, il default è `false`: nessuna matita finché non si passa una class-string o non si riattiva con `editor()` dopo aver forzato il tipo.
 
-`EntityList` imposta `editor` a `false` se il campo non è `manageable`, se `manage` non passa, o se `crud.update` non passa, anche quando la colonna dichiara un editor.
+`EntityList` imposta `editor` a `false` se il campo non è `manageable`, anche quando la colonna dichiara un editor. La matita compare solo se `canUpdate` è vero sulla Screen; senza, la richiesta di salvataggio risponde 403.
+
+Una colonna senza attributo (`Column::custom`) ha una matita solo con una classe `InlineEditor`: senza, la richiesta di salvataggio risponde 404.
 
 | Colonna, quando il tipo non è scritto | Controllo |
 | --- | --- |
@@ -56,7 +58,7 @@ Su una colonna **entity** legata a un campo, `editor` non impostato equivale a `
 
 Si modifica solo una colonna segnata `editable` e presente in `$fillable`. Una colonna calcolata non si salva: la richiesta viene rifiutata.
 
-`permission` e `permissions` nell’array sono quelli di [Permessi](permessi.md). Se l’utente non li ha, la matita non c’è e il salvataggio viene rifiutato. L’abilità `update` dell'entity resta necessaria.
+`permission` e `permissions` nell’array `editable` (solo tabella manuale) sono quelli di [Permessi](permessi.md). L’operazione `update` / `canUpdate` della Screen resta necessaria.
 
 ## Editor proprio
 
@@ -85,7 +87,7 @@ Nel costruttore, dopo `parent::__construct()`, si sceglie la finestra.
 
 L’ultima chiamata vince. Un valore fuori da questi insiemi solleva un errore.
 
-`render()` ritorna l’HTML del controllo. Lo stub rende la view con `name`, `label` e `value`. La view di partenza è una textarea. Ci si mette il widget che serve: il pacchetto non ne sceglie uno. Script e fogli di stile presenti nella view, compreso `@vite`, vengono caricati con la lista, e solo nelle liste che usano quell’editor.
+`render()` ritorna l’HTML del controllo. Lo stub rende la view con `name`, `label` e `value`. La view di partenza è una textarea. Ci si mette il widget che serve: il pacchetto non ne sceglie uno. Script e fogli di stile presenti nella vista, compreso `@vite`, vengono caricati con la lista, e solo nelle liste che usano quell’editor.
 
 L’elemento con `data-chikara-editor-input` riceve il valore salvato prima dell’apertura. Poi la pagina emette tre eventi, ascoltabili da uno script della view:
 

@@ -2,7 +2,7 @@
 
 /*
  * Stessi valori di resources/css/skins/neutral.css.
- * Il pannello carica il CSS. Questo file resta per chi copia la palette in un progetto.
+ * The panel loads the CSS. This file remains for anyone copying the palette into a project.
  */
 
 return [

@@ -8,10 +8,22 @@ use DOMNode;
 use DOMText;
 use Illuminate\Support\Str;
 
+/**
+ * Turn manual Markdown into HTML that Termwind can draw.
+ *
+ * The Markdown is rendered with raw HTML escaped and unsafe links refused. The result is wrapped
+ * in one div. Code blocks become a pre with a gray background. Inline code becomes a yellow span.
+ * Headings become divs with a level color. Blockquotes gain a gray margin class. Table cells wrap
+ * their children in a span. Angle brackets inside text nodes are escaped so Termwind does not
+ * treat them as tags.
+ */
 final class TerminalMarkdown
 {
     /**
-     * HTML che Termwind sa disegnare: un solo contenitore, titoli, codice e celle di tabella.
+     * Render Markdown as one HTML container.
+     *
+     * @param  string  $markdown  Manual text.
+     * @return string The adapted HTML, or a div of the escaped Markdown when the document has no root div.
      */
     public function html(string $markdown): string
     {
@@ -44,6 +56,11 @@ final class TerminalMarkdown
         return $document->saveHTML($root) ?: '<div></div>';
     }
 
+    /**
+     * Rewrite one element and its descendants for the terminal.
+     *
+     * @param  DOMNode  $node  Node to adapt. Text nodes are ignored. pre, code, headings, blockquote, td, and th are rewritten. Other elements are left after their children are adapted.
+     */
     private function adapt(DOMNode $node): void
     {
         if (! $node instanceof DOMElement) {
@@ -89,6 +106,11 @@ final class TerminalMarkdown
         }
     }
 
+    /**
+     * Replace a code block with its text and a terminal background class.
+     *
+     * @param  DOMElement  $node  The pre element. Trailing newlines are removed.
+     */
     private function flattenCode(DOMElement $node): void
     {
         $text = rtrim($node->textContent ?? '', "\n");
@@ -106,6 +128,14 @@ final class TerminalMarkdown
         $node->setAttribute('class', 'px-1 bg-gray text-white');
     }
 
+    /**
+     * Replace an element with another tag that carries a class.
+     *
+     * @param  DOMElement  $node  Element to replace.
+     * @param  string  $tag  New tag name.
+     * @param  string  $class  Class attribute of the replacement. The children move onto it.
+     * @return void Does nothing when the node has no owner document or parent.
+     */
     private function rename(DOMElement $node, string $tag, string $class): void
     {
         $document = $node->ownerDocument;
@@ -125,6 +155,11 @@ final class TerminalMarkdown
         $parent->replaceChild($replacement, $node);
     }
 
+    /**
+     * Wrap the children of a table cell in a span.
+     *
+     * @param  DOMElement  $node  Cell element. An empty cell is left unchanged.
+     */
     private function wrapChildren(DOMElement $node): void
     {
         if ($node->childNodes->length === 0) {
@@ -146,6 +181,11 @@ final class TerminalMarkdown
         $node->appendChild($wrapper);
     }
 
+    /**
+     * Escape angle brackets in text nodes.
+     *
+     * @param  DOMNode  $node  Node walked depth-first. Element nodes are not escaped; their text children are.
+     */
     private function escapeConsoleTags(DOMNode $node): void
     {
         if ($node instanceof DOMText) {

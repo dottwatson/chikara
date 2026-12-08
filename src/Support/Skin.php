@@ -2,9 +2,14 @@
 
 namespace Chikara\Support;
 
-use Illuminate\Support\Facades\Vite;
-use Throwable;
-
+/**
+ * The skin catalog and the CSS the panel head loads.
+ *
+ * compiled() is the shipped list: neutral, the studio skins, then the Bootswatch skins. choices()
+ * is that list plus the configured skin when the configured name is not shipped. stylesheets()
+ * maps each choice to the head URLs. css() returns inline variables only for a skin that is not in
+ * the shipped list, loaded from a PHP palette in the app or in the package.
+ */
 class Skin
 {
     /**
@@ -56,11 +61,23 @@ class Skin
     ];
 
     /**
-     * @return list<string>
+     * List the skin CSS files shipped in dist.
+     *
+     * @return list<string> "neutral", then the studio names, then the Bootswatch names. Pages do not scan the directory.
+     */
+    public static function compiled(): array
+    {
+        return array_merge(['neutral'], self::STUDIO, self::BOOTSWATCH);
+    }
+
+    /**
+     * List the skins the switcher can offer.
+     *
+     * @return list<string> The compiled names, with chikara.skin appended when it is not already in that list.
      */
     public static function choices(): array
     {
-        $names = array_merge(['neutral'], self::STUDIO, self::BOOTSWATCH);
+        $names = self::compiled();
         $configured = (string) config('chikara.skin', 'neutral');
 
         if (! in_array($configured, $names, true)) {
@@ -71,19 +88,27 @@ class Skin
     }
 
     /**
-     * Stylesheet URLs for the head script. `base` replaces Bootstrap.
-     * `extra` is the small neutral palette. `php` keeps the inline PHP skin.
+     * Map each choice to the stylesheet URLs the head script swaps.
      *
-     * @return array<string, array{base: ?string, extra: ?string, php: bool}>
+     * base replaces Bootstrap. extra is the small neutral palette. php is true when the skin is not a
+     * shipped CSS file and css() must print variables instead.
+     *
+     * @return array<string, array{base: ?string, extra: ?string, php: bool}> One entry per choice, keyed by skin name.
      */
     public static function stylesheets(): array
     {
-        $bootstrap = self::viteAsset('node_modules/bootstrap/dist/css/bootstrap.min.css');
+        $bootstrap = Assets::url(Assets::BOOTSTRAP);
+        $compiled = array_flip(self::compiled());
         $map = [];
 
         foreach (self::choices() as $name) {
-            $path = self::stylesheetPath($name);
-            $href = is_file(base_path($path)) ? self::viteAsset($path) : null;
+            if (! isset($compiled[$name])) {
+                $map[$name] = ['base' => $bootstrap, 'extra' => null, 'php' => true];
+
+                continue;
+            }
+
+            $href = Assets::url(Assets::skin($name));
 
             if ($name === 'neutral') {
                 $map[$name] = ['base' => $bootstrap, 'extra' => $href, 'php' => false];
@@ -91,23 +116,22 @@ class Skin
                 continue;
             }
 
-            if ($href !== null) {
-                $map[$name] = ['base' => $href, 'extra' => null, 'php' => false];
-
-                continue;
-            }
-
-            $map[$name] = ['base' => $bootstrap, 'extra' => null, 'php' => true];
+            $map[$name] = ['base' => $href, 'extra' => null, 'php' => false];
         }
 
         return $map;
     }
 
+    /**
+     * Build the inline palette for a skin that has no shipped CSS file.
+     *
+     * @return string CSS custom properties for light and dark, or an empty string when the configured skin is shipped.
+     */
     public static function css(): string
     {
         $name = (string) config('chikara.skin', 'neutral');
 
-        if (is_file(base_path(self::stylesheetPath($name)))) {
+        if (in_array($name, self::compiled(), true)) {
             return '';
         }
 
@@ -127,13 +151,22 @@ class Skin
         return $css;
     }
 
+    /**
+     * Return the package-relative path of one skin stylesheet.
+     *
+     * @param  string  $name  Skin name, used as the file name.
+     * @return string vendor/dottwatson/chikara/resources/css/skins/{name}.css.
+     */
     public static function stylesheetPath(string $name): string
     {
         return 'vendor/dottwatson/chikara/resources/css/skins/'.$name.'.css';
     }
 
     /**
-     * @return array{light?: array<string, string>, dark?: array<string, string>}
+     * Load a PHP palette, preferring the application file.
+     *
+     * @param  string  $name  Skin name.
+     * @return array{light?: array<string, string>, dark?: array<string, string>} The required PHP array, or an empty array when neither the app nor the package file exists.
      */
     protected static function load(string $name): array
     {
@@ -150,18 +183,5 @@ class Skin
         }
 
         return [];
-    }
-
-    protected static function viteAsset(string $path): ?string
-    {
-        if (! is_file(base_path($path))) {
-            return null;
-        }
-
-        try {
-            return Vite::asset($path);
-        } catch (Throwable) {
-            return null;
-        }
     }
 }

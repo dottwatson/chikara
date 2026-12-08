@@ -1,4 +1,4 @@
-<a class="{{ $class ?? 'navbar-brand' }} d-flex align-items-center gap-2" href="{{ route('dashboard') }}">
+<a class="{{ $class ?? 'navbar-brand' }} d-flex align-items-center gap-2" href="{{ route('chikara.dashboard') }}">
     @if (config('chikara.logo'))
         <img src="{{ config('chikara.logo') }}" alt="" class="chikara-logo chikara-logo-light">
     @endif

@@ -474,7 +474,13 @@ $(window).on('i18n.dt', (event, settings) => {
     header.appendChild(row);
 });
 
-document.querySelectorAll('[data-chikara-table]').forEach((element) => {
+function initChikaraTable(element) {
+    if (element.dataset.chikaraReady === '1') {
+        return;
+    }
+
+    element.dataset.chikaraReady = '1';
+
     const columns = JSON.parse(element.dataset.chikaraColumns || '[]');
     const language = document.documentElement.lang.startsWith('it') ? languages.it : languages.en;
     const filters = JSON.parse(element.dataset.chikaraFilters || '[]');
@@ -643,9 +649,9 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
             scroller()?.measure(false);
         };
 
-        // Il cursore salvato è in pixel. L'altezza del corpo passa da 40vh a quella
-        // della finestra dopo il primo disegno: si ricalcola il cursore sulla riga
-        // salvata e si ridisegna quel blocco, altrimenti la barra torna e le righe no.
+        // The saved cursor is in pixels. Body height moves from 40vh to the window
+        // height after the first draw: recompute the cursor on the saved row and
+        // redraw that block, otherwise the scrollbar returns and the rows do not.
         const showSavedRow = () => {
             const saved = table.state.loaded()?.scroller;
             const engine = scroller();
@@ -706,8 +712,15 @@ document.querySelectorAll('[data-chikara-table]').forEach((element) => {
         });
     });
 
-    return table;
-});
+}
+
+window.chikaraInitTables = function (root) {
+    (root || document).querySelectorAll('[data-chikara-table]').forEach((element) => {
+        initChikaraTable(element);
+    });
+};
+
+window.chikaraInitTables(document);
 
 function chikaraTableElement(node) {
     const table = node.closest('table');
@@ -900,7 +913,7 @@ function sameStored(left, right) {
 function shownMarkup(value, html) {
     const text = value == null ? '' : String(value);
 
-    if (html && /<\/?[a-z][^>]*>/i.test(text)) {
+    if (html) {
         return text;
     }
 

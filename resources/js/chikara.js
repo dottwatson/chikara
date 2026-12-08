@@ -264,7 +264,9 @@ function searchItem(item) {
         return item.text;
     }
 
-    return window.jQuery('<span>').html(item.text);
+    const span = window.jQuery('<span>');
+
+    return item.html ? span.html(item.html) : span.text(item.text);
 }
 
 function initSearchSelects(root) {
@@ -296,6 +298,7 @@ function initSearchSelects(root) {
                         results: rows.map((row) => ({
                             id: row.id,
                             text: row.text,
+                            html: row.html || null,
                         })),
                     };
                 },
@@ -368,3 +371,125 @@ document.querySelectorAll('[data-bs-toggle]').forEach((node) => {
         widget.getInstance(node);
     }
 });
+
+document.addEventListener('submit', (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+
+    if (!form?.hasAttribute('data-chikara-fragment') || event.defaultPrevented) {
+        return;
+    }
+
+    event.preventDefault();
+    submitChikaraFragment(form);
+});
+
+async function submitChikaraFragment(form) {
+    const data = new FormData(form);
+    data.set('_chikara_fragment', '1');
+
+    if (form.hasAttribute('data-chikara-refresh')) {
+        const selector = form.getAttribute('data-chikara-refresh') ?? '';
+        data.set('_chikara_refresh', selector);
+
+        if (selector !== '') {
+            const node = document.querySelector(selector);
+            const listing = node?.matches?.('[data-chikara-listing]')
+                ? node
+                : node?.querySelector?.('[data-chikara-listing]');
+
+            if (listing?.dataset.chikaraListing) {
+                data.set('_chikara_listing', listing.dataset.chikaraListing);
+            }
+        }
+    }
+
+    const response = await fetch(form.action, {
+        method: 'POST',
+        body: data,
+        credentials: 'same-origin',
+        headers: {
+            'X-Chikara-Fragment': '1',
+            'X-Requested-With': 'XMLHttpRequest',
+            Accept: 'text/html',
+        },
+    });
+
+    if (response.status === 401 || response.status === 419) {
+        window.location.reload();
+
+        return;
+    }
+
+    if (response.status === 422) {
+        const html = await response.text();
+        const holder = document.createElement('div');
+        holder.innerHTML = html.trim();
+        const next = holder.querySelector('form') || holder.firstElementChild;
+
+        if (next) {
+            form.replaceWith(next);
+            initFormPickers(next);
+            initSearchSelects(next);
+        }
+
+        return;
+    }
+
+    if (!response.ok) {
+        return;
+    }
+
+    if (response.headers.get('X-Chikara-Valid') === '1') {
+        return;
+    }
+
+    if (response.headers.get('X-Chikara-Reload') === '1') {
+        closeChikaraModal(form);
+        window.location.reload();
+
+        return;
+    }
+
+    const refresh = response.headers.get('X-Chikara-Refresh');
+
+    if (refresh) {
+        const type = response.headers.get('Content-Type') || '';
+        const body = await response.text();
+        const node = document.querySelector(refresh);
+
+        if (node && type.includes('text/html')) {
+            node.innerHTML = body;
+            initFormPickers(node);
+            initSearchSelects(node);
+            window.chikaraInitTables?.(node);
+        } else if (node) {
+            const page = await fetch(window.location.href, {
+                credentials: 'same-origin',
+                headers: { Accept: 'text/html' },
+            });
+            const parsed = new DOMParser().parseFromString(await page.text(), 'text/html');
+            const fresh = parsed.querySelector(refresh);
+
+            if (fresh) {
+                node.innerHTML = fresh.innerHTML;
+                window.chikaraInitTables?.(node);
+            }
+        }
+
+        closeChikaraModal(form);
+
+        return;
+    }
+
+    closeChikaraModal(form);
+}
+
+function closeChikaraModal(form) {
+    const modal = form.closest('.modal');
+
+    if (!modal) {
+        return;
+    }
+
+    Modal.getOrCreateInstance(modal).hide();
+}
