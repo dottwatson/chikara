@@ -287,10 +287,10 @@ abstract class EntityController
      * Return a route URL when the route exists.
      *
      * @param  string  $action  Route suffix.
-     * @param  bool  $id  True to append an __ID__ token. Defaults to false.
+     * @param  bool|string  $id  False omits the id. True appends an __ID__ token. A string is that record id.
      * @return string|null The URL, or null when the named route is not registered.
      */
-    protected function screenUrl(string $action, bool $id = false): ?string
+    protected function screenUrl(string $action, bool|string $id = false): ?string
     {
         $name = $this->routeName($action);
 
@@ -298,9 +298,11 @@ abstract class EntityController
             return null;
         }
 
-        return $id
-            ? route($name, ['id' => '__ID__'])
-            : route($name);
+        if ($id === false) {
+            return route($name);
+        }
+
+        return route($name, ['id' => $id === true ? '__ID__' : $id]);
     }
 
     /**

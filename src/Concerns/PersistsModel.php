@@ -6,6 +6,7 @@ use Chikara\Entities\EntityBlueprintAttribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\InputBag;
 
 /**
  * Shared write used by create and update.
@@ -39,7 +40,7 @@ trait PersistsModel
     /**
      * Validate and save one attribute.
      *
-     * @param  Request  $request  The original request. A copy is validated with this attribute set to $value.
+     * @param  Request  $request  The original request. A copy is validated with this attribute set to $value. On a JSON request the JSON payload is replaced too, because all() reads that payload instead of the parameter bag.
      * @param  Model  $model  The row to update.
      * @param  EntityBlueprintAttribute  $attribute  The only attribute validated and written.
      * @param  mixed  $value  Submitted value. An empty string becomes null.
@@ -50,9 +51,14 @@ trait PersistsModel
             $value = null;
         }
 
-        $cell = $request->duplicate(null, array_merge($request->all(), [
+        $payload = array_merge($request->all(), [
             $attribute->name => $value,
-        ]));
+        ]);
+        $cell = $request->duplicate(null, $payload);
+
+        if ($cell->isJson()) {
+            $cell->setJson(new InputBag($payload));
+        }
 
         $this->writeModel(
             $model,

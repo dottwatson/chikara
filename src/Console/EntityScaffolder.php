@@ -11,7 +11,9 @@ use RuntimeException;
  * The constructor stores the table, class name, slug, operations, and column descriptions. The
  * public generators return model, definition, index, form, show, delete, and controller source.
  * files() maps each of those to an application path. patchRoutes() and patchMenu() return edited
- * copies of the route and menu files and do not write them.
+ * copies of the route and menu files and do not write them. syncRoutes() and syncMenu() make an
+ * existing block match the selected operations: missing routes and menu children are added, and
+ * generated routes and children that were not selected are removed.
  */
 class EntityScaffolder
 {
@@ -730,6 +732,26 @@ PHP);
     }
 
     /**
+     * List every operation class and controller this entity can have.
+     *
+     * The list does not depend on the selected operations. It covers Index, Create, Edit, Show, and
+     * Delete, each with its controller.
+     *
+     * @return list<string> Absolute paths.
+     */
+    public function operationPaths(): array
+    {
+        $paths = [];
+
+        foreach (['Index', 'Create', 'Edit', 'Show', 'Delete'] as $name) {
+            $paths[] = app_path('Entities/'.$this->class.'/'.$name.'.php');
+            $paths[] = app_path('Http/Controllers/Entities/'.$this->class.'/'.$this->class.$name.'Controller.php');
+        }
+
+        return $paths;
+    }
+
+    /**
      * Build one operation controller source file for each selected endpoint.
      *
      * Each controller imports the entity class and EntityController. Create, Edit, Delete, and Show
@@ -906,7 +928,7 @@ PHP,
             'title' => $this->screen()->singular(),
             'model' => $this->find($id),
             'fields' => $definition->getShowDefinition()->fields(),
-            'editUrl' => $this->permitted('edit') ? route($this->routeName('edit'), ['id' => $id]) : null,
+            'editUrl' => $this->permitted('edit') ? $this->screenUrl('edit', $id) : null,
             'backUrl' => (string) $this->screenUrl('index'),
         ]);
     }
@@ -1029,6 +1051,272 @@ PHP;
         }
 
         return substr($source, 0, $close).$block."\n".substr($source, $close);
+    }
+
+    /**
+     * Add the controller imports and routes that the slug's existing block does not register.
+     *
+     * A missing controller use is placed after the last use of this entity's controllers, or after
+     * the namespace line when none of those uses exist. The route statements come from
+     * EntityRoutes::integrate(). A source without this slug's route markers is returned with the
+     * imports added and no route statements.
+     *
+     * @param  string  $source  Current contents of routes/chikara.php.
+     * @return string Source with the missing imports and routes inserted.
+     */
+    public function integrateRoutes(string $source): string
+    {
+        foreach ($this->endpointNames() as $name) {
+            $use = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\'.$this->class.$name.'Controller;';
+            $source = $this->insertControllerUse($source, $use);
+        }
+
+        return EntityRoutes::integrate($source, $this->slug, $this->class, $this->list, $this->operations, $this->softDeletes);
+    }
+
+    /**
+     * Make the route file match the selected list and operations.
+     *
+     * When the slug has no begin marker, the whole block is inserted. When the marker exists, generated
+     * routes that are no longer selected are removed and the missing ones are inserted. A block that
+     * loses every route, and whose selection is empty, is removed with its markers. Controller imports
+     * that no longer appear in the file are removed. Custom route names inside the block stay.
+     *
+     * @param  string  $source  Current contents of routes/chikara.php.
+     * @return string Source that registers the selected operations.
+     */
+    public function syncRoutes(string $source): string
+    {
+        $marker = "// @chikara:begin {$this->slug} ";
+
+        if (! str_contains($source, $marker)) {
+            if (! $this->list && $this->operations === []) {
+                return $source;
+            }
+
+            return $this->patchRoutes($source);
+        }
+
+        $source = EntityRoutes::withdraw($source, $this->slug, $this->list, $this->operations);
+
+        if (! $this->list && $this->operations === [] && ! EntityRoutes::blockHasRoute($source, $this->slug)) {
+            $source = EntityRoutes::strip($source, $this->slug);
+        }
+
+        $source = $this->pruneControllerUses($source);
+
+        if (! str_contains($source, $marker)) {
+            return $source;
+        }
+
+        return $this->integrateRoutes($source);
+    }
+
+    /**
+     * Add the Elenco and Aggiungi children that the slug's menu block does not already list.
+     *
+     * Index is added when the list is enabled. Create is added when that operation is selected, with
+     * order 2 when the list entry is present and order 1 otherwise. A source without this slug's
+     * menu markers, or without a children list, is returned unchanged.
+     *
+     * @param  string  $source  Current contents of config/menu/top.php.
+     * @return string Source with the missing children inserted.
+     */
+    public function integrateMenu(string $source): string
+    {
+        $begin = "// @chikara:menu-begin {$this->slug}";
+        $end = "// @chikara:menu-end {$this->slug}";
+        $start = strpos($source, $begin);
+        $finish = strpos($source, $end);
+
+        if ($start === false || $finish === false || $finish < $start) {
+            return $source;
+        }
+
+        $block = substr($source, $start, $finish - $start);
+        $screen = '\\'.$this->namespace.'\\Entities\\'.$this->class.'Entity::class';
+        $hasIndex = str_contains($block, "'action' => 'index'");
+        $lines = [];
+
+        if ($this->list && ! $hasIndex) {
+            $lines[] = "            ['screen' => {$screen}, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],";
+        }
+
+        if ($this->has('create') && ! str_contains($block, "'action' => 'create'")) {
+            $order = ($this->list || $hasIndex) ? 2 : 1;
+            $lines[] = "            ['screen' => {$screen}, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'order' => {$order}],";
+        }
+
+        if ($lines === []) {
+            return $source;
+        }
+
+        $children = strpos($source, '        ],', $start);
+
+        if ($children === false || $children > $finish) {
+            return $source;
+        }
+
+        return substr($source, 0, $children).implode("\n", $lines)."\n".substr($source, $children);
+    }
+
+    /**
+     * Make the menu block match the selected list and create operation.
+     *
+     * Elenco is removed when the list is off and Aggiungi is removed when create is off. A missing
+     * child is then inserted. When neither child is selected and the block has no other child, the
+     * marked block is removed. When the markers are absent and a child is selected, the block is
+     * inserted. An empty menu file in that case throws RuntimeException.
+     *
+     * @param  string  $source  Current contents of config/menu/top.php.
+     * @return string Source whose menu matches the selection.
+     */
+    public function syncMenu(string $source): string
+    {
+        $begin = "// @chikara:menu-begin {$this->slug}";
+
+        if (! str_contains($source, $begin)) {
+            if (! $this->list && ! $this->has('create')) {
+                return $source;
+            }
+
+            if (trim($source) === '') {
+                throw new RuntimeException('Manca config/menu/top.php.');
+            }
+
+            return $this->patchMenu($source);
+        }
+
+        $source = $this->withoutMenuChildren($source);
+        $block = $this->menuSlice($source);
+
+        if (! $this->list && ! $this->has('create') && ! str_contains($block, "'action' =>")) {
+            return $this->stripMenu($source);
+        }
+
+        return $this->integrateMenu($source);
+    }
+
+    /**
+     * Remove the Elenco and Aggiungi lines that the selection no longer includes.
+     *
+     * Lines outside this slug's menu markers are left in place.
+     *
+     * @param  string  $source  Menu file contents.
+     * @return string Source without the dropped children.
+     */
+    private function withoutMenuChildren(string $source): string
+    {
+        $begin = "// @chikara:menu-begin {$this->slug}";
+        $end = "// @chikara:menu-end {$this->slug}";
+        $start = strpos($source, $begin);
+        $finish = strpos($source, $end);
+
+        if ($start === false || $finish === false || $finish < $start) {
+            return $source;
+        }
+
+        $block = substr($source, $start, $finish - $start);
+
+        if (! $this->list) {
+            $block = (string) preg_replace("/^.*'action' => 'index'.*\n/m", '', $block);
+        }
+
+        if (! $this->has('create')) {
+            $block = (string) preg_replace("/^.*'action' => 'create'.*\n/m", '', $block);
+        }
+
+        return substr($source, 0, $start).$block.substr($source, $finish);
+    }
+
+    /**
+     * Return the text between this slug's menu markers.
+     *
+     * @param  string  $source  Menu file contents.
+     * @return string The marked text, or an empty string when a marker is missing.
+     */
+    private function menuSlice(string $source): string
+    {
+        $begin = "// @chikara:menu-begin {$this->slug}";
+        $end = "// @chikara:menu-end {$this->slug}";
+        $start = strpos($source, $begin);
+        $finish = strpos($source, $end);
+
+        if ($start === false || $finish === false || $finish < $start) {
+            return '';
+        }
+
+        return substr($source, $start, $finish - $start);
+    }
+
+    /**
+     * Remove this slug's menu markers and the element between them.
+     *
+     * @param  string  $source  Menu file contents.
+     * @return string Source without that marked block.
+     */
+    private function stripMenu(string $source): string
+    {
+        $pattern = '/^[ \t]*\/\/ @chikara:menu-begin '.preg_quote($this->slug, '/').'[ \t]*\n.*?^[ \t]*\/\/ @chikara:menu-end '.preg_quote($this->slug, '/').'[ \t]*\n?/ms';
+
+        return (string) preg_replace($pattern, '', $source, 1);
+    }
+
+    /**
+     * Insert one controller use beside the uses this entity already has.
+     *
+     * When the statement is already present the source is returned unchanged. Otherwise it is placed
+     * after the last use of this entity's controllers. When that entity has no use yet, the statement
+     * is inserted with insertUse().
+     *
+     * @param  string  $source  PHP file contents.
+     * @param  string  $use  A complete use statement, without a trailing newline.
+     * @return string Source with the use line present.
+     */
+    private function insertControllerUse(string $source, string $use): string
+    {
+        if (str_contains($source, $use)) {
+            return $source;
+        }
+
+        $prefix = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\';
+        $last = strrpos($source, $prefix);
+
+        if ($last === false) {
+            return $this->insertUse($source, $use);
+        }
+
+        $lineEnd = strpos($source, "\n", $last);
+
+        if ($lineEnd === false) {
+            return $source."\n".$use."\n";
+        }
+
+        return substr($source, 0, $lineEnd + 1).$use."\n".substr($source, $lineEnd + 1);
+    }
+
+    /**
+     * Remove controller imports that the route file no longer references.
+     *
+     * Index, Create, Edit, Delete, and Show are checked. A use stays when the controller short name
+     * still appears as a ::class reference or before a dot.
+     *
+     * @param  string  $source  Route file contents.
+     * @return string Source without the unused imports.
+     */
+    private function pruneControllerUses(string $source): string
+    {
+        foreach (['Index', 'Create', 'Edit', 'Delete', 'Show'] as $name) {
+            $short = $this->class.$name.'Controller';
+
+            if (str_contains($source, $short.'::class') || str_contains($source, $short.'.')) {
+                continue;
+            }
+
+            $source = (string) preg_replace('/^use [^;]*\\\\'.$short.';\n/m', '', $source);
+        }
+
+        return $source;
     }
 
     /**

@@ -13,9 +13,10 @@ use function Laravel\Prompts\multiselect;
  * Artisan command chikara:entity.
  *
  * Asks for a table, an entity name, a slug, whether a list is required, and which CRUD operations
- * to generate. It then writes the scaffold from EntityScaffolder and patches routes/chikara.php
- * and config/menu/top.php. Existing class files are left untouched unless --force is confirmed. Route
- * and menu blocks that already exist for the slug are not rewritten.
+ * to generate. When the slug already has a route block or operation files, the list and the
+ * operations that are present start selected. The command then writes what was added and removes
+ * what was deselected. Existing class files that stay selected are left untouched unless --force
+ * is confirmed. The model, the entity class, and the definition are not removed.
  */
 class EntityCommand extends Command
 {
@@ -38,18 +39,25 @@ class EntityCommand extends Command
      *
      * Returns FAILURE when the database has no tables, when neither a list nor an operation was
      * chosen, when the user declines a --force overwrite, or when patching throws RuntimeException.
-     * Choosing any operation turns the list on. A deleted_at column enables soft deletes. The primary
+     * Choosing any operation for a new entity turns the list on. Declining a removal also returns
+     * FAILURE. A deleted_at column enables soft deletes. The primary
      * column is left out of the fields. When that column is seen, incrementing is taken from its
      * auto_increment flag, and primaryKind is string for varchar, char, text, tinytext, mediumtext,
      * and longtext, otherwise integer. created_at, updated_at, and deleted_at are also left out of the
      * fields. A column that ColumnField::interpret() cannot map is reported and skipped. Only a
      * single-column foreign key is stored on the field. When both created_at and updated_at exist, the
      * model uses timestamps and the separate timestamp-column list is cleared; a single one of those
-     * names is passed through instead. Existing targets are listed and kept unless --force is set and
-     * the overwrite is confirmed. Routes are rewritten only when the file contains neither the begin
-     * marker followed by this slug and a space nor the route-name prefix chikara.{slug}. The menu is
-     * rewritten only when its begin marker for the slug is absent. Those markers are left in place
-     * even with --force. When the menu marker is absent and config/menu/top.php is missing or empty,
+     * names is passed through instead. An existing slug reads its route block and operation files, then
+     * asks for the list and the operations with those values already selected. Deselected operations
+     * are removed after confirmation: their generated routes, menu children, classes, and controllers.
+     * Custom route lines stay. The model, the entity class, and the definition stay. A selection that
+     * matches the installed entity and has no missing file stops without writing, unless --force is
+     * set. Existing targets that remain selected are kept unless --force is set and the overwrite is
+     * confirmed. A new slug gets its route block inserted. An existing block is updated to the
+     * selection. The menu is inserted when its marker is absent and a child is selected, and an
+     * existing menu loses the children that were deselected. The markers of a block that still has a
+     * route or a child stay even with --force. When a new menu is required and config/menu/top.php is
+     * missing or empty,
      * patching throws before the menu is changed. Each mapped column is then printed with its Italian
      * kind label.
      *
@@ -65,21 +73,38 @@ class EntityCommand extends Command
 
         $name = $this->askEntityName();
         $slug = $this->askSlug();
-        $list = $this->confirm('Serve la lista?');
-        $operations = $this->askOperations();
+        $routesPath = base_path('routes/chikara.php');
+        $menuPath = config_path('menu/top.php');
+        $routes = (string) file_get_contents($routesPath);
+        $menu = is_file($menuPath) ? (string) file_get_contents($menuPath) : '';
+        $found = EntityRoutes::current($routes, $slug);
+        $class = Str::studly($name);
+        $foundClass = is_array($found) ? $found['class'] : null;
 
-        if (! $list && $operations === []) {
+        if (is_string($foundClass) && $foundClass !== $class) {
+            $this->components->warn('Lo slug '.$slug.' appartiene a '.$foundClass.'. Uso quella classe.');
+            $class = $foundClass;
+        }
+
+        $installed = $this->installed($class, $found, $menu, $slug);
+
+        if ($installed['exists']) {
+            $this->components->info('Entity '.$slug.' già presente. Le operazioni attive partono selezionate.');
+        }
+
+        $list = $this->confirm($installed['exists'] ? 'Tengo la lista?' : 'Serve la lista?', $installed['list']);
+        $operations = $this->askOperations($installed['operations']);
+
+        if (! $installed['exists'] && ! $list && $operations === []) {
             $this->components->error('Niente da creare: servono la lista, oppure scheda, crea, modifica o cancella.');
 
             return self::FAILURE;
         }
 
-        if ($operations !== [] && ! $list) {
+        if (! $installed['exists'] && $operations !== [] && ! $list) {
             $this->components->warn('Scheda, form e cancellazione tornano all\'elenco, quindi creo anche la lista.');
             $list = true;
         }
-
-        $class = Str::studly($name);
         $namespace = $this->appNamespace();
         $primary = $this->primaryColumn($table);
         $softDeletes = false;
@@ -172,14 +197,38 @@ class EntityCommand extends Command
         $force = (bool) $this->option('force');
         $targets = $scaffolder->files();
         $existing = [];
+        $missing = false;
 
         foreach (array_keys($targets) as $path) {
             if (is_file($path)) {
                 $existing[] = $path;
+            } else {
+                $missing = true;
             }
         }
 
-        if ($existing !== [] && ! $force) {
+        $discard = array_values(array_filter(
+            $scaffolder->operationPaths(),
+            fn (string $path): bool => ! isset($targets[$path]) && is_file($path),
+        ));
+        $adding = array_values(array_diff($operations, $installed['operations']));
+        $removing = array_values(array_diff($installed['operations'], $operations));
+
+        if ($installed['exists']) {
+            $this->reportDiff($list, $installed['list'], $operations, $installed['operations'], $adding, $removing, $discard);
+        }
+
+        if (($removing !== [] || ($installed['list'] && ! $list) || $discard !== []) && ! $this->confirm('Confermi queste rimozioni?', false)) {
+            return self::FAILURE;
+        }
+
+        if ($installed['exists'] && $adding === [] && $removing === [] && $list === $installed['list'] && ! $missing && $discard === [] && ! $force) {
+            $this->components->info('Nessuna differenza.');
+
+            return self::SUCCESS;
+        }
+
+        if ($existing !== [] && ! $force && ! $installed['exists']) {
             foreach ($existing as $path) {
                 $this->components->twoColumnDetail('Già presente', $this->relative($path));
             }
@@ -188,7 +237,7 @@ class EntityCommand extends Command
         }
 
         if ($existing !== [] && $force) {
-            $this->components->warn('--force sovrascrive tutto il lavoro già fatto su questa entity.');
+            $this->components->warn('--force sovrascrive tutto il lavoro già fatto sui file che restano.');
 
             foreach ($existing as $path) {
                 $this->components->twoColumnDetail('Sovrascrivo', $this->relative($path));
@@ -199,31 +248,22 @@ class EntityCommand extends Command
             }
         }
 
-        $routesPath = base_path('routes/chikara.php');
-        $menuPath = config_path('menu/top.php');
-        $routes = (string) file_get_contents($routesPath);
-        $menu = is_file($menuPath) ? (string) file_get_contents($menuPath) : '';
-        $routesPresent = str_contains($routes, "@chikara:begin {$slug} ") || str_contains($routes, "chikara.{$slug}.");
+        $routesPresent = str_contains($routes, "@chikara:begin {$slug} ");
         $menuPresent = str_contains($menu, "@chikara:menu-begin {$slug}");
+        $routesChanged = false;
+        $menuChanged = false;
 
-        if (! $routesPresent || ! $menuPresent) {
-            try {
-                if (! $routesPresent) {
-                    $routes = $scaffolder->patchRoutes($routes);
-                }
+        try {
+            $syncedRoutes = $scaffolder->syncRoutes($routes);
+            $routesChanged = $syncedRoutes !== $routes;
+            $routes = $syncedRoutes;
+            $syncedMenu = $scaffolder->syncMenu($menu);
+            $menuChanged = $syncedMenu !== $menu;
+            $menu = $syncedMenu;
+        } catch (RuntimeException $exception) {
+            $this->components->error($exception->getMessage());
 
-                if (! $menuPresent) {
-                    if ($menu === '') {
-                        throw new RuntimeException('Manca config/menu/top.php.');
-                    }
-
-                    $menu = $scaffolder->patchMenu($menu);
-                }
-            } catch (RuntimeException $exception) {
-                $this->components->error($exception->getMessage());
-
-                return self::FAILURE;
-            }
+            return self::FAILURE;
         }
 
         foreach ($targets as $path => $contents) {
@@ -241,16 +281,27 @@ class EntityCommand extends Command
             $this->components->twoColumnDetail($force && in_array($path, $existing, true) ? 'Sovrascritto' : 'File', $this->relative($path));
         }
 
-        if (! $routesPresent) {
+        foreach ($discard as $path) {
+            unlink($path);
+            $this->components->twoColumnDetail('Rimosso', $this->relative($path));
+            $directory = dirname($path);
+            $left = array_diff(scandir($directory) ?: [], ['.', '..']);
+
+            if ($left === []) {
+                rmdir($directory);
+            }
+        }
+
+        if ($routesChanged) {
             file_put_contents($routesPath, $routes);
-            $this->components->twoColumnDetail('Rotte', 'routes/chikara.php');
+            $this->components->twoColumnDetail('Rotte', $routesPresent ? 'aggiornate' : 'routes/chikara.php');
         } else {
             $this->components->twoColumnDetail('Rotte', 'già presenti');
         }
 
-        if (! $menuPresent) {
+        if ($menuChanged) {
             file_put_contents($menuPath, $menu);
-            $this->components->twoColumnDetail('Menu', 'config/menu/top.php');
+            $this->components->twoColumnDetail('Menu', $menuPresent ? 'aggiornato' : 'config/menu/top.php');
         } else {
             $this->components->twoColumnDetail('Menu', 'già presente');
         }
@@ -344,21 +395,132 @@ class EntityCommand extends Command
     }
 
     /**
+     * Read the list and the operations this class already has.
+     *
+     * Routes in the marked block count. Index, Show, Edit, and Delete files count too. Create counts
+     * only from its controller, because the show page reuses Create.php. The entity exists when that
+     * block, the menu marker, the model, the entity class, the definition, or one of those files is
+     * present.
+     *
+     * @param  array{class: string|null, list: bool, operations: list<string>}|null  $found  Result of EntityRoutes::current(), or null when the slug has no route block.
+     * @param  string  $menu  Current contents of config/menu/top.php, or an empty string when the file is missing.
+     * @param  string  $slug  Screen slug.
+     * @return array{exists: bool, list: bool, operations: list<string>} operations follows Scheda, Crea, Modifica, Cancella.
+     */
+    private function installed(string $class, ?array $found, string $menu, string $slug): array
+    {
+        $list = is_array($found) && $found['list'];
+        $operations = is_array($found) ? $found['operations'] : [];
+
+        if ($this->operationFileExists($class, 'Index')) {
+            $list = true;
+        }
+
+        foreach (['show' => 'Show', 'create' => 'Create', 'update' => 'Edit', 'delete' => 'Delete'] as $operation => $name) {
+            if (in_array($operation, $operations, true)) {
+                continue;
+            }
+
+            $controller = app_path('Http/Controllers/Entities/'.$class.'/'.$class.$name.'Controller.php');
+            $classFile = $operation === 'create' ? null : app_path('Entities/'.$class.'/'.$name.'.php');
+
+            if (is_file($controller) || ($classFile !== null && is_file($classFile))) {
+                $operations[] = $operation;
+            }
+        }
+
+        $ordered = [];
+
+        foreach (array_keys(self::OPERATIONS) as $operation) {
+            if (in_array($operation, $operations, true)) {
+                $ordered[] = $operation;
+            }
+        }
+
+        $exists = $found !== null
+            || $list
+            || $ordered !== []
+            || is_file(app_path('Models/'.$class.'.php'))
+            || is_file(app_path('Entities/'.$class.'Entity.php'))
+            || is_file(app_path('Entities/'.$class.'/Definition.php'))
+            || str_contains($menu, "@chikara:menu-begin {$slug}");
+
+        return [
+            'exists' => $exists,
+            'list' => $list,
+            'operations' => $ordered,
+        ];
+    }
+
+    /**
+     * Tell the user which operations stay, which are added, and which are removed.
+     *
+     * @param  bool  $list  True when the user kept the list.
+     * @param  bool  $hadList  True when the entity already had a list.
+     * @param  list<string>  $operations  Operations the user selected.
+     * @param  list<string>  $installed  Operations the entity already had.
+     * @param  list<string>  $adding  Selected operations that were not installed.
+     * @param  list<string>  $removing  Installed operations that were not selected.
+     * @param  list<string>  $discard  Absolute paths of operation files that will be deleted.
+     */
+    private function reportDiff(bool $list, bool $hadList, array $operations, array $installed, array $adding, array $removing, array $discard): void
+    {
+        if ($list && $hadList) {
+            $this->components->twoColumnDetail('Resta', 'Lista');
+        } elseif ($list) {
+            $this->components->twoColumnDetail('Aggiungo', 'Lista');
+        } elseif ($hadList) {
+            $this->components->twoColumnDetail('Rimuovo', 'Lista');
+        }
+
+        foreach (self::OPERATIONS as $operation => $label) {
+            if (in_array($operation, $operations, true) && in_array($operation, $installed, true)) {
+                $this->components->twoColumnDetail('Resta', $label);
+            } elseif (in_array($operation, $adding, true)) {
+                $this->components->twoColumnDetail('Aggiungo', $label);
+            } elseif (in_array($operation, $removing, true)) {
+                $this->components->twoColumnDetail('Rimuovo', $label);
+            }
+        }
+
+        foreach ($discard as $path) {
+            $this->components->twoColumnDetail('Rimuovo', $this->relative($path));
+        }
+    }
+
+    /**
+     * Report whether an operation class or its controller is already on disk.
+     *
+     * @param  string  $class  Entity class prefix.
+     * @param  string  $name  Operation suffix, such as Index or Edit.
+     * @return bool True when either file exists.
+     */
+    private function operationFileExists(string $class, string $name): bool
+    {
+        return is_file(app_path('Entities/'.$class.'/'.$name.'.php'))
+            || is_file(app_path('Http/Controllers/Entities/'.$class.'/'.$class.$name.'Controller.php'));
+    }
+
+    /**
      * Ask which CRUD operations to generate.
      *
      * The choices are show, create, update, and delete, labeled Scheda, Crea, Modifica, and Cancella.
-     * The prompt is not required, so an empty selection is returned. The result follows the order of
-     * those four keys, not the order of the selection.
+     * Values in $preselected start checked. The prompt is not required, so an empty selection is
+     * returned. The result follows the order of those four keys, not the order of the selection.
      *
+     * @param  list<string>  $preselected  Operation names to check before the user answers.
      * @return list<string> The selected operation names.
      */
-    private function askOperations(): array
+    private function askOperations(array $preselected = []): array
     {
         $selected = multiselect(
             label: 'Cosa serve del CRUD?',
             options: self::OPERATIONS,
+            default: array_values(array_intersect($preselected, array_keys(self::OPERATIONS))),
             required: false,
-            hint: 'Spazio seleziona, invio conferma. Senza scelte non creo il CRUD.',
+            hint: $preselected === []
+                ? 'Spazio seleziona, invio conferma. Senza scelte non creo il CRUD.'
+                : 'Le voci selezionate ci sono già. Togli la spunta per rimuoverle.',
         );
 
         $operations = [];
