@@ -13,9 +13,8 @@ class {{ name }} extends {{ parent }}
     public function scheme(): array
     {
         $scheme = $this->definition()->scheme();
-
-        return [
+        $attributes = [];
 {{ attributes }}
-        ];
+        return $attributes;
     }
 }

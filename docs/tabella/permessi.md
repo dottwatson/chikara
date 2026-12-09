@@ -19,7 +19,7 @@ Senza Spatie, `$user->can()` può mancare: le operazioni entity restano negate p
 
 La Screen concreta estende `Chikara\Http\Entities\EntityScreen`. Metodi disponibili: `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canDelete`, `canSoftDelete(?Authenticatable $user): bool`.
 
-Default: `permissionName($operation)` restituisce `{slug}_entity_` + operazione in snake (`soft_delete` per `softDelete`); il metodo `can*` controlla `$user !== null && $user->can(nome)`. Ospite o utente senza permesso: `false`.
+Default: `permissionName($operation)` restituisce `{slug}_entity_` + operazione in snake (`soft_delete` per `softDelete`); il metodo `can*` controlla `$user !== null && $user->can(nome)`. Ospite o utente senza permesso: `false`. Un ruolo di `config('chikara.superadmin_roles')` (di partenza `developer`) passa il controllo prima del permesso. Lo stesso ruolo passa una colonna e una voce di menu che chiedono un altro ruolo o un altro permesso. Il pacchetto non crea quel ruolo.
 
 | Coppia | Comportamento default |
 | --- | --- |

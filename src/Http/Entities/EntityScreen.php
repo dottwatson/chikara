@@ -2,6 +2,7 @@
 
 namespace Chikara\Http\Entities;
 
+use Chikara\Support\Superadmin;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 
@@ -9,7 +10,8 @@ use Illuminate\Support\Str;
  * Base class of an application screen. It adds one authorization method per operation.
  *
  * Each can*() asks the user for {slug}_entity_{operation}. The operation is snake-cased, so
- * softDelete becomes soft_delete. No user, or a user without the permission, is a denial.
+ * softDelete becomes soft_delete. A user who holds a role from config('chikara.superadmin_roles')
+ * passes every operation. No user, or a user without that role and without the permission, is a denial.
  * canStore() delegates to canCreate() and canUpdate() delegates to canEdit(), so saving uses the
  * same permission as opening the form unless a screen overrides the method. A screen overrides one
  * method to use a different check or to return true.
@@ -162,10 +164,18 @@ abstract class EntityScreen implements Screen
      *
      * @param  Authenticatable|null  $user  The guard user. Null is always a denial.
      * @param  string  $operation  Operation passed to permissionName().
-     * @return bool True only when $user is present and $user->can() accepts the permission name.
+     * @return bool True when $user holds a superadmin role, or is present and $user->can() accepts the permission name.
      */
     private function granted(?Authenticatable $user, string $operation): bool
     {
-        return $user !== null && $user->can($this->permissionName($operation));
+        if ($user === null) {
+            return false;
+        }
+
+        if (Superadmin::allows($user)) {
+            return true;
+        }
+
+        return $user->can($this->permissionName($operation));
     }
 }

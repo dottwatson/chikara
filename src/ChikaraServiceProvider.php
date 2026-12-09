@@ -18,6 +18,7 @@ use Chikara\Entities\GateAbilityChecker;
 use Chikara\Exceptions\Renderer;
 use Chikara\Http\Entities\Screens;
 use Chikara\Logging\Channel;
+use Chikara\Menu\MenuLoader;
 use Chikara\Menu\MenuRegistry;
 use Chikara\Support\SchemaInspector;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -37,8 +38,8 @@ use Throwable;
  * to GateAbilityChecker, merges config/chikara.php, and builds the Manual. It also flushes the
  * menu. boot() flushes the column cache after migrations, registers the log channel, the views,
  * the translations, the Blade components chikara.table, chikara.action, and chikara.actions, the
- * publish tags, and, in the console, the commands. Exceptions under the panel prefix go through
- * Exceptions\Renderer.
+ * menu from config/menu/top.php and config/menu/sidebar.php, the publish tags, and, in the console,
+ * the commands. Exceptions under the panel prefix go through Exceptions\Renderer.
  */
 class ChikaraServiceProvider extends ServiceProvider
 {
@@ -64,6 +65,8 @@ class ChikaraServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        MenuLoader::fromConfig();
+
         Event::listen(MigrationsEnded::class, function (): void {
             $this->app->make(SchemaInspector::class)->flush();
         });
@@ -104,7 +107,8 @@ class ChikaraServiceProvider extends ServiceProvider
 
         $this->publishes([
             __DIR__.'/../stubs/routes/chikara.php' => base_path('routes/chikara.php'),
-            __DIR__.'/../stubs/routes/menu.php' => base_path('routes/menu.php'),
+            __DIR__.'/../stubs/config/menu/top.php' => config_path('menu/top.php'),
+            __DIR__.'/../stubs/config/menu/sidebar.php' => config_path('menu/sidebar.php'),
         ], 'chikara-routes');
 
         $this->publishes([

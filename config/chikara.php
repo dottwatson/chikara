@@ -1,5 +1,7 @@
 <?php
 
+use Chikara\DataTables\DatatablesAdapter;
+
 return [
 
     'name' => env('APP_NAME', 'Chikara'),
@@ -47,7 +49,7 @@ return [
     | List adapter when the entity does not name its own engine.
     | An index controller may override tableAdapter().
     */
-    'table' => Chikara\DataTables\DatatablesAdapter::class,
+    'table' => DatatablesAdapter::class,
 
     /*
     | Maximum rows on one list page. length=-1 uses this ceiling.
@@ -77,5 +79,12 @@ return [
     | A configured class that does not implement Screen is an error.
     */
     'screens' => null,
+
+    /*
+    | Role names that pass every check in the panel: screens, menu entries, and columns.
+    | The signed-in user must expose hasRole(). The package does not create the role.
+    | An empty list leaves each check on its own permission.
+    */
+    'superadmin_roles' => ['developer'],
 
 ];

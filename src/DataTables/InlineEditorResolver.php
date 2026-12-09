@@ -133,7 +133,7 @@ final class InlineEditorResolver
 
             if ($interpreted !== null) {
                 $type ??= match ($interpreted->kind) {
-                    'money' => 'number',
+                    'decimal' => 'number',
                     'enum' => 'select',
                     'text' => $this->isLongText($schema) ? 'textarea' : 'text',
                     default => $interpreted->kind,

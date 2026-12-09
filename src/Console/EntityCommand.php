@@ -14,7 +14,7 @@ use function Laravel\Prompts\multiselect;
  *
  * Asks for a table, an entity name, a slug, whether a list is required, and which CRUD operations
  * to generate. It then writes the scaffold from EntityScaffolder and patches routes/chikara.php
- * and routes/menu.php. Existing class files are left untouched unless --force is confirmed. Route
+ * and config/menu/top.php. Existing class files are left untouched unless --force is confirmed. Route
  * and menu blocks that already exist for the slug are not rewritten.
  */
 class EntityCommand extends Command
@@ -49,7 +49,7 @@ class EntityCommand extends Command
      * the overwrite is confirmed. Routes are rewritten only when the file contains neither the begin
      * marker followed by this slug and a space nor the route-name prefix chikara.{slug}. The menu is
      * rewritten only when its begin marker for the slug is absent. Those markers are left in place
-     * even with --force. When the menu marker is absent and routes/menu.php is missing or empty,
+     * even with --force. When the menu marker is absent and config/menu/top.php is missing or empty,
      * patching throws before the menu is changed. Each mapped column is then printed with its Italian
      * kind label.
      *
@@ -136,6 +136,20 @@ class EntityCommand extends Command
             $timestampColumns = [];
         }
 
+        $relationLabels = [];
+
+        foreach ($columns as $column) {
+            if ($column->foreignTable === null) {
+                continue;
+            }
+
+            $label = $this->foreignLabel($column->foreignTable);
+
+            if (is_string($label)) {
+                $relationLabels[$column->name] = $label;
+            }
+        }
+
         $scaffolder = new EntityScaffolder(
             $namespace,
             $table,
@@ -152,6 +166,7 @@ class EntityCommand extends Command
             $timestamps,
             $timestampColumns,
             $primaryKind,
+            $relationLabels,
         );
 
         $force = (bool) $this->option('force');
@@ -185,7 +200,7 @@ class EntityCommand extends Command
         }
 
         $routesPath = base_path('routes/chikara.php');
-        $menuPath = base_path('routes/menu.php');
+        $menuPath = config_path('menu/top.php');
         $routes = (string) file_get_contents($routesPath);
         $menu = is_file($menuPath) ? (string) file_get_contents($menuPath) : '';
         $routesPresent = str_contains($routes, "@chikara:begin {$slug} ") || str_contains($routes, "chikara.{$slug}.");
@@ -199,7 +214,7 @@ class EntityCommand extends Command
 
                 if (! $menuPresent) {
                     if ($menu === '') {
-                        throw new RuntimeException('Manca routes/menu.php.');
+                        throw new RuntimeException('Manca config/menu/top.php.');
                     }
 
                     $menu = $scaffolder->patchMenu($menu);
@@ -235,7 +250,7 @@ class EntityCommand extends Command
 
         if (! $menuPresent) {
             file_put_contents($menuPath, $menu);
-            $this->components->twoColumnDetail('Menu', 'routes/menu.php');
+            $this->components->twoColumnDetail('Menu', 'config/menu/top.php');
         } else {
             $this->components->twoColumnDetail('Menu', 'già presente');
         }
@@ -245,6 +260,12 @@ class EntityCommand extends Command
         } else {
             foreach ($columns as $column) {
                 $this->components->twoColumnDetail($column->name, $this->kindLabel($column->kind));
+            }
+
+            $label = ColumnField::labelName($columns);
+
+            if (is_string($label)) {
+                $this->components->twoColumnDetail('Etichetta', $label);
             }
         }
 
@@ -299,9 +320,7 @@ class EntityCommand extends Command
      * count, and each name is padded to the longest name. The rows are separated from the surrounding
      * output by a blank line.
      *
-     * @param list<string> $tables Table names in the order their numbers are assigned. The caller passes a non-empty list.
-     *
-     * @return void
+     * @param  list<string>  $tables  Table names in the order their numbers are assigned. The caller passes a non-empty list.
      */
     private function writeTableGrid(array $tables): void
     {
@@ -427,10 +446,38 @@ class EntityCommand extends Command
     }
 
     /**
+     * Choose the label column of a related table.
+     *
+     * The primary key is left out. The remaining columns go through ColumnField::interpret() and
+     * ColumnField::labelName(). A table with no text column returns null.
+     *
+     * @param  string  $table  Related table name.
+     * @return string|null The label column, or null when none qualifies.
+     */
+    private function foreignLabel(string $table): ?string
+    {
+        $primary = $this->primaryColumn($table);
+        $fields = [];
+
+        foreach (Schema::getColumns($table) as $column) {
+            if ($column['name'] === $primary) {
+                continue;
+            }
+
+            $mapped = ColumnField::interpret($column);
+
+            if ($mapped instanceof ColumnField) {
+                $fields[] = $mapped;
+            }
+        }
+
+        return ColumnField::labelName($fields);
+    }
+
+    /**
      * Return the only column of the first single-column primary index.
      *
-     * @param string $table Table passed to the schema index lookup.
-     *
+     * @param  string  $table  Table passed to the schema index lookup.
      * @return string|null That column name, or null when no primary index has exactly one column.
      */
     private function primaryColumn(string $table): ?string
@@ -447,8 +494,7 @@ class EntityCommand extends Command
     /**
      * Show a path relative to the application base path.
      *
-     * @param string $path Absolute path, usually a file this command wrote or found.
-     *
+     * @param  string  $path  Absolute path, usually a file this command wrote or found.
      * @return string The path after the application base path is removed and one leading slash is stripped.
      */
     private function relative(string $path): string
@@ -459,18 +505,17 @@ class EntityCommand extends Command
     /**
      * Return the Italian label printed beside a mapped column.
      *
-     * number is numero, money is importo, date is data, datetime is data e ora, time is ora, boolean
+     * number is numero, decimal is decimale, date is data, datetime is data e ora, time is ora, boolean
      * is sì/no, and enum is scelta. Every other kind is testo.
      *
-     * @param string $kind Column kind from ColumnField.
-     *
+     * @param  string  $kind  Column kind from ColumnField.
      * @return string The Italian label.
      */
     private function kindLabel(string $kind): string
     {
         return match ($kind) {
             'number' => 'numero',
-            'money' => 'importo',
+            'decimal' => 'decimale',
             'date' => 'data',
             'datetime' => 'data e ora',
             'time' => 'ora',

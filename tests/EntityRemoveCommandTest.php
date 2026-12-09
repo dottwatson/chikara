@@ -20,7 +20,7 @@ class EntityRemoveCommandTest extends TestCase
         parent::setUp();
 
         $routes = base_path('routes/chikara.php');
-        $menu = base_path('routes/menu.php');
+        $menu = config_path('menu/top.php');
         $this->routesExisted = is_file($routes);
         $this->menuExisted = is_file($menu);
         $this->routesBackup = $this->routesExisted ? (string) file_get_contents($routes) : null;
@@ -32,7 +32,7 @@ class EntityRemoveCommandTest extends TestCase
     {
         $this->wipe();
         $this->restore(base_path('routes/chikara.php'), $this->routesBackup, $this->routesExisted);
-        $this->restore(base_path('routes/menu.php'), $this->menuBackup, $this->menuExisted);
+        $this->restore(config_path('menu/top.php'), $this->menuBackup, $this->menuExisted);
 
         parent::tearDown();
     }
@@ -77,7 +77,7 @@ class EntityRemoveCommandTest extends TestCase
         $routes = (string) file_get_contents(base_path('routes/chikara.php'));
         $this->assertStringNotContainsString('@chikara:begin trial', $routes);
         $this->assertStringNotContainsString('TrialIndexController', $routes);
-        $menu = (string) file_get_contents(base_path('routes/menu.php'));
+        $menu = (string) file_get_contents(config_path('menu/top.php'));
         $this->assertStringNotContainsString('@chikara:menu-begin trial', $menu);
         $this->assertStringNotContainsString('TrialEntity', $menu);
     }
@@ -116,7 +116,7 @@ class EntityRemoveCommandTest extends TestCase
 
     public function test_an_unmarked_menu_reference_is_not_rewritten(): void
     {
-        $path = base_path('routes/menu.php');
+        $path = config_path('menu/top.php');
         $before = (string) file_get_contents($path);
         file_put_contents($path, $before."\n// nota TrialEntity\n");
         $marked = (string) file_get_contents($path);
@@ -133,6 +133,7 @@ class EntityRemoveCommandTest extends TestCase
     {
         $block = EntityRoutes::block('trial', 'Trial', true, ['show'], false);
         File::ensureDirectoryExists(base_path('routes'));
+        File::ensureDirectoryExists(config_path('menu'));
         File::ensureDirectoryExists(app_path('Entities/Trial'));
         File::ensureDirectoryExists(app_path('Http/Controllers/Entities/Trial'));
         File::ensureDirectoryExists(app_path('Models'));
@@ -149,19 +150,20 @@ Chikara::routes(function (): void {
 {$block}
 });
 PHP);
-        file_put_contents(base_path('routes/menu.php'), <<<'PHP'
+        file_put_contents(config_path('menu/top.php'), <<<'PHP'
 <?php
 
-use Chikara\Chikara;
-use Chikara\Menu\Menu;
-
-Chikara::menu(function (Menu $menu): void {
+return [
     // @chikara:menu-begin trial
-    $menu->group('Trial', 100)
-        ->position('topbar')
-        ->list(\App\Entities\TrialEntity::class, 'Elenco', 'list', 1);
+    [
+        'label' => 'Trial',
+        'order' => 100,
+        'children' => [
+            ['screen' => \App\Entities\TrialEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],
+        ],
+    ],
     // @chikara:menu-end trial
-});
+];
 PHP);
         file_put_contents(app_path('Entities/TrialEntity.php'), "<?php\n");
         file_put_contents(app_path('Entities/Trial/Definition.php'), "<?php\n");

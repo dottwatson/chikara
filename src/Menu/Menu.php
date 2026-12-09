@@ -5,7 +5,7 @@ namespace Chikara\Menu;
 use Closure;
 
 /**
- * The object handed to the closure in routes/menu.php.
+ * The object handed to the closure passed to Chikara::menu().
  *
  * Every call is forwarded to MenuRegistry. group() starts a labelled group. link() adds an
  * internal entry. external() adds an http or https entry.

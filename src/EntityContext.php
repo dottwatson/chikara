@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Validator;
 
 /**
@@ -58,6 +59,50 @@ abstract class EntityContext
     protected function routeName(string $action): string
     {
         return 'chikara.'.$this->routeSlug().'.'.$action;
+    }
+
+    /**
+     * Resolve one entity route when it is registered.
+     *
+     * @param  string  $action  Route suffix, such as "index" or "edit".
+     * @param  array<string, mixed>  $parameters  Route parameters. Defaults to an empty array.
+     * @return string|null The URL, or null when the route is not registered.
+     */
+    protected function registeredRoute(string $action, array $parameters = []): ?string
+    {
+        $name = $this->routeName($action);
+
+        if (! Route::has($name)) {
+            return null;
+        }
+
+        return route($name, $parameters);
+    }
+
+    /**
+     * Read the return URL chosen by the form.
+     *
+     * after names return_index, return_stay, or return_create. A missing or empty choice falls
+     * back to the return input used by delete. An empty result means the caller uses the index route.
+     *
+     * @param  Request  $request  Request that may carry after, return_{after}, and return.
+     * @return string|null The chosen URL, or null when neither input is a non-empty string.
+     */
+    private function returnTarget(Request $request): ?string
+    {
+        $after = $request->input('after');
+
+        if (is_string($after) && $after !== '') {
+            $chosen = $request->input('return_'.$after);
+
+            if (is_string($chosen) && $chosen !== '') {
+                return $chosen;
+            }
+        }
+
+        $posted = $request->input('return');
+
+        return is_string($posted) && $posted !== '' ? $posted : null;
     }
 
     /**
@@ -126,14 +171,14 @@ abstract class EntityContext
     /**
      * Reject a return URL that is not on this host.
      *
-     * @param  Request  $request  Request that may carry a return input. An empty return is ignored.
-     * @return void Aborts 422 when return is set and is not internal.
+     * @param  Request  $request  Request that may carry after and a return URL. An empty choice is ignored.
+     * @return void Aborts 422 when the chosen URL is set and is not internal.
      */
     protected function guardReturn(Request $request): void
     {
-        $target = $request->input('return');
+        $target = $this->returnTarget($request);
 
-        if (! is_string($target) || $target === '') {
+        if ($target === null) {
             return;
         }
 
@@ -143,14 +188,14 @@ abstract class EntityContext
     /**
      * Redirect to the return URL or back to the list.
      *
-     * @param  Request  $request  Request that may carry a return input.
+     * @param  Request  $request  Request that may carry after and return_* inputs, or a return input.
      * @param  string  $status  Flash message stored as status.
      * @param  Model|null  $model  Saved row. When present, __ID__ in the return URL is replaced with its key. Defaults to null.
      * @return RedirectResponse Redirect to the internal return URL, or to the index route. Aborts 422 when the return URL is not internal.
      */
     protected function redirectTo(Request $request, string $status, ?Model $model = null): RedirectResponse
     {
-        $target = $request->input('return');
+        $target = $this->returnTarget($request);
 
         if (is_string($target) && $target !== '') {
             if ($model instanceof Model) {

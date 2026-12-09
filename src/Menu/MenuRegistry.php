@@ -6,13 +6,13 @@ use Closure;
 use InvalidArgumentException;
 
 /**
- * Stores the menu built from routes/menu.php and returns it sorted for each bar.
+ * Stores the menu and returns it sorted for each bar.
  *
  * flush() drops every placement and clears the menu name recorded on each item. group() reuses a
- * group with the same label. link() and external() add a top-level item that starts on the top bar
- * at order 0. topbarItems() and sidebarItems() return items whose placement is that bar or "both",
- * sorted by order and then by registration sequence. Children of each item are sorted the same
- * way.
+ * group with the same label on the same bar. link() and external() add a top-level item that starts
+ * on the top bar at order 0. topbarItems() and sidebarItems() return items whose placement is that
+ * bar or "both", sorted by order and then by registration sequence. Children of each item are
+ * sorted the same way.
  */
 final class MenuRegistry
 {
@@ -41,21 +41,25 @@ final class MenuRegistry
     /**
      * Return the group for this label, creating it the first time.
      *
-     * @param  string  $label  Group label, also the lookup key.
-     * @param  int  $order  Sort number stored on the item and on its placement.
-     * @return MenuGroup The existing or new group. A new group is placed on the top bar.
+     * @param  string  $label  Group label. Together with $position it is the lookup key.
+     * @param  int  $order  Sort number stored on the item and on its placement. An existing group keeps its order.
+     * @param  string  $position  Bar of a new group: "topbar", "sidebar", or "both". Defaults to "topbar". Any other value throws InvalidArgumentException.
+     * @return MenuGroup The existing or new group.
      */
-    public function group(string $label, int $order): MenuGroup
+    public function group(string $label, int $order, string $position = 'topbar'): MenuGroup
     {
-        if (isset($this->groups[$label])) {
-            return $this->groups[$label];
+        $position = MenuLink::named($position);
+        $key = $position."\0".$label;
+
+        if (isset($this->groups[$key])) {
+            return $this->groups[$key];
         }
 
         $item = MenuItem::make($label);
         $item->order = $order;
-        $placement = $this->place($item, 'topbar', $order);
+        $placement = $this->place($item, $position, $order);
         $group = new MenuGroup($item, $placement);
-        $this->groups[$label] = $group;
+        $this->groups[$key] = $group;
 
         return $group;
     }

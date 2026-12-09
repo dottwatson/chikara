@@ -5,9 +5,9 @@ namespace Chikara\Install;
 /**
  * Paths and route-file edits used by chikara:install.
  *
- * The stubs live in the package stubs/routes directory. withWebRequire() appends a require for
- * routes/chikara.php and routes/menu.php when the web routes file does not already mention those
- * names.
+ * The route stub lives in stubs/routes. The menu stubs live in stubs/config/menu. withWebRequire()
+ * appends a require for routes/chikara.php when the web routes file does not already mention it.
+ * The menu is configuration and is not required from the routes file.
  */
 class Installer
 {
@@ -24,15 +24,34 @@ class Installer
     }
 
     /**
-     * Read the menu stub.
+     * Read the top-bar menu stub.
      *
-     * @return string Contents of stubs/routes/menu.php.
+     * @return string Contents of stubs/config/menu/top.php.
      */
-    public function menuStub(): string
+    public function topStub(): string
     {
-        $stub = dirname(__DIR__, 2).'/stubs/routes/menu.php';
+        return $this->stub('config/menu/top.php');
+    }
 
-        return (string) file_get_contents($stub);
+    /**
+     * Read the side-bar menu stub.
+     *
+     * @return string Contents of stubs/config/menu/sidebar.php.
+     */
+    public function sidebarStub(): string
+    {
+        return $this->stub('config/menu/sidebar.php');
+    }
+
+    /**
+     * Read one package stub.
+     *
+     * @param  string  $path  Path inside the stubs directory.
+     * @return string The stub contents.
+     */
+    private function stub(string $path): string
+    {
+        return (string) file_get_contents(dirname(__DIR__, 2).'/stubs/'.$path);
     }
 
     /**
@@ -67,30 +86,15 @@ class Installer
     }
 
     /**
-     * Detect an existing require of the menu file.
+     * Append the panel route require when it is missing.
      *
      * @param  string  $contents  Current contents of routes/web.php.
-     * @return bool True when the contents mention menu.php.
-     */
-    public function loadsMenu(string $contents): bool
-    {
-        return str_contains($contents, 'menu.php');
-    }
-
-    /**
-     * Append the missing route requires.
-     *
-     * @param  string  $contents  Current contents of routes/web.php.
-     * @return string The same contents, plus a require of chikara.php and then menu.php for each file that was not already mentioned.
+     * @return string The same contents, plus a require of chikara.php when that file was not already mentioned.
      */
     public function withWebRequire(string $contents): string
     {
         if (! $this->loadsPanel($contents)) {
             $contents = rtrim($contents, "\r\n")."\n\nrequire __DIR__.'/chikara.php';\n";
-        }
-
-        if (! $this->loadsMenu($contents)) {
-            $contents = rtrim($contents, "\r\n")."\nrequire __DIR__.'/menu.php';\n";
         }
 
         return $contents;

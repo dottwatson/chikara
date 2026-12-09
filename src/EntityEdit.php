@@ -90,15 +90,30 @@ abstract class EntityEdit extends EntityContext
     /**
      * URLs the form can send the user back to.
      *
+     * A key is included only when that route is registered.
+     *
      * @param  string  $id  Primary key used in the stay URL.
-     * @return array<string, string> index, stay, and create.
+     * @return array<string, string> Present keys among index, stay, and create.
      */
     protected function formReturns(string $id): array
     {
-        return [
-            'index' => route($this->routeName('index')),
-            'stay' => route($this->routeName('edit'), ['id' => $id]),
-            'create' => route($this->routeName('create')),
-        ];
+        $returns = [];
+        $index = $this->registeredRoute('index');
+        $stay = $this->registeredRoute('edit', ['id' => $id]);
+        $create = $this->registeredRoute('create');
+
+        if (is_string($index)) {
+            $returns['index'] = $index;
+        }
+
+        if (is_string($stay)) {
+            $returns['stay'] = $stay;
+        }
+
+        if (is_string($create)) {
+            $returns['create'] = $create;
+        }
+
+        return $returns;
     }
 }

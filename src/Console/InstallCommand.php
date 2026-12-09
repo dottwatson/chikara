@@ -8,12 +8,12 @@ use Illuminate\Console\Command;
 /**
  * Artisan command chikara:install.
  *
- * Publishes config/chikara.php, routes/chikara.php, and routes/menu.php when those files are
- * absent, appends their requires to routes/web.php when they are not already loaded, and publishes
- * the chikara-assets tag when the package dist directory exists. An existing file is left as it
- * is. --dry-run prints the writes without performing them. A missing routes/web.php fails the
- * command. A panel already required from bootstrap/app.php is treated as loaded when the menu is
- * also loaded.
+ * Publishes config/chikara.php, routes/chikara.php, config/menu/top.php, and
+ * config/menu/sidebar.php when those files are absent, appends the panel require to routes/web.php
+ * when it is not already loaded, and publishes the chikara-assets tag when the package dist
+ * directory exists. An existing file is left as it is. --dry-run prints the writes without
+ * performing them. A missing routes/web.php fails the command. A panel already required from
+ * bootstrap/app.php is treated as loaded.
  */
 class InstallCommand extends Command
 {
@@ -97,29 +97,47 @@ class InstallCommand extends Command
     }
 
     /**
-     * Write the menu stub when routes/menu.php does not exist.
+     * Write the menu stubs when the config files do not exist.
      *
-     * @param  Installer  $installer  Source of the stub.
-     * @param  bool  $dry  True prints the planned write and does not write.
+     * @param  Installer  $installer  Source of the stubs.
+     * @param  bool  $dry  True prints the planned writes and does not write.
      */
     private function publishMenu(Installer $installer, bool $dry): void
     {
-        $target = base_path('routes/menu.php');
+        $this->writeMenu($installer->topStub(), config_path('menu/top.php'), 'config/menu/top.php', $dry);
+        $this->writeMenu($installer->sidebarStub(), config_path('menu/sidebar.php'), 'config/menu/sidebar.php', $dry);
+    }
 
+    /**
+     * Write one menu stub when its target is absent.
+     *
+     * @param  string  $stub  Stub contents.
+     * @param  string  $target  Absolute path of the config file.
+     * @param  string  $label  Path printed in the command output.
+     * @param  bool  $dry  True prints the planned write and does not write.
+     */
+    private function writeMenu(string $stub, string $target, string $label, bool $dry): void
+    {
         if (is_file($target)) {
-            $this->components->twoColumnDetail('Menu', 'già presente');
+            $this->components->twoColumnDetail('Menu', $label.' già presente');
 
             return;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Menu', 'scriverei routes/menu.php');
+            $this->components->twoColumnDetail('Menu', 'scriverei '.$label);
 
             return;
         }
 
-        file_put_contents($target, $installer->menuStub());
-        $this->components->twoColumnDetail('Menu', 'scritto');
+        $directory = dirname($target);
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        file_put_contents($target, $stub);
+        $this->components->twoColumnDetail('Menu', $label.' scritto');
     }
 
     /**
@@ -141,7 +159,7 @@ class InstallCommand extends Command
 
         $contents = (string) file_get_contents($path);
 
-        if ($installer->loadsPanel($contents) && $installer->loadsMenu($contents)) {
+        if ($installer->loadsPanel($contents)) {
             $this->components->twoColumnDetail('Web', 'già presente');
 
             return true;
@@ -149,20 +167,14 @@ class InstallCommand extends Command
 
         $bootstrap = base_path('bootstrap/app.php');
 
-        if (is_file($bootstrap) && str_contains((string) file_get_contents($bootstrap), 'routes/chikara.php') && $installer->loadsMenu($contents)) {
+        if (is_file($bootstrap) && str_contains((string) file_get_contents($bootstrap), 'routes/chikara.php')) {
             $this->components->twoColumnDetail('Web', 'già caricato da bootstrap/app.php');
 
             return true;
         }
 
         if ($dry) {
-            if (! $installer->loadsPanel($contents)) {
-                $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/chikara.php'");
-            }
-
-            if (! $installer->loadsMenu($contents)) {
-                $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/menu.php'");
-            }
+            $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/chikara.php'");
 
             return true;
         }

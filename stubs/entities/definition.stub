@@ -9,7 +9,7 @@ use Chikara\EntityDefinition;
 class Definition extends EntityDefinition
 {
     public static ?string $model = {{ model }}::class;
-
+{{ label }}
     public function scheme(): EntityBlueprint
     {
         $scheme = new EntityBlueprint;

@@ -29,7 +29,7 @@
         'form' => $form,
         'chikaraTabs' => $chikaraTabs,
     ])
-    @include('chikara::form.actions', ['formId' => $formId, 'cancelUrl' => $cancelUrl])
+    @include('chikara::form.actions', ['formId' => $formId, 'cancelUrl' => $cancelUrl, 'saveChoices' => array_keys($form->returns)])
         <script>
             (function () {
                 var form = document.currentScript.closest('form');

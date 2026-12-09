@@ -15,7 +15,7 @@ Il pacchetto non conosce il dominio dell’applicazione. Il service provider non
 | Lista di una schermata | `app/Entities/{Nome}/Index.php`, classe che estende `Chikara\EntityIndex` |
 | Controller della schermata | `app/Http/Controllers/...` |
 | Regole di validazione | `Definition::scheme()` (attributi `manageable` con `validate()`) |
-| Voci di menu | `routes/menu.php` dell’app, caricato da `routes/web.php` |
+| Voci di menu | `config/menu/top.php` e `config/menu/sidebar.php`, letti all’avvio |
 | Permessi e ruoli | Spatie sull’utente Laravel |
 
 Composer lo richiede come path repository con symlink. Il service provider è `Chikara\ChikaraServiceProvider` ed è scoperto da Composer.
@@ -47,7 +47,7 @@ composer require dottwatson/chikara
 php artisan chikara:install
 ```
 
-Composer installa anche `yajra/laravel-datatables-oracle` e `yajra/laravel-datatables-html`, perché sono nel `require` del pacchetto. `chikara:install` pubblica `config/chikara.php` se manca, scrive `routes/chikara.php` con `Chikara::routes()` se manca, scrive `routes/menu.php` con `Chikara::menu()` se manca, aggiunge `require __DIR__.'/chikara.php';` e `require __DIR__.'/menu.php';` in `routes/web.php` se mancano (salta un require se `web.php` o `bootstrap/app.php` carica già il pannello), e pubblica gli asset con il tag `chikara-assets` quando esiste la cartella `dist/` del pacchetto. Una seconda esecuzione non sovrascrive file già presenti. Con `--dry-run` stampa il piano senza scrivere. Il comando non modifica `bootstrap/app.php`, `vite.config.js` né `package.json`.
+Composer installa anche `yajra/laravel-datatables-oracle` e `yajra/laravel-datatables-html`, perché sono nel `require` del pacchetto. `chikara:install` pubblica `config/chikara.php` se manca, scrive `routes/chikara.php` con `Chikara::routes()` se manca, scrive `config/menu/top.php` e `config/menu/sidebar.php` se mancano, aggiunge `require __DIR__.'/chikara.php';` in `routes/web.php` se manca (salta il require se `web.php` o `bootstrap/app.php` carica già il pannello), e pubblica gli asset con il tag `chikara-assets` quando esiste la cartella `dist/` del pacchetto. Una seconda esecuzione non sovrascrive file già presenti. Con `--dry-run` stampa il piano senza scrivere. Il comando non modifica `bootstrap/app.php`, `vite.config.js` né `package.json`.
 
 Spatie non viene installato dal comando. Gli stessi artefatti si pubblicano con `php artisan vendor:publish --tag=…` (`chikara-config`, `chikara-views`, `chikara-lang`, `chikara-routes`, `chikara-assets`).
 
@@ -72,7 +72,7 @@ Il progetto include il file da `routes/web.php` con `require __DIR__.'/chikara.p
 
 Il login usa il campo `email` (fisso). Il modello utente è quello del provider del guard scelto. `SetLocale` legge `locale` sull’utente solo se l’attributo esiste sul modello (Eloquent `hasAttribute` o proprietà pubblica).
 
-A questo punto `GET /admin/login` mostra il login e, dopo l’accesso, `GET /admin` mostra il pannello. Topbar e sidebar sono accese. Lo stub `routes/menu.php` chiama `Chikara::menu()` con una closure vuota: le voci vanno aggiunte lì (o con `chikara:entity`).
+A questo punto `GET /admin/login` mostra il login e, dopo l’accesso, `GET /admin` mostra il pannello. Topbar e sidebar sono accese. La topbar parte vuota in `config/menu/top.php`. La sidebar ha il link Pannello in `config/menu/sidebar.php`. Le altre voci si aggiungono lì, o con `chikara:entity`.
 
 ### Frontend
 
@@ -96,7 +96,7 @@ php artisan migrate
 
 Il modello `User` usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `hasRole()` non esistono.
 
-Ogni `EntityScreen` espone metodi `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canDelete`, `canSoftDelete`. Il default controlla l’ability `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`) con `$user->can()`. Utente nullo o senza permesso: negato. `canStore` delega a `canCreate` salvo override di `canStore`; `canUpdate` delega a `canEdit` salvo override di `canUpdate` (inline e `PUT`/`PATCH` update usano `canUpdate`).
+Ogni `EntityScreen` espone metodi `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canDelete`, `canSoftDelete`. Il default controlla l’ability `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`) con `$user->can()`. Utente nullo o senza permesso: negato. Un utente che ha uno dei ruoli in `config('chikara.superadmin_roles')` passa ogni controllo del pannello: operazioni, voci di menu e colonne. Il valore di partenza è `['developer']`. Il pacchetto non crea il ruolo e non lo assegna: lo fa l’applicazione, con `hasRole()`. Lista vuota: ogni controllo resta sul proprio permesso. `canStore` delega a `canCreate` salvo override di `canStore`; `canUpdate` delega a `canEdit` salvo override di `canUpdate` (inline e `PUT`/`PATCH` update usano `canUpdate`).
 
 `php artisan chikara:permissions` elenca i nomi dedotti dalle rotte registrate (`chikara.{slug}.*`); il pacchetto non parla con Spatie. Assegnare quei nomi ai ruoli resta dell’applicazione.
 
@@ -265,7 +265,7 @@ rotta ─► Controller ──────────► {X}Entity (EntityScree
 | Contesti | `app/Entities/{X}/{Index,Create,Edit,Show,Delete}.php` | la forma di ciascuna pagina: colonne e filtri, campi e hook di salvataggio, scheda, cancellazione | identità e accesso |
 | Controller | `app/Http/Controllers/Entities/{X}/{X}{Operazione}Controller.php` | il collegamento HTTP: `authorizeOperation()`, la vista, il redirect | regole di dominio |
 | Rotte | `routes/chikara.php` | gli URL `chikara.{slug}.*` | tutto il resto |
-| Menu | `Chikara::menu()` in `routes/menu.php` | le voci e chi le vede (`canList` / `canCreate` sulle entità) | la protezione della rotta (sta nel controller) |
+| Menu | `config/menu/top.php` e `config/menu/sidebar.php` | le voci e chi le vede (`canList` / `canCreate`, più `permission` e `roles`) | la protezione della rotta (sta nel controller) |
 | Modello | `app/Models/{X}.php` | tabella, `$fillable`, casts, relazioni | niente di tutto sopra |
 
 Regole che ne discendono:
@@ -334,7 +334,7 @@ Creazione, modifica, scheda e cancellazione non stanno su `EntityController`. Il
 
 `EntityController::index()` chiama `page()` sull'adapter, con le azioni di `headerActions()` nel contesto. DataTables rende `chikara::entity.index`. `blank()` apre il link in una nuova scheda.
 
-Il form della pagina scrive `return_index`, `return_stay` e `return_create` verso le rotte `index`, `edit` e `create`. Dopo `store` e `update` il redirect va all'URL scelto da `after`, se appartiene all'host della richiesta. `__ID__` diventa la chiave del record salvato. `delete` e `soft-delete` usano `return` se c'è, altrimenti la pagina precedente sullo stesso host.
+Il form della pagina scrive `return_index`, `return_stay` e `return_create` solo quando le rotte `index`, `edit` e `create` sono registrate. Il menu Salva mostra «resta» e «nuovo» solo se il campo corrispondente c’è. Dopo `store` e `update` il valore di `after` sceglie `return_index`, `return_stay` o `return_create`; se quel campo manca, vale `return`. Il redirect va a quell’URL se appartiene all’host della richiesta. `__ID__` diventa la chiave del record salvato. `delete` e `soft-delete` usano `return` se c’è, altrimenti la pagina precedente sullo stesso host.
 
 La query della lista, con motore DataTables, arriva da `DatatablesAdapter::query()`, che delega a `EntityList::query()`: prima `scopeRecords()` sulla definizione, poi con `listing()` a `null` la closure di `EntityIndex::query(Builder)`; su una tabella scritta a mano il `query()` sovrascritto sull’adapter dopo lo stesso `scopeRecords` quando passa da `EntityList`. Se quella closure non restringe le colonne, Eloquent legge tutte quelle della tabella (`select *`): colonne `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `BLOB` e simili entrano nel risultato anche se la griglia non le mostra; per escluderle si chiama `select()` (o un equivalente esplicito) dentro `query()`. Scheda, crea, modifica, cancellazione e inline caricano il record con `find()`, che applica di nuovo `scopeRecords()`. Un vincolo comune si mette in `scopeRecords()` sulla `Definition`, oppure in un global scope sul modello.
 
@@ -342,8 +342,8 @@ Dopo `store` e `update` il campo `after` del form decide il redirect:
 
 | Valore di `after` | Destinazione |
 | --- | --- |
-| `stay` | Modifica del record salvato |
-| `create` | Form di creazione |
+| `stay` | Modifica del record salvato, se `return_stay` è nel form |
+| `create` | Form di creazione, se `return_create` è nel form |
 | qualsiasi altro valore, compreso `index` | Lista |
 
 Il flash di sessione `status` vale `chikara::chikara.saved` o, dopo una cancellazione, `chikara::chikara.deleted`. Il layout lo mostra in un alert.
@@ -403,7 +403,8 @@ Il form include la vista di `AttributeField::view()`: `chikara::form.fields.{tip
 | `boolean` | `form/fields/boolean` | Switch Bootstrap (`form-check form-switch`). Un input nascosto vale `0`, la checkbox vale `1`; non è un campo `check` a scelta multipla. |
 | `date` | `form/fields/date` | Testo con `data-chikara-picker="date"`. |
 | `datetime` | `form/fields/datetime` | Testo con `data-chikara-picker="datetime"`. |
-| `money` | `form/fields/money` | Testo con `inputmode="decimal"`. |
+| `decimal` | `form/fields/decimal` | Testo con `inputmode="decimal"`. È il controllo di `decimal()`. |
+| `money` | `form/fields/money` | Stesso controllo di `decimal`. Si ottiene con `field('money')`. |
 | `text` | `form/fields/text` | Input di testo. `field('email')`, `field('password')` o `field('number')` mettono quel valore nel `type`. |
 | `textarea` | `form/fields/textarea` | Area di testo. `setting('rows', 3)` fissa le righe; senza quella chiave sono 3. Il testo sta nel corpo del tag. |
 | `select` | `form/fields/select` | Tendina su lista fissa da `setting('choices')`. |
@@ -413,7 +414,7 @@ Il form include la vista di `AttributeField::view()`: `chikara::form.fields.{tip
 | `relation_search` | `form/fields/relation_search` | Tendina con Select2 e ricerca Ajax sul modello collegato (`data-chikara-search-url` da `settings['url']`). |
 | `relation_check` | `form/fields/relation_check` | Scelta in chiaro sui record del modello collegato. |
 
-Un `boolean()` dello schema è `boolean`. Un `date()` è `date`. Un `dateTime()` è `datetime`. Un `decimal()` è `money`. Una stringa è `text`. Un `foreignId` con `belongsTo()` e modello registrato ha default `relation_select`; un `foreignId` senza modello resta `text`. Gli altri tipi di colonna non diventano scelta da soli: in `Create::scheme()` e `Edit::scheme()` si imposta il tipo con `$scheme->attribute('colonna')->field('select')` (o `search`, `check`, `relation_*`, ecc.). Lo schema della tabella non sceglie il controllo. `field()` senza argomento materializza il default della colonna; `field('select')` o un altro tipo sostituisce il `AttributeField` e azzera `settings`.
+Un `boolean()` dello schema è `boolean`. Un `date()` è `date`. Un `dateTime()` è `datetime`. Un `decimal()` è `decimal`. `money` si ottiene con `field('money')`. Una stringa è `text`. Un `foreignId` con `belongsTo()` e modello registrato ha default `relation_select`; un `foreignId` senza modello resta `text`. Gli altri tipi di colonna non diventano scelta da soli: in `Create::scheme()` e `Edit::scheme()` si imposta il tipo con `$scheme->attribute('colonna')->field('select')` (o `search`, `check`, `relation_*`, ecc.). Lo schema della tabella non sceglie il controllo. `field()` senza argomento materializza il default della colonna; `field('select')` o un altro tipo sostituisce il `AttributeField` e azzera `settings`.
 
 **Metodi comuni di `AttributeField`.** Rispondono qualunque sia il `type`; l’eccezione scatta solo quando il metodo è chiamato (render o regole). `allowsEmpty()`, `allowEmpty()`, `required()`: invariati; senza override il vuoto è ammesso se l’attributo è `nullable` o ha un default. `multiple(): bool` da `setting('multiple')`; assente = `false`; valore non booleano → eccezione che nomina il campo. `inputName(): string`: nome colonna, con `[]` se `multiple()`. `columns(): int` da `setting('cols')`; assente = `1`; chiave presente con valore che non è intero `>= 1` → eccezione alla chiamata; nessun controllo sul nome del tipo (una tendina che non invoca `columns()` ignora `cols`). `choices(): array`: mappa `setting('choices')`; mancanza, mappa vuota, lista senza chiavi o etichetta non stringa → eccezioni «Le scelte di [nome] …»; `rules()` non invoca `choices()` se la chiave `choices` manca in `settings`. `relations(): array`: voci `{value, label}` dal modello di `belongsTo()`, ordine sulla colonna etichetta, `setting('query')` se è una chiusura sul `Builder`; senza modello, o `query`/`text` non chiusure → eccezione alla chiamata. `relationLabel(mixed $id): string`: etichetta della riga o stringa vuota se l’id non c’è (sostituisce `relationText`). `relationMatches(string $term): array`: senza modello eccezione; nessun controllo sul nome del tipo; termine escapato con `LikePattern`; JSON Select2 con `text` e, per `Htmlable` da `setting('text')`, anche `html`. `relationUrl(): string`: URL di ricerca da `setting('url')`; se la vista lo chiede senza modello o senza url → eccezione; la vista `search` non lo chiama. `selected(mixed $value): list<string>`: chiavi già scelte da scalare o array (sostituisce `selectedKeys`). Restano `caption()`, `hint()`, `prefix()`, `suffix()`, `setting()`, `settings()`, `attr()`, `attrs()`, `html()`, `showsRequired()`; il contratto di `html()`, `attr()`, `attrs()` e `compiledAttributes()` è invariato (fusione default vista e `attr()` del dev: `class` accodata, `null` toglie, `true` attributo booleano, `name`/`id`/`value`/`type`/`checked` riservati).
 
@@ -435,7 +436,7 @@ Un `boolean()` dello schema è `boolean`. Un `date()` è `date`. Un `dateTime()`
 
 Per gli attributi HTML del controllo entity, `attr(string $name, mixed $value = true): self` e `attrs(array $attributes): self` sostituiscono l’intero sacchetto come `settings()` rispetto a `setting()`, poi ogni coppia passa da `attr()`. Una stringa aggiunge o sostituisce il valore; un intero o un decimale diventa stringa; un array o un oggetto solleva `InvalidArgumentException`. `true`, o la chiamata senza secondo argomento, è un attributo booleano (si stampa solo il nome). `null` o `false` tolgono l’attributo, anche se la vista lo mette di default. Nome vuoto o nome che non rispetta `^[A-Za-z_:][A-Za-z0-9_.:-]*$` solleva `InvalidArgumentException`. Il confronto sui nomi riservati e sui booleani è case-sensitive (`NAME` non è bloccato). Su `name`, `id`, `value`, `type` o `checked`, `attr()` solleva sempre `InvalidArgumentException`: sono il contratto con salvataggio, etichetta, `old()` e tipo del campo (il tipo si cambia con `field('email')`, non con `attr`). Per `required`, `disabled`, `readonly`, `multiple`, `hidden`, `autofocus`, `checked` e `selected` si accetta solo `true`, `false` o `null`; una stringa solleva `InvalidArgumentException`. `class` si accoda alle classi della vista (`form-control`, `form-select`, `form-check-input`, `is-invalid`) senza duplicare i token; `attr('class', null)` toglie solo le classi aggiunte dal chiamante. `attr('group_class', …)` e `attr('label_class', …)` non finiscono sul controllo: la prima si accoda a `input-group has-validation` solo quando prefix o suffix creano il gruppo, la seconda a `form-label` oppure, sullo switch, a `form-check-label`. Sulle scelte in chiaro la classe sta sul titolo, non sulle singole voci. Accettano una stringa; `null`, `false` o stringa vuota le tolgono; un altro tipo solleva `InvalidArgumentException`. Le viste dei campi (text, password, email, number, money, date, datetime, boolean, select, search, check, file) passano i default a `html(array $defaults): Illuminate\Support\HtmlString` e stampano il risultato: `type`, `name`, `id`, `value`, `class` con `is-invalid`, `required` da `! nullable && ! hasDefault` se non sovrascritto, più gli attributi propri (`data-chikara-picker`, `data-chikara-search`, `data-chikara-search-url` da `relationUrl()` nella vista `relation_search`, `autocomplete`, `role`, `checked` sul boolean). Chiave assente nel sacchetto lascia il default; chiave `null` lo toglie; `class` si concatena. Valori escapati con `e()`; booleano `true` stampa solo il nome. `showsRequired(array $defaults): bool` segue il `required` risolto per l’asterisco `data-chikara-required`.
 
-Un attributo non nullable e senza default è obbligatorio in HTML salvo override: `showsRequired()` e il `required` stampato seguono `html()`; `attr('required', false)` toglie asterisco e attributo, le regole server di `scheme()` restano. Lo switch non ha né asterisco né `required`: il nascosto `value=0` resta fisso fuori dal sacchetto, la checkbox visibile usa `html()`. `hint()` sta sotto il controllo, classe `form-text`. `null` non stampa nulla. `prefix()` e `suffix()` accettano testo o `Htmlable`; la vista lo stampa come HTML, senza escape. `null` o stringa vuota toglie l’addon. Un valore che non è testo solleva eccezione quando la vista chiama `prefixMarkup()` o `suffixMarkup()`. Il gruppo Bootstrap (`input-group`) sta sulle viste a controllo singolo; `has-validation` c’è solo se il campo ha un errore, così il lato del controllo che tocca prefix o suffix resta squadrato. Le viste sono: `text`, `email`, `password`, `number`, `money`, `date`, `datetime`, `textarea`, `file`, `select`, `search`, `relation_select`, `relation_search`. `boolean`, `check` e `relation_check` non lo stampano.
+Un attributo non nullable e senza default è obbligatorio in HTML salvo override: `showsRequired()` e il `required` stampato seguono `html()`; `attr('required', false)` toglie asterisco e attributo, le regole server di `scheme()` restano. Lo switch non ha né asterisco né `required`: il nascosto `value=0` resta fisso fuori dal sacchetto, la checkbox visibile usa `html()`. `hint()` sta sotto il controllo, classe `form-text`. `null` non stampa nulla. `prefix()` e `suffix()` accettano testo o `Htmlable`; la vista lo stampa come HTML, senza escape. `null` o stringa vuota toglie l’addon. Un valore che non è testo solleva eccezione quando la vista chiama `prefixMarkup()` o `suffixMarkup()`. Il gruppo Bootstrap (`input-group`) sta sulle viste a controllo singolo; `has-validation` c’è solo se il campo ha un errore, così il lato del controllo che tocca prefix o suffix resta squadrato. Le viste sono: `text`, `email`, `password`, `number`, `decimal`, `money`, `date`, `datetime`, `textarea`, `file`, `select`, `search`, `relation_select`, `relation_search`. `boolean`, `check` e `relation_check` non lo stampano.
 
 `Chikara\Form\Field` serve solo alla scheda (sola lettura, con `display()`). Il form di crea e modifica non passa da quella lista: `persist()` valida gli attributi `manageable` di `scheme()`.
 
@@ -510,7 +511,7 @@ Il form entity, per ogni attributo, include la vista di `AttributeField::view()`
 
 `form/fields/date` formatta un `DateTimeInterface` come `Y-m-d`; una stringa usa i primi 10 caratteri. `autocomplete` è `off`. All’avvio, `chikara.js` aggancia Flatpickr (`altInput: true`): il testo visibile segue la lingua di `document.documentElement.lang` (formato di `calendarAltFormat`); il valore inviato resta `Y-m-d`. Con `altInput`, `name` resta sull’input originale; `id` e `required` passano sull’input visibile perché il browser non valida un campo nascosto. `form/fields/datetime` usa `data-chikara-picker="datetime"`: un `DateTimeInterface` diventa `Y-m-d\TH:i`, una stringa con data e ora usa i primi 16 caratteri con la `T` al posto dello spazio. La stessa logica di lingua e di `altInput` vale per l’ora.
 
-`form/fields/money` non arrotonda e non aggiunge un simbolo: stampa il valore del modello o di `old()`.
+`form/fields/decimal` e `form/fields/money` non arrotondano e non aggiungono un simbolo: stampano il valore del modello o di `old()`. `decimal()` usa la prima; la seconda solo se il campo è `field('money')`.
 
 `form/fields/boolean` è uno switch Bootstrap (`div.mb-3`, `form-check form-switch`). Se acceso, il POST porta `1`; se spento, solo il nascosto e quindi `0`. Lo stato iniziale segue `Field::isOn()` (`true`, `1`, `'1'`, `'on'`, `'true'`). L’errore di validazione usa la stessa chiave degli altri campi.
 
@@ -607,34 +608,55 @@ Embed lista e form usano lo stesso `OperationGate` dei controller: `authorizeDef
 
 ## Menu
 
-Il menu dell’applicazione sta in `routes/menu.php`, richiesto da `routes/web.php` subito dopo `chikara.php` (come fa `chikara:install`). Unico ingresso: `Chikara::menu(function (Menu $menu) { … })`. `ChikaraServiceProvider` chiama `Chikara::flush()` in `register()`: le voci si registrano al caricamento di `menu.php`, non in un service provider.
+Il menu dell’applicazione sta in due file di configurazione. `config/menu/top.php` è la barra in alto, `config/menu/sidebar.php` è la colonna a sinistra. Laravel li espone come `config('menu.top')` e `config('menu.sidebar')`. `ChikaraServiceProvider` svuota il registro in `register()` e in `boot()` chiama `MenuLoader`, che legge i due elenchi. I file restituiscono array di stringhe e di `::class`: `config:cache` li accetta. L’URL di una rotta si calcola al disegno.
 
-`Menu::group($etichetta, $ordine)` crea un gruppo (dropdown in topbar o sezione nella sidebar). Su un gruppo: `icon()`, `order()`, `position('topbar'|'sidebar'|'both')`, poi `list(EntityScreen::class, $etichetta, $icona?, $ordine?)` e `create(...)` che puntano a `chikara.{slug}.index` e `.create`. La visibilità delle voci entity segue `canList` e `canCreate` sulla Screen passata, senza `->can('manage_*')` sulle entità. Più Screen possono stare nello stesso gruppo (stesso `$etichetta` di gruppo riusa l’istanza). `link()` e `external()` servono voci non entity (Pannello, link esterni). Un gruppo senza figli visibili non si disegna (`MenuItem::visible()`).
+Ogni elemento ha `label` e, se serve, `order` (manca: 0; i numeri più bassi vengono prima) e `icon` (nome Tabler). Un elemento con `children` è un gruppo. Senza figli è un link: `route` è il nome di una rotta, `url` è un indirizzo `http` o `https`. Un gruppo non porta anche `route`, `url` o `screen`. Due gruppi con la stessa etichetta, nello stesso file, diventano un solo gruppo: il primo tiene ordine, icona, permesso e ruoli; i figli si sommano. La stessa etichetta nei due file resta due voci, una per barra. Per averla su entrambe le barre si ripete l’elemento.
 
-`chikara:entity` inserisce un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}` con `group`, `position('topbar')`, `list` e `create` se previsti. `chikara:entity:remove` toglie quel blocco o segnala la riga se modificata a mano.
+Un figlio con `screen` e `action` apre la Screen. `index` chiama `canList()`, `create` chiama `canCreate()`. Il nome del permesso è `{slug}_entity_list` o `{slug}_entity_create`. `permission` è un permesso in più, controllato con `AbilityChecker` sull’utente della guard. `roles` è un elenco di nomi: ne basta uno, letto con `hasRole()` se l’utente ha quel metodo. Il pacchetto non conosce Spatie. Senza utente, o senza `hasRole()`, un ruolo richiesto nasconde la voce. Un ruolo inesistente non interrompe la pagina. Permesso dell’operazione, `permission` e `roles` si sommano: servono tutti quelli presenti. Lo stesso vale per un link e per il gruppo. Un ruolo elencato in `superadmin_roles` vede la voce anche se chiede un altro ruolo o un altro permesso. Un gruppo senza figli visibili non si disegna. Nascondere la voce non protegge la rotta: quella resta a carico del controller.
+
+`chikara:entity` inserisce in `config/menu/top.php` un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}`, con ordine 100, Elenco se c’è la lista e Aggiungi se c’è la creazione. `chikara:entity:remove` toglie quel blocco. Se la classe è citata fuori dai marcatori, il file non viene riscritto.
 
 `config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci registrate. Spegnere entrambe lascia il contenuto e una striscia con tema, account e uscita. Il login, da ospite, non mostra né l’una né l’altra.
 
-`Chikara::topbarItems()`, `menuItems()` (alias della topbar) e `sidebarItems()` leggono `MenuRegistry`. `MenuItem::can($ability)` resta per voci non entity che devono passare da `AbilityChecker` (ability a stringa).
+`Chikara::topbarItems()`, `menuItems()` (alias della topbar) e `sidebarItems()` leggono `MenuRegistry`.
 
-Esempio:
+Esempio, `config/menu/top.php`:
 
 ```php
-Chikara::menu(function (Menu $menu): void {
-    $menu->group('Note', 1)
-        ->icon('notebook')
-        ->position('topbar')
-        ->list(NoteEntity::class, 'Elenco', 'list', 1)
-        ->create(NoteEntity::class, 'Aggiungi', 'plus', 2);
+<?php
 
-    $menu->link('Pannello', fn () => route('chikara.dashboard'))
-        ->icon('layout-dashboard')
-        ->position('sidebar')
-        ->order(1);
-});
+use App\Entities\NoteEntity;
+
+return [
+    [
+        'label' => 'Note',
+        'order' => 1,
+        'icon' => 'notebook',
+        'children' => [
+            ['screen' => NoteEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],
+            ['screen' => NoteEntity::class, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'order' => 2, 'roles' => ['admin']],
+        ],
+    ],
+];
 ```
 
-`icon($name)` sul gruppo o sulla voce: nome icona Tabler (`notebook`, anche con prefisso `ti-`). In pagina: `<i class="ti ti-{nome}">`. Font `@tabler/icons-webfont` via `chikara.css`.
+Esempio, `config/menu/sidebar.php`:
+
+```php
+<?php
+
+return [
+    [
+        'label' => 'Pannello',
+        'route' => 'chikara.dashboard',
+        'icon' => 'layout-dashboard',
+        'order' => 1,
+        'permission' => 'view_dashboard',
+    ],
+];
+```
+
+La chiave `icon`, sul gruppo o sulla voce, è il nome di un’icona Tabler (`notebook`, anche con prefisso `ti-`). In pagina: `<i class="ti ti-{nome}">`. Font `@tabler/icons-webfont` via `chikara.css`.
 
 Le barre si vedono solo con un utente autenticato. Nella topbar una voce con figli è un dropdown; le altre sono link. Nella sidebar una voce con figli è un gruppo apribile; le altre sono link. L’icona, se c’è, sta prima dell’etichetta. Senza icona la sidebar mostra la prima lettera. La voce il cui path coincide con la richiesta ha la classe `active` e `aria-current="page"`. Il gruppo che contiene quella voce parte aperto.
 
@@ -708,7 +730,7 @@ Se la lista è no e non si sceglie nessuna operazione, il comando non scrive nul
 
 Scheda aggiunge `{Classe}ShowController` e la rotta `GET {slug}/show/{id}`. Crea aggiunge `{Classe}CreateController` (`create`, `store`) e la voce Aggiungi. Modifica aggiunge `{Classe}EditController` (`edit`, `update`, `inline`). Il salvataggio passa da `persist()` sugli attributi di `scheme()`, non da una Form Request generata dal comando. Cancella aggiunge `{Classe}DeleteController` con `delete` e, se la tabella ha `deleted_at`, anche `soft-delete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
 
-I file sono `app/Models/{Classe}.php`, `app/Entities/{Classe}Entity.php` (estende `EntityScreen`), `app/Entities/{Classe}/Definition.php` e, con la lista, `Index.php` (`EntityIndex`), più `Create.php`, `Edit.php`, `Delete.php` e `Show.php` solo per le operazioni scelte. I controller stanno in `app/Http/Controllers/Entities/{Classe}/`. Con la lista, `definition()` della screen punta a `Definition`; l’indice usa `getIndexDefinition()`. Le rotte sono un blocco commentato in `routes/chikara.php` (`EntityRoutes::block()`). Il menu si aggiunge in `routes/menu.php` con marcatori `@chikara:menu-begin/end` e `->list()` / `->create()`. Un file già presente non viene riscritto, e rotte o menu già presenti non vengono duplicati. `--force` elenca i file esistenti, avvisa che il lavoro fatto verrà sovrascritto e, dopo la conferma, li rigenera tutti. Dopo la creazione, i permessi `{slug}_entity_*` vanno creati in Spatie (vedi `chikara:permissions`); il comando non li scrive nel database.
+I file sono `app/Models/{Classe}.php`, `app/Entities/{Classe}Entity.php` (estende `EntityScreen`), `app/Entities/{Classe}/Definition.php` e, con la lista, `Index.php` (`EntityIndex`), più `Create.php`, `Edit.php`, `Delete.php` e `Show.php` solo per le operazioni scelte. I controller stanno in `app/Http/Controllers/Entities/{Classe}/`. Con la lista, `definition()` della screen punta a `Definition`; l’indice usa `getIndexDefinition()`. Le rotte sono un blocco commentato in `routes/chikara.php` (`EntityRoutes::block()`). Il menu si aggiunge in `config/menu/top.php` con marcatori `@chikara:menu-begin/end`: un figlio `action` `index` e, se è prevista la creazione, un figlio `action` `create`. Un file già presente non viene riscritto, e rotte o menu già presenti non vengono duplicati. `--force` elenca i file esistenti, avvisa che il lavoro fatto verrà sovrascritto e, dopo la conferma, li rigenera tutti. Dopo la creazione, i permessi `{slug}_entity_*` vanno creati in Spatie (vedi `chikara:permissions`); il comando non li scrive nel database.
 
 La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano campi. `deleted_at` aggiunge `SoftDeletes` e, se si è scelta la cancellazione, la rotta `soft-delete`. Una chiave primaria diversa da `id` viene dichiarata sul modello. Se la chiave non è autoincrement, il modello ha `$incrementing = false`.
 
@@ -728,7 +750,7 @@ La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano camp
 | `enum` | `string` + `validate(Rule::in(...))` | `Rule::in` |
 | `blob` e binari | ignorati | — |
 
-Una colonna non nullable è `required`. Una nullable ha `nullable`. Il filtro segue il tipo della colonna: testo per `varchar`, `char`, `text` e `json`; numero per gli interi e per gli importi; data per `date`, `datetime` e `timestamp`; elenco per `tinyint(1)` e per gli `enum`, con le stesse opzioni del form. `time` non ha un filtro. Numero e data includono «Compreso tra».
+Una colonna non nullable è `required`. Una nullable ha `nullable`. Il filtro segue il tipo della colonna: testo per `varchar`, `char`, `text` e `json`; numero per gli interi e per i decimali; data per `date`, `datetime` e `timestamp`; elenco per `tinyint(1)` e per gli `enum`, con le stesse opzioni del form. `time` non ha un filtro. Numero e data includono «Compreso tra».
 
 ## Comando `chikara:entity:remove`
 
@@ -782,7 +804,8 @@ File che un’applicazione aggiunge. I nomi sono di esempio: il pacchetto non li
 | `app/Entities/NoteEntity.php` | `EntityScreen`: slug `notes`, modello, `definition()` verso `Definition`, etichette. `listing()` è `null`; `can*` usano i permessi `notes_entity_*`. |
 | `app/Http/Controllers/Entities/Note/` | `NoteIndexController`, `NoteCreateController`, `NoteEditController`, `NoteDeleteController`, `NoteShowController`. |
 | `routes/chikara.php` | Blocco `@chikara:begin notes` con le rotte della tabella sopra. |
-| `routes/menu.php` | Gruppo Note in topbar con `->list()` e `->create()` su `NoteEntity`; sidebar: link Pannello. |
+| `config/menu/top.php` | Gruppo Note con Elenco e Aggiungi su `NoteEntity`. |
+| `config/menu/sidebar.php` | Link Pannello verso `chikara.dashboard`. |
 
 URL, con prefisso `admin`:
 

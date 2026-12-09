@@ -28,17 +28,12 @@ Route::get('/', fn () => 'home');
 PHP;
 
         $this->assertFalse($installer->loadsPanel($without));
-        $this->assertFalse($installer->loadsMenu($without));
         $linked = $installer->withWebRequire($without);
         $this->assertStringContainsString("require __DIR__.'/chikara.php';", $linked);
-        $this->assertStringContainsString("require __DIR__.'/menu.php';", $linked);
+        $this->assertStringNotContainsString('menu.php', $linked);
 
         $routesOnly = $without."\n\nrequire __DIR__.'/chikara.php';\n";
         $this->assertTrue($installer->loadsPanel($routesOnly));
-        $this->assertStringContainsString("require __DIR__.'/menu.php';", $installer->withWebRequire($routesOnly));
-
-        $with = $routesOnly."require __DIR__.'/menu.php';\n";
-        $this->assertTrue($installer->loadsMenu($with));
-        $this->assertSame($with, $installer->withWebRequire($with));
+        $this->assertSame($routesOnly, $installer->withWebRequire($routesOnly));
     }
 }

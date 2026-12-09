@@ -10,7 +10,7 @@ class InstallCommandTest extends TestCase
     {
         parent::setUp();
 
-        foreach ([base_path('routes/chikara.php'), base_path('routes/menu.php'), config_path('chikara.php')] as $path) {
+        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php')] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }
@@ -30,7 +30,7 @@ class InstallCommandTest extends TestCase
             unlink(base_path('routes/web.php'));
         }
 
-        foreach ([base_path('routes/chikara.php'), base_path('routes/menu.php'), config_path('chikara.php')] as $path) {
+        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php')] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }
@@ -45,15 +45,16 @@ class InstallCommandTest extends TestCase
 
         $this->artisan('chikara:install', ['--dry-run' => true])
             ->expectsOutputToContain('scriverei routes/chikara.php')
-            ->expectsOutputToContain('scriverei routes/menu.php')
+            ->expectsOutputToContain('scriverei config/menu/top.php')
+            ->expectsOutputToContain('scriverei config/menu/sidebar.php')
             ->expectsOutputToContain('pubblicherei config/chikara.php')
             ->expectsOutputToContain("aggiungerei require __DIR__.'/chikara.php'")
-            ->expectsOutputToContain("aggiungerei require __DIR__.'/menu.php'")
             ->assertSuccessful();
 
         $this->assertSame($web, (string) file_get_contents(base_path('routes/web.php')));
         $this->assertFileDoesNotExist(base_path('routes/chikara.php'));
-        $this->assertFileDoesNotExist(base_path('routes/menu.php'));
+        $this->assertFileDoesNotExist(config_path('menu/top.php'));
+        $this->assertFileDoesNotExist(config_path('menu/sidebar.php'));
         $this->assertFileDoesNotExist(config_path('chikara.php'));
     }
 
@@ -67,11 +68,15 @@ class InstallCommandTest extends TestCase
             (string) file_get_contents(base_path('routes/chikara.php')),
         );
         $this->assertStringContainsString(
-            'Chikara::menu(',
-            (string) file_get_contents(base_path('routes/menu.php')),
+            'return [',
+            (string) file_get_contents(config_path('menu/top.php')),
+        );
+        $this->assertStringContainsString(
+            'chikara.dashboard',
+            (string) file_get_contents(config_path('menu/sidebar.php')),
         );
         $web = (string) file_get_contents(base_path('routes/web.php'));
         $this->assertStringContainsString("require __DIR__.'/chikara.php';", $web);
-        $this->assertStringContainsString("require __DIR__.'/menu.php';", $web);
+        $this->assertStringNotContainsString("require __DIR__.'/menu.php';", $web);
     }
 }

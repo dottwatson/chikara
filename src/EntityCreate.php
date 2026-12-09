@@ -86,14 +86,30 @@ abstract class EntityCreate extends EntityContext
     /**
      * URLs the form can send the user back to.
      *
-     * @return array<string, string> index, stay, and create. stay still contains the __ID__ token because the new id is not known yet.
+     * A key is included only when that route is registered. stay still contains the __ID__ token
+     * because the new id is not known yet.
+     *
+     * @return array<string, string> Present keys among index, stay, and create.
      */
     protected function formReturns(): array
     {
-        return [
-            'index' => route($this->routeName('index')),
-            'stay' => route($this->routeName('edit'), ['id' => '__ID__']),
-            'create' => route($this->routeName('create')),
-        ];
+        $returns = [];
+        $index = $this->registeredRoute('index');
+        $stay = $this->registeredRoute('edit', ['id' => '__ID__']);
+        $create = $this->registeredRoute('create');
+
+        if (is_string($index)) {
+            $returns['index'] = $index;
+        }
+
+        if (is_string($stay)) {
+            $returns['stay'] = $stay;
+        }
+
+        if (is_string($create)) {
+            $returns['create'] = $create;
+        }
+
+        return $returns;
     }
 }

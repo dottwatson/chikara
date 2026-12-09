@@ -290,7 +290,7 @@ final class EntityBlueprintAttribute
     /**
      * Pick the control type that matches this column kind.
      *
-     * Boolean, date, and datetime use those field types. Decimal uses money. Integer uses number.
+     * Boolean, date, and datetime use those field types. Decimal uses decimal. Integer uses number.
      * ForeignId uses relation_select when relatedModel is a string, and text otherwise. String, id,
      * and json use text.
      *
@@ -302,7 +302,7 @@ final class EntityBlueprintAttribute
             ColumnType::Boolean => 'boolean',
             ColumnType::Date => 'date',
             ColumnType::DateTime => 'datetime',
-            ColumnType::Decimal => 'money',
+            ColumnType::Decimal => 'decimal',
             ColumnType::Integer => 'number',
             ColumnType::ForeignId => is_string($this->relatedModel) ? 'relation_select' : 'text',
             ColumnType::String, ColumnType::Id, ColumnType::Json => 'text',

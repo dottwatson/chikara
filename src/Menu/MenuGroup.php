@@ -11,10 +11,11 @@ use InvalidArgumentException;
 /**
  * A labelled menu group and the children added under it.
  *
- * icon(), position(), and order() change the group itself and return the group. list() and
- * create() add a child whose URL is the Screen route and whose visibility is canList() or
- * canCreate() for the guard user. link() adds a child with a plain URL. Child order uses the given
- * number, and children that share it keep the order they were added.
+ * icon(), position(), and order() change the group itself and return the group. permission() and
+ * roles() constrain the group. list() and create() add a child whose URL is the Screen route and
+ * whose visibility is canList() or canCreate() for the guard user, plus an optional permission and
+ * role list. link() adds a child with a plain URL. Child order uses the given number, and children
+ * that share it keep the order they were added.
  */
 final class MenuGroup
 {
@@ -73,17 +74,49 @@ final class MenuGroup
     }
 
     /**
+     * Require a named permission before the group is shown.
+     *
+     * @param  string|null  $permission  Permission passed to AbilityChecker. Null or "" adds no check.
+     * @return self This group.
+     */
+    public function permission(?string $permission): self
+    {
+        if (is_string($permission) && $permission !== '') {
+            $this->item->can($permission);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Require one of the roles before the group is shown.
+     *
+     * @param  list<string>  $roles  Role names. An empty list adds no check.
+     * @return self This group.
+     */
+    public function roles(array $roles): self
+    {
+        if ($roles !== []) {
+            $this->item->when(fn (): bool => MenuAccess::anyRole($roles));
+        }
+
+        return $this;
+    }
+
+    /**
      * Add a child that opens the Screen list.
      *
      * @param  class-string<EntityScreen>  $screen  Screen class. A class that is not an EntityScreen throws.
      * @param  string  $label  Child label.
      * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
      * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @param  string|null  $permission  Extra permission. Null, the default, adds no permission check.
+     * @param  list<string>  $roles  Roles required in addition to canList(). An empty list, the default, adds no role check.
      * @return self This group.
      */
-    public function list(string $screen, string $label, ?string $icon = null, int $order = 0): self
+    public function list(string $screen, string $label, ?string $icon = null, int $order = 0, ?string $permission = null, array $roles = []): self
     {
-        return $this->screenItem($screen, $label, 'index', 'canList', $icon, $order);
+        return $this->screenItem($screen, $label, 'index', 'canList', $icon, $order, $permission, $roles);
     }
 
     /**
@@ -93,11 +126,13 @@ final class MenuGroup
      * @param  string  $label  Child label.
      * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
      * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @param  string|null  $permission  Extra permission. Null, the default, adds no permission check.
+     * @param  list<string>  $roles  Roles required in addition to canCreate(). An empty list, the default, adds no role check.
      * @return self This group.
      */
-    public function create(string $screen, string $label, ?string $icon = null, int $order = 0): self
+    public function create(string $screen, string $label, ?string $icon = null, int $order = 0, ?string $permission = null, array $roles = []): self
     {
-        return $this->screenItem($screen, $label, 'create', 'canCreate', $icon, $order);
+        return $this->screenItem($screen, $label, 'create', 'canCreate', $icon, $order, $permission, $roles);
     }
 
     /**
@@ -107,11 +142,14 @@ final class MenuGroup
      * @param  string|Closure  $url  URL string, or a closure that returns the URL when the menu is rendered.
      * @param  string|null  $icon  Optional Tabler icon. Null leaves the child without an icon.
      * @param  int  $order  Sort number among the children. Defaults to 0.
+     * @param  string|null  $permission  Permission required before the child is shown. Null, the default, adds no permission check.
+     * @param  list<string>  $roles  Roles required before the child is shown. An empty list, the default, adds no role check.
      * @return self This group.
      */
-    public function link(string $label, string|Closure $url, ?string $icon = null, int $order = 0): self
+    public function link(string $label, string|Closure $url, ?string $icon = null, int $order = 0, ?string $permission = null, array $roles = []): self
     {
         $child = MenuItem::make($label, $url);
+        $this->restrict($child, $permission, $roles);
         $this->decorate($child, $icon, $order);
         $this->item->children[] = $child;
 
@@ -127,24 +165,50 @@ final class MenuGroup
      * @param  string  $ability  Method name called on the Screen, "canList" or "canCreate". The guard user is passed, or null when nobody is signed in.
      * @param  string|null  $icon  Optional Tabler icon.
      * @param  int  $order  Sort number among the children.
+     * @param  string|null  $permission  Extra permission checked after the Screen gate.
+     * @param  list<string>  $roles  Roles checked after the Screen gate.
      * @return self This group.
      */
-    private function screenItem(string $screen, string $label, string $route, string $ability, ?string $icon, int $order): self
+    private function screenItem(string $screen, string $label, string $route, string $ability, ?string $icon, int $order, ?string $permission, array $roles): self
     {
         if (! is_a($screen, EntityScreen::class, true)) {
             throw new InvalidArgumentException($screen.' non è una EntityScreen.');
         }
 
         $child = MenuItem::make($label, fn () => route('chikara.'.$screen::slug().'.'.$route));
-        $child->when(function () use ($screen, $ability): bool {
+        $child->when(function () use ($screen, $ability, $roles): bool {
             $user = auth()->guard(Chikara::guardName())->user();
+            $authenticatable = $user instanceof Authenticatable ? $user : null;
 
-            return app($screen)->{$ability}($user instanceof Authenticatable ? $user : null);
+            if (! app($screen)->{$ability}($authenticatable)) {
+                return false;
+            }
+
+            return MenuAccess::anyRole($roles);
         });
+        $this->restrict($child, $permission, []);
         $this->decorate($child, $icon, $order);
         $this->item->children[] = $child;
 
         return $this;
+    }
+
+    /**
+     * Store a permission and a role list on one child.
+     *
+     * @param  MenuItem  $child  Child that receives the checks.
+     * @param  string|null  $permission  Permission name. Null or "" stores nothing.
+     * @param  list<string>  $roles  Role names. An empty list stores nothing.
+     */
+    private function restrict(MenuItem $child, ?string $permission, array $roles): void
+    {
+        if (is_string($permission) && $permission !== '') {
+            $child->can($permission);
+        }
+
+        if ($roles !== []) {
+            $child->when(fn (): bool => MenuAccess::anyRole($roles));
+        }
     }
 
     /**

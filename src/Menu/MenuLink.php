@@ -7,8 +7,8 @@ use InvalidArgumentException;
 /**
  * A single top-level menu entry and the placement that positions it.
  *
- * icon(), position(), and order() change that entry and return the link. named() is the shared
- * check that a position is topbar, sidebar, or both.
+ * icon(), position(), and order() change that entry and return the link. permission() and roles()
+ * constrain it. named() is the shared check that a position is topbar, sidebar, or both.
  */
 final class MenuLink
 {
@@ -60,6 +60,36 @@ final class MenuLink
     {
         $this->item->order = $order;
         $this->placement->order = $order;
+
+        return $this;
+    }
+
+    /**
+     * Require a named permission before the entry is shown.
+     *
+     * @param  string|null  $permission  Permission passed to AbilityChecker. Null or "" adds no check.
+     * @return self This link.
+     */
+    public function permission(?string $permission): self
+    {
+        if (is_string($permission) && $permission !== '') {
+            $this->item->can($permission);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Require one of the roles before the entry is shown.
+     *
+     * @param  list<string>  $roles  Role names. An empty list adds no check.
+     * @return self This link.
+     */
+    public function roles(array $roles): self
+    {
+        if ($roles !== []) {
+            $this->item->when(fn (): bool => MenuAccess::anyRole($roles));
+        }
 
         return $this;
     }

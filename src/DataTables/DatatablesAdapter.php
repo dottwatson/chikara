@@ -14,6 +14,7 @@ use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
 use Chikara\Http\Lists\ServesRows;
 use Chikara\Logging\Channel;
+use Chikara\Support\Superadmin;
 use Chikara\Support\TableLimit;
 use Chikara\Tables\Adapter;
 use Closure;
@@ -689,11 +690,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * Decide whether the current guard user may see a column with these rules.
      *
      * Empty role and permission lists allow the column. No user from Auth::guard(Chikara::guardName())
-     * rejects it. hasAnyRole() allows it when a role matches. Otherwise any permission for which
+     * rejects it. A user who holds a role from config('chikara.superadmin_roles') is allowed.
+     * hasAnyRole() allows it when a role matches. Otherwise any permission for which
      * AbilityChecker::allows() is true allows it.
      *
      * @param  array{roles: list<string>, permissions: list<string>}  $rules  Role and permission names, as returned by permissionRules().
-     * @return bool True when the lists are empty or the user matches a role or a permission.
+     * @return bool True when the lists are empty, the user holds a superadmin role, or the user matches a role or a permission.
      */
     protected function allowsColumn(array $rules): bool
     {
@@ -705,6 +707,10 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
         if ($user === null) {
             return false;
+        }
+
+        if (Superadmin::allows($user)) {
+            return true;
         }
 
         if ($this->hasAnyRole($user, $rules['roles'])) {

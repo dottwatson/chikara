@@ -8,7 +8,7 @@
     @endphp
     <x-chikara::page-heading :title="$title">
         <x-slot:actions>
-            @include('chikara::form.actions', ['formId' => $chikaraFormId, 'cancelUrl' => $cancelUrl])
+            @include('chikara::form.actions', ['formId' => $chikaraFormId, 'cancelUrl' => $cancelUrl, 'saveChoices' => array_keys($form->returns)])
         </x-slot:actions>
     </x-chikara::page-heading>
     <x-dynamic-component :component="$form->view" :form="$form" :id="$chikaraFormId" :cancel-url="$cancelUrl" />

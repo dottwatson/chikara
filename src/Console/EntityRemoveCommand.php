@@ -147,8 +147,7 @@ class EntityRemoveCommand extends Command
     /**
      * List the paths this removal considers, without checking that they exist.
      *
-     * @param string $class Entity class basename taken from the route block, such as FieldSample.
-     *
+     * @param  string  $class  Entity class basename taken from the route block, such as FieldSample.
      * @return array{files: list<string>, directories: list<string>, controllerFiles: list<string>, model: string} The entity class file, the entity directory, the five operation controllers, and the model path.
      */
     private function plan(string $class): array
@@ -176,12 +175,10 @@ class EntityRemoveCommand extends Command
      * statement that the package does not delete them. Test files under tests that mention the slug or
      * the entity class are listed as tests to keep.
      *
-     * @param string $slug Entity slug from the command argument.
-     * @param string $class Entity class basename.
-     * @param string $block Marked route block currently in routes/chikara.php.
-     * @param array{files: list<string>, directories: list<string>, controllerFiles: list<string>, model: string} $plan Paths from plan().
-     *
-     * @return void
+     * @param  string  $slug  Entity slug from the command argument.
+     * @param  string  $class  Entity class basename.
+     * @param  string  $block  Marked route block currently in routes/chikara.php.
+     * @param  array{files: list<string>, directories: list<string>, controllerFiles: list<string>, model: string}  $plan  Paths from plan().
      */
     private function report(string $slug, string $class, string $block, array $plan): void
     {
@@ -224,10 +221,9 @@ class EntityRemoveCommand extends Command
      * update when the edit name did not. Soft deletes are inferred from the soft-delete route name.
      * The result is the block EntityRoutes would write for that combination.
      *
-     * @param string $slug Entity slug.
-     * @param string $class Controller prefix passed to EntityRoutes::block().
-     * @param string $block Current marked route block whose route names are inspected.
-     *
+     * @param  string  $slug  Entity slug.
+     * @param  string  $class  Controller prefix passed to EntityRoutes::block().
+     * @param  string  $block  Current marked route block whose route names are inspected.
      * @return string The expected block, including its markers.
      */
     private function expectedBlock(string $slug, string $class, string $block): string
@@ -258,9 +254,8 @@ class EntityRemoveCommand extends Command
      * The begin marker must contain the slug followed by an em dash, and the end marker must repeat
      * the slug. The match is multiline and spans the lines between the markers.
      *
-     * @param string $routes Full contents of routes/chikara.php.
-     * @param string $slug Slug whose markers are sought. It is quoted for the regular expression.
-     *
+     * @param  string  $routes  Full contents of routes/chikara.php.
+     * @param  string  $slug  Slug whose markers are sought. It is quoted for the regular expression.
      * @return string|null The matched block, including its marker comments, or null when the pair is absent.
      */
     private function block(string $routes, string $slug): ?string
@@ -280,8 +275,7 @@ class EntityRemoveCommand extends Command
      * The reference must look like [NameIndexController::class or the same form for Create, Edit,
      * Delete, or Show. The name must start with an uppercase letter.
      *
-     * @param string $block Marked route block.
-     *
+     * @param  string  $block  Marked route block.
      * @return string|null The class prefix, or null when no such controller reference exists.
      */
     private function className(string $block): ?string
@@ -300,10 +294,9 @@ class EntityRemoveCommand extends Command
      * Show, the matching use line is removed when the remaining source no longer contains that
      * controller's ::class reference or its short name followed by a dot.
      *
-     * @param string $routes Full contents of routes/chikara.php.
-     * @param string $slug Slug whose markers identify the block.
-     * @param string $class Entity class prefix used to build the controller names.
-     *
+     * @param  string  $routes  Full contents of routes/chikara.php.
+     * @param  string  $slug  Slug whose markers identify the block.
+     * @param  string  $class  Entity class prefix used to build the controller names.
      * @return string The route file contents after the removal.
      */
     private function withoutBlock(string $routes, string $slug, string $class): string
@@ -327,19 +320,17 @@ class EntityRemoveCommand extends Command
     /**
      * Remove the marked menu block for this slug when the entity is not mentioned outside it.
      *
-     * A missing routes/menu.php returns without an error. Lines outside the marked block that mention
+     * A missing config/menu/top.php returns without an error. Lines outside the marked block that mention
      * the entity class, other than its use import, produce a warning and the file is left unchanged.
      * When there is no marked block, the file is also left unchanged. Otherwise the marked block and
      * one use import of the entity class are removed.
      *
-     * @param string $class Entity class prefix. The screen name checked in the menu is this name plus Entity.
-     * @param string $slug Slug whose menu-begin and menu-end markers are removed.
-     *
-     * @return void
+     * @param  string  $class  Entity class prefix. The screen name checked in the menu is this name plus Entity.
+     * @param  string  $slug  Slug whose menu-begin and menu-end markers are removed.
      */
     private function removeMenu(string $class, string $slug): void
     {
-        $path = base_path('routes/menu.php');
+        $path = config_path('menu/top.php');
 
         if (! is_file($path)) {
             return;
@@ -367,7 +358,7 @@ class EntityRemoveCommand extends Command
         }
 
         if ($mentions !== []) {
-            $this->components->warn('routes/menu.php cita '.$screen.' fuori dai marcatori. Non riscrivo il file. Riga da togliere:');
+            $this->components->warn('config/menu/top.php cita '.$screen.' fuori dai marcatori. Non riscrivo il file. Riga da togliere:');
 
             foreach ($mentions as $line) {
                 $this->line('  '.$line);
@@ -390,9 +381,8 @@ class EntityRemoveCommand extends Command
      * or the entity class name followed by Entity. The paths are sorted as strings. A missing tests
      * directory returns an empty list.
      *
-     * @param string $slug Slug searched as plain text.
-     * @param string $class Entity class prefix. The needle is the prefix plus Entity.
-     *
+     * @param  string  $slug  Slug searched as plain text.
+     * @param  string  $class  Entity class prefix. The needle is the prefix plus Entity.
      * @return list<string> Absolute paths of matching test files.
      */
     private function tests(string $slug, string $class): array
@@ -425,10 +415,8 @@ class EntityRemoveCommand extends Command
      * differing current line is printed with a minus prefix, and a differing expected line with a plus
      * prefix. Equal lines are skipped. A side that has no line at that index contributes nothing.
      *
-     * @param string $actual Current route block.
-     * @param string $expected Block from expectedBlock().
-     *
-     * @return void
+     * @param  string  $actual  Current route block.
+     * @param  string  $expected  Block from expectedBlock().
      */
     private function difference(string $actual, string $expected): void
     {
@@ -457,8 +445,7 @@ class EntityRemoveCommand extends Command
     /**
      * Trim a block and drop its blank lines.
      *
-     * @param string $block Route block or expected block.
-     *
+     * @param  string  $block  Route block or expected block.
      * @return string The remaining lines, trimmed, joined by newlines.
      */
     private function normalize(string $block): string
@@ -471,8 +458,7 @@ class EntityRemoveCommand extends Command
     /**
      * Report whether a directory contains only the dot and dot-dot entries.
      *
-     * @param string $path Directory to scan.
-     *
+     * @param  string  $path  Directory to scan.
      * @return bool True when scandir() fails or returns exactly two entries.
      */
     private function directoryIsEmpty(string $path): bool
@@ -485,8 +471,7 @@ class EntityRemoveCommand extends Command
     /**
      * Show a path relative to the application base path.
      *
-     * @param string $path Absolute path printed in the removal report.
-     *
+     * @param  string  $path  Absolute path printed in the removal report.
      * @return string The path after the application base path is removed and one leading slash is stripped.
      */
     private function relative(string $path): string

@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\Route;
  * routes() registers login, password, logout, dashboard, account, and relation search under the
  * configured prefix and middleware, then runs the application closure inside the authenticated
  * group. The application writes Screen routes in that closure. menu() hands a Menu to the closure
- * so routes/menu.php can fill MenuRegistry. Log calls go to the chikara channel.
+ * so a definition assembled in code can fill MenuRegistry. The application menu is loaded from
+ * config by MenuLoader. Log calls go to the chikara channel.
  */
 class Chikara
 {
@@ -42,7 +43,10 @@ class Chikara
     }
 
     /**
-     * Run the menu definition from routes/menu.php.
+     * Run one menu definition.
+     *
+     * The service provider loads config/menu/top.php and config/menu/sidebar.php through MenuLoader.
+     * This closure is the builder for a definition assembled in code.
      *
      * @param  Closure  $define  Receives a Menu and adds groups and links to it.
      */
