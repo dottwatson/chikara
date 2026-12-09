@@ -535,12 +535,23 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /**
      * Wrap the list query in an Eloquent DataTable.
      *
+     * When the bound Index defines totalCount(), that integer becomes recordsTotal and Yajra skips
+     * its count of this query. An Index without that method keeps Yajra's count. The builder passed
+     * to totalCount() is a clone, so constraints added there stay out of the page query.
+     *
      * @param  Builder  $query  Eloquent query DataTables::eloquent() reads.
      * @return EloquentDataTable The Yajra table before prepare() adds columns, filters, and order.
      */
     public function dataTable(Builder $query): EloquentDataTable
     {
-        return DataTables::eloquent($query);
+        $table = DataTables::eloquent($query);
+        $index = $this->index();
+
+        if ($index !== null && method_exists($index, 'totalCount')) {
+            $table->setTotalRecords($index->totalCount(clone $query));
+        }
+
+        return $table;
     }
 
     /**

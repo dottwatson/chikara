@@ -163,6 +163,39 @@ class ListQueryTest extends TestCase
         $this->assertContains('2024-03-02 00:00:00', $bindings);
     }
 
+    public function test_total_count_on_the_index_becomes_records_total(): void
+    {
+        Entry::query()->create(['name' => 'Alpha', 'qty' => 1]);
+        Entry::query()->create(['name' => 'Beta', 'qty' => 2]);
+        $table = new EntryTable;
+        $table->definitions = [
+            ['name' => 'name', 'label' => 'Nome'],
+        ];
+        $table->forIndex(new CountedIndex(new CountDefinition));
+
+        $payload = $this->rowsOf($table);
+
+        $this->assertSame(99, $payload['recordsTotal']);
+        $this->assertSame(99, $payload['recordsFiltered']);
+        $this->assertCount(2, $payload['data']);
+    }
+
+    public function test_an_index_without_total_count_keeps_the_query_count(): void
+    {
+        Entry::query()->create(['name' => 'Alpha', 'qty' => 1]);
+        Entry::query()->create(['name' => 'Beta', 'qty' => 2]);
+        $table = new EntryTable;
+        $table->definitions = [
+            ['name' => 'name', 'label' => 'Nome'],
+        ];
+        $table->forIndex(new PlainIndex(new CountDefinition));
+
+        $payload = $this->rowsOf($table);
+
+        $this->assertSame(2, $payload['recordsTotal']);
+        $this->assertCount(2, $payload['data']);
+    }
+
     private function seedCiCollation(): void
     {
         $model = new Entry;
@@ -184,6 +217,24 @@ class ListQueryTest extends TestCase
                 ],
             ],
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rowsOf(EntryTable $table): array
+    {
+        $request = Request::create('/rows', 'POST', [
+            'draw' => 1,
+            'start' => 0,
+            'length' => 10,
+            'search' => ['value' => '', 'regex' => 'false'],
+            'columns' => [
+                $this->requestColumn('name', searchable: false),
+            ],
+        ]);
+
+        return $table->rows($request)->toResponse($request)->getData(true);
     }
 
     /**
@@ -243,6 +294,11 @@ class ListQueryTest extends TestCase
 namespace Chikara\Tests\Fixtures\ListQuery;
 
 use Chikara\DataTables\DatatablesAdapter;
+use Chikara\Entities\EntityBlueprint;
+use Chikara\Entities\Filters;
+use Chikara\Entities\Listing;
+use Chikara\EntityDefinition;
+use Chikara\EntityIndex;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -277,4 +333,50 @@ class EntryTable extends DatatablesAdapter
 
         return $columns;
     }
+}
+
+class CountDefinition extends EntityDefinition
+{
+    public static ?string $model = Entry::class;
+
+    public function scheme(): EntityBlueprint
+    {
+        $scheme = new EntityBlueprint;
+        $scheme->id();
+        $scheme->string('name');
+
+        return $scheme;
+    }
+
+    public function slug(): string
+    {
+        return 'entries';
+    }
+}
+
+class CountedIndex extends EntityIndex
+{
+    public function scheme(Listing $list): void {}
+
+    public function order(Listing $list): void {}
+
+    public function filters(Filters $filters): void {}
+
+    public function query(Builder $query): void {}
+
+    public function totalCount(Builder $query): int
+    {
+        return 99;
+    }
+}
+
+class PlainIndex extends EntityIndex
+{
+    public function scheme(Listing $list): void {}
+
+    public function order(Listing $list): void {}
+
+    public function filters(Filters $filters): void {}
+
+    public function query(Builder $query): void {}
 }
