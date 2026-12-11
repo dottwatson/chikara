@@ -14,7 +14,6 @@ use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Yajra\DataTables\DataTablesServiceProvider;
 
 class InlineRulesTest extends TestCase
@@ -81,21 +80,16 @@ class InlineRulesTest extends TestCase
         $this->assertSame('valida', $cell->fresh()?->name);
     }
 
-    public function test_inline_edit_is_not_found_when_the_column_has_neither_an_attribute_nor_an_editor_class(): void
+    public function test_inline_edit_stores_a_number_through_the_default_editor_when_the_column_has_no_attribute(): void
     {
         $loose = Loose::query()->create(['code' => '1']);
 
-        try {
-            (new LooseTable)->saveCell(Request::create('/loose/inline/'.$loose->getKey(), 'PATCH', [
-                'column' => 'code',
-                'value' => 'abc',
-            ]), $loose);
-            $this->fail('Senza attributo e senza editor la scrittura doveva essere rifiutata.');
-        } catch (HttpException $exception) {
-            $this->assertSame(404, $exception->getStatusCode());
-        }
+        (new LooseTable)->saveCell(Request::create('/loose/inline/'.$loose->getKey(), 'PATCH', [
+            'column' => 'code',
+            'value' => '12',
+        ]), $loose);
 
-        $this->assertSame('1', $loose->fresh()?->code);
+        $this->assertSame('12', $loose->fresh()?->code);
     }
 }
 
@@ -148,7 +142,10 @@ class CellDefinition extends EntityDefinition
 
 class Index extends EntityIndex
 {
-    public function scheme(Listing $list): void {}
+    public function scheme(Listing $list): void
+    {
+        $list->column('name')->editor();
+    }
 
     public function order(Listing $list): void {}
 

@@ -91,8 +91,8 @@ public function order(Listing $list): void
 | --- | --- | --- |
 | `label(string)` | per un campo: etichetta dell’attributo, o il nome; per `custom`: il nome | Intestazione e etichetta del filtro. Stringa vuota solleva `InvalidArgumentException`. |
 | `render(Closure)` | nessun render proprio | Valore in cella come in [Render](render.md). |
-| `editor(string\|false\|null)` | campo da attributo: `null` (editor di default); colonna `custom`: `false` (nessuna matita) | Vedi [Editing inline](editing.md). `false` spegne l’editor. Una class-string deve essere sottoclasse di `InlineEditor`. |
-| `searchable(bool)` | campo: `true`; colonna `custom`: `false` | Ricerca globale in alto. Non spegne il filtro sotto l’intestazione. |
+| `editor(bool\|string\|Closure $editor = true, ?Closure $configure = null)` | `false` (nessuna matita), attribute e custom | Vedi [Editing inline](editing.md). Senza chiamata la colonna resta in sola lettura. Su attributo, `editor()` / `editor(true)` accendono l’editor di default del pacchetto (classe per tipo, payload `surface`); opzionale closure che configura l’istanza (`inline()`, `offcanvas()`, …). `editor(false)` spegne e scarta la closure. Una class-string deve essere sottoclasse di `InlineEditor`. Una `Closure` come unico argomento equivale a `editor(true, quella closure)`. Su `custom`, `editor()` / `editor(true)` non cambiano stato né closure memorizzata; `editor(false)` e una class-string valgono normalmente. |
+| `searchable(bool)` | `false`, campo e colonna `custom` | Ricerca globale in alto. `searchable()` o `searchable(true)` la include. Non spegne il filtro sotto l’intestazione. |
 | `orderable(bool)` | campo: `true`; colonna `custom`: `false` | Ordinamento su intestazione. |
 | `orderLogic(Closure)` | l’ordine è la colonna della tabella | Query di ordinamento. Riceve la query e il verso `asc` o `desc`. Vedi [Ordinamento](ordinamento.md). |
 | `hidden(bool)` | `false` | Colonna nascosta in pagina con `visible(false)`. |
@@ -125,7 +125,7 @@ $this->column('total', [
 ]);
 ```
 
-Con `Index::scheme()`, lo stesso effetto è `Column::custom('total')` con `searchable(false)` e `orderable(false)` se non si chiamano i metodi (default della custom).
+Con `Index::scheme()`, lo stesso effetto è `Column::custom('total')`: senza chiamata, `searchable` e `orderable` restano `false`.
 
 Il totale vive solo nella cella. Non si modifica dalla lista, e la lingua dell’utente non lo riformatta: il formato è quello scritto nel `render`.
 

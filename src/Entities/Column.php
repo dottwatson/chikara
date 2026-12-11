@@ -9,10 +9,15 @@ use InvalidArgumentException;
 /**
  * One list column, either taken from a blueprint attribute or added by hand.
  *
- * A column built from an attribute starts searchable and orderable, and its editor is null, which
- * means the field default. A custom column starts not searchable, not orderable, and with the
- * editor off. see(), label(), render(), editor(), searchable(), orderable(), orderLogic(),
- * hidden(), exportable(), and align() override those defaults and return the column. resolvedSee()
+ * A column built from an attribute starts orderable. A custom column starts not orderable. Both
+ * start not searchable and with the editor off. editor(true), also the call with
+ * no arguments, stores null on an attribute column, which is the field default. The same call on
+ * a custom column changes nothing. editor(false) turns the editor off and drops any closure. A
+ * class-string stores that InlineEditor subclass. A closure, as the only argument or as the
+ * second argument, configures the editor instance after it is constructed. The last call replaces
+ * both the choice and the closure, except editor(true) on a custom column, which leaves the
+ * stored choice and the stored closure as they are. see(), label(), render(), searchable(), orderable(), orderLogic(),
+ * hidden(), exportable(), and align() override their defaults and return the column. resolvedSee()
  * is null until see() was called, including a call that passed null. An empty ability, label, or
  * column name is rejected. Alignment is only left, center, or right.
  */
@@ -41,17 +46,19 @@ final class Column
     private ?Closure $orderQuery = null;
 
     /**
-     * null is the field's default editor, false turns it off, a class-string is a dedicated editor.
+     * false keeps the editor off. null is the field default, stored by editor(true) on an attribute column. A class-string is a dedicated editor.
      *
      * @var class-string<InlineEditor>|false|null
      */
     private string|false|null $editor;
 
+    private ?Closure $editorConfigure = null;
+
     /**
      * Store the name and the optional attribute. Only the static constructors call this.
      *
      * @param  string  $name  Column name.
-     * @param  EntityBlueprintAttribute|null  $attribute  Attribute this column came from. Null for a custom column, which is not searchable, not orderable, and has no editor.
+     * @param  EntityBlueprintAttribute|null  $attribute  Attribute this column came from. Null for a custom column, which is not orderable. Either kind starts not searchable and with the editor off.
      * @return void
      */
     private function __construct(
@@ -59,9 +66,9 @@ final class Column
         private ?EntityBlueprintAttribute $attribute = null,
     ) {
         $fromAttribute = $attribute !== null;
-        $this->searchable = $fromAttribute;
+        $this->searchable = false;
         $this->orderable = $fromAttribute;
-        $this->editor = $fromAttribute ? null : false;
+        $this->editor = false;
     }
 
     /**
@@ -153,16 +160,47 @@ final class Column
     /**
      * Choose the inline editor.
      *
-     * @param  class-string<InlineEditor>|false  $editor  An InlineEditor subclass, or false to turn the editor off. A class that is not an InlineEditor subclass throws.
+     * True, the default, turns on the field editor of an attribute column by storing null, and
+     * keeps the closure of this call. On a custom column true is ignored: the stored editor and
+     * the stored closure stay as they are, and the closure of this call is dropped. False turns
+     * the editor off and drops the closure, including one stored by an earlier call. A class-string
+     * stores that InlineEditor subclass and the closure of this call. Null, when the closure is
+     * omitted, replaces a closure stored earlier. A Closure passed as the only argument is the
+     * same as true with that closure.
+     *
+     * @param  true|class-string<InlineEditor>|false|Closure(InlineEditor): mixed  $editor  True for the field default, an InlineEditor subclass, false to turn the editor off, or a closure that configures the default editor. A class that is not an InlineEditor subclass throws. True on a custom column changes nothing. The native type includes Closure because a closure is not bool or string.
+     * @param  Closure(InlineEditor): mixed|null  $configure  Closure that receives the constructed editor. Ignored when $editor is already a Closure. Dropped when the editor is turned off, when this call is true on a custom column, or when the resolved type has no default class.
      * @return self This column.
      */
-    public function editor(string|false $editor): self
+    public function editor(bool|string|Closure $editor = true, ?Closure $configure = null): self
     {
-        if ($editor !== false && ! is_subclass_of($editor, InlineEditor::class)) {
+        if ($editor instanceof Closure) {
+            $configure = $editor;
+            $editor = true;
+        }
+
+        if ($editor === true) {
+            if ($this->attribute !== null) {
+                $this->editor = null;
+                $this->editorConfigure = $configure;
+            }
+
+            return $this;
+        }
+
+        if ($editor === false) {
+            $this->editor = false;
+            $this->editorConfigure = null;
+
+            return $this;
+        }
+
+        if (! is_subclass_of($editor, InlineEditor::class)) {
             throw new InvalidArgumentException("L'editor [{$editor}] non è una sottoclasse di ".InlineEditor::class.'.');
         }
 
         $this->editor = $editor;
+        $this->editorConfigure = $configure;
 
         return $this;
     }
@@ -184,7 +222,7 @@ final class Column
     /**
      * Report whether searchable() was called.
      *
-     * @return bool True after searchable(), so the explicit flag wins over the text-column default.
+     * @return bool True after searchable(), so SearchableColumn keeps this choice instead of the text-type fallback.
      */
     public function searchSpecified(): bool
     {
@@ -339,10 +377,20 @@ final class Column
     /**
      * Return the editor choice.
      *
-     * @return class-string<InlineEditor>|false|null An editor class, false when the editor is off, or null for the field default on an attribute column.
+     * @return class-string<InlineEditor>|false|null An editor class, false when the editor is off, or null for the field default after editor(true) on an attribute column.
      */
     public function resolvedEditor(): string|false|null
     {
         return $this->editor;
+    }
+
+    /**
+     * Return the closure that configures the editor instance.
+     *
+     * @return Closure(InlineEditor): mixed|null The closure from the last editor() call that kept one, or null when the editor is off or no closure was kept.
+     */
+    public function resolvedEditorConfigure(): ?Closure
+    {
+        return $this->editorConfigure;
     }
 }

@@ -78,21 +78,6 @@ class Field
     }
 
     /**
-     * Build a money field.
-     *
-     * The detail page uses this only when the attribute field type is money. A decimal column does
-     * not select it.
-     *
-     * @param  string  $name  Field name.
-     * @param  string  $label  Caption.
-     * @return self The money field.
-     */
-    public static function money(string $name, string $label): self
-    {
-        return new self($name, $label, 'money');
-    }
-
-    /**
      * Build a boolean field.
      *
      * @param  string  $name  Field name.

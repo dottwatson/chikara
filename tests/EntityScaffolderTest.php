@@ -53,6 +53,14 @@ class EntityScaffolderTest extends TestCase
         $this->assertStringContainsString("string('body', 65535)", $source);
     }
 
+    public function test_index_stub_leaves_the_inline_editor_off(): void
+    {
+        $source = $this->scaffolder()->indexClass();
+
+        $this->assertStringContainsString("\$list->column('name')->label('Name');", $source);
+        $this->assertStringNotContainsString('->editor(false)', $source);
+    }
+
     public function test_index_does_not_replace_a_foreign_key_filter(): void
     {
         $source = $this->scaffolder()->indexClass();

@@ -3,24 +3,61 @@
 namespace Chikara\DataTables;
 
 use Chikara\Console\ColumnField;
+use Chikara\DataTables\Editors\BooleanEditor;
+use Chikara\DataTables\Editors\DateEditor;
+use Chikara\DataTables\Editors\DateTimeEditor;
+use Chikara\DataTables\Editors\DecimalEditor;
+use Chikara\DataTables\Editors\EmailEditor;
+use Chikara\DataTables\Editors\NumberEditor;
+use Chikara\DataTables\Editors\TextareaEditor;
+use Chikara\DataTables\Editors\TextEditor;
+use Chikara\DataTables\Editors\TimeEditor;
 use Chikara\Support\SchemaInspector;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Turn an inline-column definition into the editor payload the table sends to the browser.
  *
- * A definition that names an InlineEditor subclass is rendered through that class, and script and
- * link tags are split out of the HTML into assets. Otherwise a builtin control is chosen from the
- * definition type, the model cast, or the database column. The builtin types are text, textarea,
- * number, date, datetime, time, select, and boolean. A select with no options is refused. Boolean
- * options default to no and yes. The builtin payload carries no assets.
+ * A definition that names an InlineEditor subclass is rendered through that class. Otherwise the
+ * type comes from the definition, the model cast, the database column, or the attribute field.
+ * text, textarea, number, decimal, email, date, datetime, time, and boolean use the package
+ * editor for that type. Decimal casts and decimal or numeric columns use DecimalEditor. Float
+ * and double stay on NumberEditor. Email is used only when the field type is email. Select stays
+ * a table editor. Relation and file fields have no default class. A closure on the definition
+ * runs after the constructor and before render. It is not called when there is no editor instance.
+ * Script and link tags are split out of the HTML into assets.
  */
 final class InlineEditorResolver
 {
     /**
+     * Default editor class for each type that is not drawn by the table itself.
+     *
+     * @var array<string, class-string<InlineEditor>>
+     */
+    private const EDITORS = [
+        'text' => TextEditor::class,
+        'textarea' => TextareaEditor::class,
+        'number' => NumberEditor::class,
+        'decimal' => DecimalEditor::class,
+        'email' => EmailEditor::class,
+        'date' => DateEditor::class,
+        'datetime' => DateTimeEditor::class,
+        'time' => TimeEditor::class,
+        'boolean' => BooleanEditor::class,
+    ];
+
+    /**
+     * Field types that do not get a default editor class.
+     *
      * @var list<string>
      */
-    private const TYPES = ['text', 'textarea', 'number', 'date', 'datetime', 'time', 'select', 'boolean'];
+    private const WITHOUT_DEFAULT = [
+        'file',
+        'relation_select',
+        'relation_search',
+        'relation_check',
+    ];
 
     /**
      * Keep the schema reader and the option normalizer.
@@ -39,41 +76,54 @@ final class InlineEditorResolver
      *
      * @param  string  $name  Column name.
      * @param  string  $label  Caption passed to a custom editor.
-     * @param  array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>}  $definition  Editor definition from the adapter.
+     * @param  array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>, configure?: Closure, field?: string}  $definition  Editor definition from the adapter.
      * @param  Model  $model  Row model, used for casts and schema.
-     * @return array{editor: array<string, mixed>, assets: string}|null The payload, or null when no builtin type can be chosen or a select has no options.
+     * @return array{editor: array<string, mixed>, assets: string}|null The payload, or null when no editor can be chosen or a select has no options.
      */
     public function resolve(string $name, string $label, array $definition, Model $model): ?array
     {
-        $class = $definition['class'] ?? null;
+        $editor = $this->make($name, $label, $definition, $model);
 
-        if (is_string($class) && is_subclass_of($class, InlineEditor::class)) {
-            return $this->surface($name, $label, $class);
+        if ($editor instanceof InlineEditor) {
+            return $this->surface($editor);
         }
 
-        $editor = $this->builtin($name, $definition, $model, $this->schema->columns($model)[$name] ?? null);
+        $control = $this->control($name, $definition, $model);
 
-        if ($editor === null) {
+        if ($control === null || $control['type'] !== 'select' || $control['options'] === []) {
             return null;
         }
 
         return [
-            'editor' => $editor,
+            'editor' => [
+                'name' => $name,
+                'type' => 'select',
+                'nullable' => $control['nullable'],
+                'max' => $control['max'],
+                'options' => $control['options'],
+            ],
             'assets' => '',
         ];
     }
 
     /**
-     * Render a custom InlineEditor and split its assets from the body.
+     * Build the editor instance for one column.
+     *
+     * The closure, when one is stored and the column has an editor class, runs after the
+     * constructor. Its return value is ignored. Select, relation, and file return null, and their
+     * closure is not called.
      *
      * @param  string  $name  Column name passed to the editor constructor.
      * @param  string  $label  Caption passed to the editor constructor.
-     * @param  class-string<InlineEditor>  $class  Editor class.
-     * @return array{editor: array<string, mixed>, assets: string}|null Null when the class is not an InlineEditor subclass. Otherwise the surface editor and the extracted script and link tags.
+     * @param  array{type: ?string, options: list<array{value: string, label: string}>, rules?: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>, configure?: Closure, field?: string}  $definition  Editor definition from the adapter.
+     * @param  Model  $model  Row model, used for casts and schema.
+     * @return InlineEditor|null The configured editor, or null when this column has no editor class.
      */
-    private function surface(string $name, string $label, string $class): ?array
+    public function make(string $name, string $label, array $definition, Model $model): ?InlineEditor
     {
-        if (! is_subclass_of($class, InlineEditor::class)) {
+        $class = $this->editorClass($name, $definition, $model);
+
+        if ($class === null) {
             return null;
         }
 
@@ -81,11 +131,56 @@ final class InlineEditorResolver
             'name' => $name,
             'label' => $label,
         ]);
+        $configure = $definition['configure'] ?? null;
+
+        if ($configure instanceof Closure) {
+            $configure($instance);
+        }
+
+        return $instance;
+    }
+
+    /**
+     * Choose the editor class for one column.
+     *
+     * An explicit InlineEditor subclass wins. Otherwise the default class of the resolved type is
+     * used. Select, relation, and file have no class.
+     *
+     * @param  string  $name  Column name.
+     * @param  array{type?: ?string, options?: list<array{value: string, label: string}>, class?: class-string<InlineEditor>, field?: string}  $definition  Editor definition.
+     * @param  Model  $model  Row model, used for casts and schema.
+     * @return class-string<InlineEditor>|null The class, or null when this column has no editor class.
+     */
+    public function editorClass(string $name, array $definition, Model $model): ?string
+    {
+        $explicit = $definition['class'] ?? null;
+
+        if (is_string($explicit) && is_subclass_of($explicit, InlineEditor::class)) {
+            return $explicit;
+        }
+
+        $control = $this->control($name, $definition, $model);
+
+        if ($control === null || $control['type'] === 'select' || $this->fieldSkipsDefault($definition)) {
+            return null;
+        }
+
+        return self::EDITORS[$control['type']] ?? null;
+    }
+
+    /**
+     * Render a configured editor and split its assets from the body.
+     *
+     * @param  InlineEditor  $instance  Editor already constructed and configured.
+     * @return array{editor: array<string, mixed>, assets: string} The surface editor and the extracted script and link tags.
+     */
+    private function surface(InlineEditor $instance): array
+    {
         $markup = $this->splitMarkup($instance->render(null));
 
         return [
             'editor' => [
-                'name' => $name,
+                'name' => $instance->name,
                 'label' => $instance->label,
                 'type' => 'surface',
                 'nullable' => true,
@@ -102,18 +197,18 @@ final class InlineEditorResolver
     }
 
     /**
-     * Choose a builtin control from the definition, the cast, or the schema.
+     * Choose a control from the definition, the cast, the schema, or the field type.
      *
      * @param  string  $name  Column name.
-     * @param  array{type: ?string, options: list<array{value: string, label: string}>}  $definition  Type and options already collected.
+     * @param  array{type?: ?string, options?: list<array{value: string, label: string}>, field?: string}  $definition  Type, options, and the optional attribute field type.
      * @param  Model  $model  Row model, used for the cast.
-     * @param  array<string, mixed>|null  $schema  Column metadata, or null when the column is unknown.
-     * @return array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}|null The control, or null when the type is not builtin or a select has no options.
+     * @return array{type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>}|null The control, or null when the type is not an editor type.
      */
-    private function builtin(string $name, array $definition, Model $model, ?array $schema): ?array
+    private function control(string $name, array $definition, Model $model): ?array
     {
-        $type = $definition['type'];
-        $options = $definition['options'];
+        $type = $definition['type'] ?? null;
+        $options = is_array($definition['options'] ?? null) ? $definition['options'] : [];
+        $schema = $this->schema->columns($model)[$name] ?? null;
         $nullable = (bool) ($schema['nullable'] ?? true);
         $max = null;
 
@@ -133,7 +228,7 @@ final class InlineEditorResolver
 
             if ($interpreted !== null) {
                 $type ??= match ($interpreted->kind) {
-                    'decimal' => 'number',
+                    'decimal' => $this->decimalEditorType($schema),
                     'enum' => 'select',
                     'text' => $this->isLongText($schema) ? 'textarea' : 'text',
                     default => $interpreted->kind,
@@ -148,20 +243,21 @@ final class InlineEditorResolver
             }
         }
 
-        if (! is_string($type) || ! in_array($type, self::TYPES, true)) {
-            return null;
+        $field = $definition['field'] ?? null;
+
+        if ($field === 'email' && ($type === null || $type === 'text')) {
+            $type = 'email';
         }
 
-        if ($type === 'boolean' && $options === []) {
-            $options = $this->options->normalize(['0' => __('chikara::chikara.no'), '1' => __('chikara::chikara.yes')]);
+        if ($type === null && is_string($field) && (isset(self::EDITORS[$field]) || $field === 'select')) {
+            $type = $field;
         }
 
-        if ($type === 'select' && $options === []) {
+        if (! is_string($type) || ($type !== 'select' && ! isset(self::EDITORS[$type]))) {
             return null;
         }
 
         return [
-            'name' => $name,
             'type' => $type,
             'nullable' => $nullable,
             'max' => $max,
@@ -170,11 +266,43 @@ final class InlineEditorResolver
     }
 
     /**
-     * Map an Eloquent cast to a builtin editor type.
+     * Report whether the attribute field must not receive a default editor class.
+     *
+     * @param  array{field?: string}  $definition  Editor definition. field is the attribute control type when the list provided one.
+     * @return bool True for file and relation fields.
+     */
+    private function fieldSkipsDefault(array $definition): bool
+    {
+        $field = $definition['field'] ?? null;
+
+        return is_string($field) && in_array($field, self::WITHOUT_DEFAULT, true);
+    }
+
+    /**
+     * Choose number or decimal for a column ColumnField called decimal.
+     *
+     * Float, double, and real stay on the number editor. Decimal and numeric use the decimal editor.
+     *
+     * @param  array<string, mixed>  $schema  Column metadata.
+     * @return string "number" or "decimal".
+     */
+    private function decimalEditorType(array $schema): string
+    {
+        $typeName = strtolower((string) ($schema['type_name'] ?? ''));
+
+        if (in_array($typeName, ['float', 'double', 'real'], true)) {
+            return 'number';
+        }
+
+        return 'decimal';
+    }
+
+    /**
+     * Map an Eloquent cast to an editor type.
      *
      * @param  Model  $model  Row model.
      * @param  string  $name  Attribute name.
-     * @return string|null "number", "date", "datetime", "boolean", or "textarea", or null when the cast is missing or not one of those.
+     * @return string|null "number", "decimal", "date", "datetime", "boolean", or "textarea", or null when the cast is missing or not one of those.
      */
     private function typeFromCast(Model $model, string $name): ?string
     {
@@ -187,7 +315,7 @@ final class InlineEditorResolver
         $cast = strtolower($cast);
 
         if (str_starts_with($cast, 'decimal')) {
-            return 'number';
+            return 'decimal';
         }
 
         return match ($cast) {

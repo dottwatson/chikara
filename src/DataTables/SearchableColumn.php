@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Model;
  * Decide whether the global search may look inside one column.
  *
  * When the column was marked explicitly, the explicit searchable flag wins. When nobody called
- * searchable(), only text-like database columns are searched, and only if the column is
- * searchable.
+ * searchable(), a column is searched only when its flag is already on and the database type is
+ * text-like. Index columns start with the flag off, so they stay out until searchable() is called.
  */
 final class SearchableColumn
 {

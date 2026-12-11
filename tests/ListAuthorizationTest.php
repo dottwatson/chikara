@@ -205,8 +205,8 @@ class Index extends EntityIndex
 
     public function scheme(Listing $list): void
     {
-        $list->column('name');
-        $list->column('note');
+        $list->column('name')->editor();
+        $list->column('note')->editor();
     }
 
     public function order(Listing $list): void

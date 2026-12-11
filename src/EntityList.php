@@ -179,6 +179,18 @@ class EntityList
 
         $resolved['editor'] = $this->editor($column, $attribute);
 
+        if ($resolved['editor'] !== false) {
+            $configure = $column->resolvedEditorConfigure();
+
+            if ($configure instanceof Closure) {
+                $resolved['editorConfigure'] = $configure;
+            }
+        }
+
+        if ($attribute instanceof EntityBlueprintAttribute) {
+            $resolved['field'] = $attribute->field()->type();
+        }
+
         if ($attribute instanceof EntityBlueprintAttribute && is_string($attribute->relation) && $attribute->relation !== '') {
             $resolved['relation'] = $attribute->relation;
         }

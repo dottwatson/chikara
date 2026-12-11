@@ -345,16 +345,16 @@ PHP);
     /**
      * Build the index column lines, one per column.
      *
-     * Every line sets the column label and disables the inline editor.
+     * Every line sets the column label. The inline editor stays off, which is the column default.
      *
-     * @return list<string> Lines of the form $list->column('name')->label('label')->editor(false);
+     * @return list<string> Lines of the form $list->column('name')->label('label');
      */
     private function indexColumnLines(): array
     {
         $lines = [];
 
         foreach ($this->columns as $column) {
-            $lines[] = '        $list->column('.$this->string($column->name).')->label('.$this->string($column->label).')->editor(false);';
+            $lines[] = '        $list->column('.$this->string($column->name).')->label('.$this->string($column->label).');';
         }
 
         return $lines;

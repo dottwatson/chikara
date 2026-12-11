@@ -752,6 +752,16 @@ document.addEventListener('click', (event) => {
         return;
     }
 
+    if (cell.dataset.chikaraSurface === 'inline') {
+        if (cell.classList.contains('is-editing')) {
+            saveSurfaceInline(element, table, cell);
+        } else {
+            openSurfaceInline(element, table, cell);
+        }
+
+        return;
+    }
+
     if (cell.classList.contains('is-editing')) {
         saveInline(element, table, cell);
     } else {
@@ -760,29 +770,43 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
-    const input = event.target instanceof Element ? event.target.closest('[data-chikara-inline-input]') : null;
+    const target = event.target instanceof Element ? event.target : null;
+    const cell = target?.closest('[data-chikara-inline]') ?? null;
+    const surfaceInline = cell?.dataset.chikaraSurface === 'inline';
+    const input = target?.closest('[data-chikara-inline-input]')
+        || (surfaceInline ? target.closest('[data-chikara-editor-input]') : null);
 
-    if (!input) {
+    if (!input || !cell) {
         return;
     }
 
-    const cell = input.closest('[data-chikara-inline]');
     const element = chikaraTableElement(input);
 
-    if (!cell || !element) {
+    if (!element) {
         return;
     }
 
     if (event.key === 'Escape') {
         event.preventDefault();
-        closeInline(cell, true);
+
+        if (surfaceInline) {
+            closeSurfaceInline(cell);
+        } else {
+            closeInline(cell, true);
+        }
 
         return;
     }
 
     if (event.key === 'Enter' && input.tagName !== 'TEXTAREA') {
         event.preventDefault();
-        saveInline(element, $(toggleTable(input)).DataTable(), cell);
+        const table = $(toggleTable(input)).DataTable();
+
+        if (surfaceInline) {
+            saveSurfaceInline(element, table, cell);
+        } else {
+            saveInline(element, table, cell);
+        }
     }
 });
 
@@ -930,6 +954,10 @@ function inlineCell(element, editor, data, row) {
     const markup = shownMarkup(shown, rewritten);
     const pencil = `<button type="button" class="chikara-inline-toggle" aria-pressed="false" aria-label="${escapeInline(element.dataset.chikaraEditValue || '')}"><i class="ti ti-pencil"></i></button>`;
 
+    if (editor.type === 'surface' && editor.surface === 'inline') {
+        return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}" data-chikara-surface="inline"><span class="chikara-inline-value">${markup}</span><span class="chikara-inline-control"></span><div class="chikara-inline-error" hidden></div>${pencil}</div>`;
+    }
+
     if (editor.type === 'surface') {
         return `<div class="chikara-inline" data-chikara-inline="${escapeInline(editor.name)}" data-chikara-id="${escapeInline(row.id)}" data-chikara-surface="1"><span class="chikara-inline-value">${markup}</span>${pencil}</div>`;
     }
@@ -941,16 +969,7 @@ function openInline(cell) {
     const input = cell.querySelector('[data-chikara-inline-input]');
     cell.dataset.chikaraOriginal = input?.value ?? '';
     cell.classList.add('is-editing');
-    const toggle = cell.querySelector('.chikara-inline-toggle');
-    const icon = toggle?.querySelector('i');
-    toggle?.setAttribute('aria-pressed', 'true');
-
-    if (toggle && cell.closest('[data-chikara-table]')?.dataset.chikaraDoneEditing) {
-        toggle.setAttribute('aria-label', cell.closest('[data-chikara-table]').dataset.chikaraDoneEditing);
-    }
-
-    icon?.classList.remove('ti-pencil');
-    icon?.classList.add('ti-pencil-off');
+    setInlineToggle(cell, true);
     const picker = attachInlinePicker(cell);
     const focusTarget = picker?.altInput || cell.querySelector('[data-chikara-inline-input]');
     focusTarget?.focus();
@@ -986,6 +1005,61 @@ function attachInlinePicker(cell) {
     return picker;
 }
 
+function setInlineToggle(cell, editing) {
+    const toggle = cell.querySelector('.chikara-inline-toggle');
+    const icon = toggle?.querySelector('i');
+    const table = cell.closest('[data-chikara-table]');
+
+    toggle?.setAttribute('aria-pressed', editing ? 'true' : 'false');
+
+    if (editing) {
+        if (toggle && table?.dataset.chikaraDoneEditing) {
+            toggle.setAttribute('aria-label', table.dataset.chikaraDoneEditing);
+        }
+
+        icon?.classList.remove('ti-pencil');
+        icon?.classList.add('ti-pencil-off');
+
+        return;
+    }
+
+    if (toggle && table?.dataset.chikaraEditValue) {
+        toggle.setAttribute('aria-label', table.dataset.chikaraEditValue);
+    }
+
+    icon?.classList.remove('ti-pencil-off');
+    icon?.classList.add('ti-pencil');
+}
+
+function writeSavedInlineValue(table, cell, payload, input) {
+    const returned = payload.data?.[cell.dataset.chikaraInline];
+    const rowData = table.row(cell.closest('tr')).data();
+    const rawKey = `${cell.dataset.chikaraInline}__chikara_raw`;
+    const hasRaw = payload.data && Object.hasOwn(payload.data, rawKey);
+
+    if (rowData) {
+        rowData[cell.dataset.chikaraInline] = returned;
+
+        if (hasRaw) {
+            rowData[rawKey] = payload.data[rawKey];
+        }
+    }
+
+    const valueNode = cell.querySelector('.chikara-inline-value');
+
+    if (valueNode) {
+        const shaped = hasRaw && !sameStored(returned, payload.data[rawKey]);
+
+        if (shaped) {
+            valueNode.innerHTML = shownMarkup(returned, true);
+        } else if (input?.tagName === 'SELECT') {
+            valueNode.textContent = input.selectedOptions[0]?.textContent ?? '';
+        } else {
+            valueNode.textContent = returned == null ? '' : String(returned);
+        }
+    }
+}
+
 function closeInline(cell, restore) {
     const input = cell.querySelector('[data-chikara-inline-input]');
     const picker = input?._flatpickr;
@@ -1005,17 +1079,8 @@ function closeInline(cell, restore) {
     picker?.close();
 
     cell.classList.remove('is-editing');
-    const toggle = cell.querySelector('.chikara-inline-toggle');
-    const icon = toggle?.querySelector('i');
+    setInlineToggle(cell, false);
     const error = cell.querySelector('.chikara-inline-error');
-    toggle?.setAttribute('aria-pressed', 'false');
-
-    if (toggle && cell.closest('[data-chikara-table]')?.dataset.chikaraEditValue) {
-        toggle.setAttribute('aria-label', cell.closest('[data-chikara-table]').dataset.chikaraEditValue);
-    }
-
-    icon?.classList.remove('ti-pencil-off');
-    icon?.classList.add('ti-pencil');
 
     if (error) {
         error.hidden = true;
@@ -1068,33 +1133,7 @@ async function saveInline(element, table, cell) {
             return;
         }
 
-        const returned = payload.data?.[cell.dataset.chikaraInline];
-        const rowData = table.row(cell.closest('tr')).data();
-        const rawKey = `${cell.dataset.chikaraInline}__chikara_raw`;
-        const hasRaw = payload.data && Object.hasOwn(payload.data, rawKey);
-
-        if (rowData) {
-            rowData[cell.dataset.chikaraInline] = returned;
-
-            if (hasRaw) {
-                rowData[rawKey] = payload.data[rawKey];
-            }
-        }
-
-        const valueNode = cell.querySelector('.chikara-inline-value');
-
-        if (valueNode) {
-            const shaped = hasRaw && !sameStored(returned, payload.data[rawKey]);
-
-            if (shaped) {
-                valueNode.innerHTML = shownMarkup(returned, true);
-            } else if (input.tagName === 'SELECT') {
-                valueNode.textContent = input.selectedOptions[0]?.textContent ?? '';
-            } else {
-                valueNode.textContent = returned == null ? '' : String(returned);
-            }
-        }
-
+        writeSavedInlineValue(table, cell, payload, input);
         closeInline(cell);
     } catch {
         if (error) {
@@ -1182,12 +1221,212 @@ function surfaceDetail(pane, name, label, value) {
     };
 }
 
+function booleanChoice(stored) {
+    if (stored === true || stored === 1 || stored === '1') {
+        return '1';
+    }
+
+    if (stored === false || stored === 0 || stored === '0') {
+        return '0';
+    }
+
+    return null;
+}
+
+function writeSurfaceInput(input, stored) {
+    if (!input) {
+        return;
+    }
+
+    const kind = input.dataset.chikaraPicker;
+
+    if (kind === 'date' || kind === 'datetime' || input.type === 'time') {
+        input.value = inlineInputValue({ type: kind || 'time' }, stored);
+
+        return;
+    }
+
+    const choice = booleanChoice(stored);
+
+    if (input.tagName === 'SELECT' && choice !== null && [...input.options].some((option) => option.value === choice)) {
+        input.value = choice;
+
+        return;
+    }
+
+    input.value = stored == null ? '' : String(stored);
+}
+
+function destroySurfacePickers(root) {
+    root?.querySelectorAll('[data-chikara-picker]').forEach((input) => {
+        input._flatpickr?.destroy();
+    });
+}
+
+function attachSurfacePickers(root) {
+    root?.querySelectorAll('[data-chikara-picker]').forEach((input) => {
+        const kind = input.dataset.chikaraPicker;
+
+        if (kind !== 'date' && kind !== 'datetime') {
+            return;
+        }
+
+        if (input._flatpickr) {
+            return;
+        }
+
+        const datetime = kind === 'datetime';
+
+        flatpickr(input, {
+            locale: calendarLocale(),
+            altInput: true,
+            altFormat: calendarAltFormat(datetime),
+            dateFormat: datetime ? 'Y-m-d\\TH:i' : 'Y-m-d',
+            enableTime: datetime,
+            time_24hr: true,
+            allowInput: false,
+            disableMobile: true,
+            appendTo: document.body,
+        });
+    });
+}
+
+function openSurfaceInline(element, table, cell) {
+    const editors = JSON.parse(element.dataset.chikaraEditors || '[]');
+    const editor = editors.find((item) => item.name === cell.dataset.chikaraInline);
+
+    if (!editor) {
+        return;
+    }
+
+    const row = table.row(cell.closest('tr')).data() || {};
+    const rawKey = `${editor.name}__chikara_raw`;
+    const stored = Object.hasOwn(row, rawKey) ? row[rawKey] : row[editor.name];
+    const storedText = stored == null ? '' : String(stored);
+    const control = cell.querySelector('.chikara-inline-control');
+
+    if (control) {
+        destroySurfacePickers(control);
+        control.innerHTML = editor.body || '';
+    }
+
+    const input = cell.querySelector('[data-chikara-editor-input]');
+    writeSurfaceInput(input, stored);
+
+    cell.classList.add('is-editing');
+    setInlineToggle(cell, true);
+    attachSurfacePickers(control);
+    cell.dispatchEvent(new CustomEvent('chikara-inline-open', {
+        bubbles: true,
+        detail: surfaceDetail(cell, editor.name, editor.label || editor.name, storedText),
+    }));
+    (input?._flatpickr?.altInput || input)?.focus();
+}
+
+function closeSurfaceInline(cell) {
+    const input = cell.querySelector('[data-chikara-editor-input]');
+    const detail = surfaceDetail(cell, cell.dataset.chikaraInline || '', '', input?.value ?? '');
+    const control = cell.querySelector('.chikara-inline-control');
+    const error = cell.querySelector('.chikara-inline-error');
+
+    cell.classList.remove('is-editing');
+    destroySurfacePickers(control);
+
+    if (control) {
+        control.innerHTML = '';
+    }
+
+    setInlineToggle(cell, false);
+
+    if (error) {
+        error.hidden = true;
+        error.textContent = '';
+    }
+
+    cell.dispatchEvent(new CustomEvent('chikara-inline-close', {
+        bubbles: true,
+        detail,
+    }));
+}
+
+async function saveSurfaceInline(element, table, cell) {
+    if (cell.dataset.chikaraSaving === '1') {
+        return;
+    }
+
+    const input = cell.querySelector('[data-chikara-editor-input]');
+    const error = cell.querySelector('.chikara-inline-error');
+    const editors = JSON.parse(element.dataset.chikaraEditors || '[]');
+    const editor = editors.find((item) => item.name === cell.dataset.chikaraInline);
+    const name = editor?.name || cell.dataset.chikaraInline || '';
+    const label = editor?.label || name;
+
+    cell.dispatchEvent(new CustomEvent('chikara-inline-sync', {
+        bubbles: true,
+        detail: surfaceDetail(cell, name, label, input?.value ?? ''),
+    }));
+
+    const value = input?.value ?? '';
+    const url = element.dataset.chikaraInline?.replace('__ID__', encodeURIComponent(cell.dataset.chikaraId || ''));
+
+    if (!url) {
+        return;
+    }
+
+    cell.dataset.chikaraSaving = '1';
+
+    try {
+        const response = await fetch(url, {
+            method: 'PATCH',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+                column: name,
+                value,
+            }),
+        });
+
+        if (response.status === 401 && window.chikara?.loginUrl) {
+            window.location.assign(window.chikara.loginUrl);
+
+            return;
+        }
+
+        const payload = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            if (error) {
+                error.hidden = false;
+                error.textContent = payload.errors?.value?.[0] || payload.message || element.dataset.chikaraInlineFailed || '';
+            }
+
+            return;
+        }
+
+        writeSavedInlineValue(table, cell, payload, input);
+        closeSurfaceInline(cell);
+    } catch {
+        if (error) {
+            error.hidden = false;
+            error.textContent = element.dataset.chikaraInlineFailed || '';
+        }
+    } finally {
+        delete cell.dataset.chikaraSaving;
+    }
+}
+
 function releaseSurface(pane) {
     const name = pane.dataset.chikaraSurfaceName || '';
+    const detail = surfaceDetail(pane, name, '', pane.querySelector('[data-chikara-editor-input]')?.value ?? '');
 
+    destroySurfacePickers(pane);
     pane.dispatchEvent(new CustomEvent('chikara-inline-close', {
         bubbles: true,
-        detail: surfaceDetail(pane, name, '', pane.querySelector('[data-chikara-editor-input]')?.value ?? ''),
+        detail,
     }));
     delete pane.dataset.chikaraSurfaceName;
 }
@@ -1221,22 +1460,21 @@ function openSurface(element, table, cell) {
     }
 
     if (body) {
+        destroySurfacePickers(body);
         body.innerHTML = editor.body || '';
     }
 
     const input = body?.querySelector('[data-chikara-editor-input]');
-
-    if (input) {
-        input.value = stored == null ? '' : String(stored);
-    }
+    writeSurfaceInput(input, stored);
+    attachSurfacePickers(body);
 
     const dialog = modal.querySelector('.modal-dialog');
     dialog.className = `modal-dialog modal-dialog-scrollable${editor.size ? ` modal-${editor.size}` : ''}`;
     canvas.classList.remove('offcanvas-start', 'offcanvas-end');
     canvas.classList.add(editor.side === 'start' ? 'offcanvas-start' : 'offcanvas-end');
 
-    if (editor.width) {
-        canvas.style.setProperty('--bs-offcanvas-width', `${editor.width}%`);
+    if (typeof editor.width === 'string' && editor.width !== '') {
+        canvas.style.setProperty('--bs-offcanvas-width', editor.width);
     } else {
         canvas.style.removeProperty('--bs-offcanvas-width');
     }

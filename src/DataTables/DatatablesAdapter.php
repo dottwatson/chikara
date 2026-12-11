@@ -78,7 +78,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     protected array $columnFilterLogics = [];
 
     /**
-     * @var array<string, array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>}>
+     * @var array<string, array{type: ?string, options: list<array{value: string, label: string}>, rules: array{roles: list<string>, permissions: list<string>}, class?: class-string<InlineEditor>, configure?: Closure, field?: string}>
      */
     protected array $columnEditors = [];
 
@@ -271,7 +271,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * InlineEditorResolver::resolve() returns null. Accepted asset markup is appended to
      * surfaceAssets.
      *
-     * @return list<array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>, label?: string, surface?: string, size?: string|null, side?: string|null, width?: int|null, body?: string}> One resolver editor per accepted column. Builtin editors carry name, type, nullable, max, and options. Surface editors also carry label, surface, size, side, width, and body.
+     * @return list<array{name: string, type: string, nullable: bool, max: ?int, options: list<array{value: string, label: string}>, label?: string, surface?: string, size?: string|null, side?: string|null, width?: string|null, body?: string}> One resolver editor per accepted column. Builtin editors carry name, type, nullable, max, and options. Surface editors also carry label, surface, size, side, width, and body.
      */
     public function editors(): array
     {
@@ -643,7 +643,18 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->rememberColumnOrder($column->name, $options);
 
         if (array_key_exists('editable', $options) && $options['editable'] !== false && $options['editable'] !== null) {
-            $this->columnEditors[$column->name] = $this->editorDefinition($options['editable']);
+            $definition = $this->editorDefinition($options['editable']);
+            $configure = $options['editorConfigure'] ?? null;
+
+            if ($configure instanceof Closure) {
+                $definition['configure'] = $configure;
+            }
+
+            if (is_string($options['field'] ?? null) && $options['field'] !== '') {
+                $definition['field'] = $options['field'];
+            }
+
+            $this->columnEditors[$column->name] = $definition;
         } else {
             unset($this->columnEditors[$column->name]);
         }
@@ -929,30 +940,32 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /**
      * Make the InlineEditor registered for a column.
      *
-     * visibleColumns() runs first, which rebuilds the column definitions. The stored class must be a
-     * string subclass of InlineEditor. A missing class, a non-string, or a class that is not an
-     * InlineEditor returns null. The instance is built with the column name and the visible column
-     * title, or the name when that column has no title.
+     * visibleColumns() runs first, which rebuilds the column definitions. A stored class is used
+     * when it is an InlineEditor subclass. Otherwise the resolver picks the default class for the
+     * column type. Select, relation, and file have no class and return null. The instance is built
+     * with the column name and the visible column title, or the name when that column has no title.
+     * A stored closure runs after the constructor and before this method returns.
      *
      * @param  string  $name  Column name looked up in the editor definitions.
      * @return InlineEditor|null A new editor, or null when this column has no editor class.
      */
     public function inlineEditor(string $name): ?InlineEditor
     {
-        $this->visibleColumns();
+        $columns = $this->visibleColumns();
+        $definition = $this->columnEditors[$name] ?? null;
 
-        $class = $this->columnEditors[$name]['class'] ?? null;
-
-        if (! is_string($class) || ! is_subclass_of($class, InlineEditor::class)) {
+        if ($definition === null) {
             return null;
         }
 
-        $column = $this->visibleColumns()->first(fn (Column $column): bool => $column->name === $name);
+        $column = $columns->first(fn (Column $column): bool => $column->name === $name);
 
-        return app()->make($class, [
-            'name' => $name,
-            'label' => (string) ($column->title ?? $name),
-        ]);
+        return app(InlineEditorResolver::class)->make(
+            $name,
+            (string) ($column->title ?? $name),
+            $definition,
+            $this->query()->getModel(),
+        );
     }
 
     /**

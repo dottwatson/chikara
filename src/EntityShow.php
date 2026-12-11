@@ -40,7 +40,7 @@ abstract class EntityShow extends EntityContext
      * Build one disabled field from an attribute.
      *
      * @param  EntityBlueprintAttribute  $attribute  Source of the name, caption, type, and hint.
-     * @return Field A boolean, date, decimal, money, select, or generic field, marked disabled.
+     * @return Field A boolean, date, decimal, select, or generic field, marked disabled.
      */
     private function readOnlyField(EntityBlueprintAttribute $attribute): Field
     {
@@ -51,7 +51,6 @@ abstract class EntityShow extends EntityContext
             'boolean' => Field::boolean($attribute->name, $label),
             'date' => Field::date($attribute->name, $label),
             'decimal' => Field::decimal($attribute->name, $label),
-            'money' => Field::money($attribute->name, $label),
             'select' => Field::select($attribute->name, $label),
             default => new Field($attribute->name, $label, $type),
         };

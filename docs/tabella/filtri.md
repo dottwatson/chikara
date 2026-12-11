@@ -116,6 +116,6 @@ Il ritorno si ignora. I vincoli si scrivono sulla query ricevuta.
 
 ## Ricerca e memoria
 
-Il campo Cerca, in alto a destra, interroga le colonne `searchable`. È indipendente dai filtri sotto le intestazioni. `searchable(false)` tiene la colonna fuori da quella ricerca e lascia attivo il suo filtro. Parte dopo una breve pausa dalla digitazione.
+Il campo Cerca, in alto a destra, interroga le colonne `searchable`. È indipendente dai filtri sotto le intestazioni. In `Index` la colonna nasce fuori da quella ricerca: `searchable()` la include e lascia attivo il suo filtro. Parte dopo una breve pausa dalla digitazione.
 
 I filtri di colonna restano quando si torna sulla stessa lista. Azzera filtri li svuota e ridisegna la tabella. Lascia intatti la ricerca in alto e l’ordinamento. Se almeno un filtro è attivo, il bottone mostra il numero in un badge primario: un confronto con un valore, «vuoto» o «non vuoto», un intervallo con almeno un estremo, oppure una tendina con almeno una voce. Senza filtri attivi il numero non compare.

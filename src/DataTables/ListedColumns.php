@@ -13,6 +13,8 @@ use InvalidArgumentException;
  * relation filter becomes a list only when its options bag already contains an options array. Any
  * other filter type is dropped. A logic option that is not a Closure throws. An editor class is
  * passed through, a null editor becomes the default editable flag, and false drops the editor.
+ * A configuration closure travels next to that choice. The field type travels with a default
+ * editor so the table can pick the editor class.
  */
 final class ListedColumns
 {
@@ -75,6 +77,14 @@ final class ListedColumns
 
         if ($editable !== null) {
             $drawn['editable'] = $editable;
+
+            if (is_string($column['field'] ?? null) && $column['field'] !== '') {
+                $drawn['field'] = $column['field'];
+            }
+
+            if (($column['editorConfigure'] ?? null) instanceof Closure) {
+                $drawn['editorConfigure'] = $column['editorConfigure'];
+            }
         }
 
         if ($filter !== null) {
