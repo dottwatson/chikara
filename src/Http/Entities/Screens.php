@@ -3,6 +3,7 @@
 namespace Chikara\Http\Entities;
 
 use Chikara\Entities\DefinitionRegistry;
+use Chikara\Entities\EntitiesDescriptor;
 use InvalidArgumentException;
 use PhpToken;
 use ReflectionClass;
@@ -11,12 +12,11 @@ use Symfony\Component\Finder\Finder;
 /**
  * Registry of Screens. The key is the slug.
  *
- * The first read discovers classes that implement Screen under config("chikara.screens"), which
- * defaults to app/Entities, or reads bootstrap/cache/chikara-screens.php when that cache exists.
- * It then hands the map to DefinitionRegistry. find() looks up a slug. forDefinition() and
- * forModel() walk the map. flush() also clears the definition registry. A configured class that
- * does not implement Screen is an error. A class found in a directory that does not implement
- * Screen is skipped.
+ * The first read asks EntitiesDescriptor for the directory and keeps slug to class. It then hands
+ * that map to DefinitionRegistry. find() looks up a slug. forDefinition() and forModel() walk the
+ * map. flush() also clears the definition registry. discover() still scans config("chikara.screens")
+ * for chikara:refresh. A configured class that does not implement Screen is an error. A class found
+ * in a directory that does not implement Screen is skipped. map() does not scan when the file is missing.
  */
 final class Screens
 {
@@ -80,19 +80,10 @@ final class Screens
     }
 
     /**
-     * Return the path of the Screen cache file.
+     * Return the slug-to-Screen map from the entity directory.
      *
-     * @return string bootstrap/cache/chikara-screens.php.
-     */
-    public function cachePath(): string
-    {
-        return app()->bootstrapPath('cache/chikara-screens.php');
-    }
-
-    /**
-     * Return the slug-to-Screen map, discovering or reading the cache on the first call.
-     *
-     * The discovered map is passed to DefinitionRegistry::ingest() before it is stored.
+     * The map is passed to DefinitionRegistry::ingest() before it is stored. A missing directory
+     * throws from EntitiesDescriptor::read().
      *
      * @return array<string, class-string<Screen>> Screens keyed by slug.
      */
@@ -102,7 +93,12 @@ final class Screens
             return $this->map;
         }
 
-        $discovered = $this->readCache() ?? $this->discover();
+        $discovered = [];
+
+        foreach (app(EntitiesDescriptor::class)->read() as $slug => $entry) {
+            $discovered[$slug] = $entry['screen'];
+        }
+
         app(DefinitionRegistry::class)->ingest($discovered);
         $this->map = $discovered;
 
@@ -123,14 +119,14 @@ final class Screens
         }
 
         if (! is_array($entries)) {
-            throw new InvalidArgumentException('chikara.screens non è un elenco di percorsi.');
+            throw new InvalidArgumentException('chikara.screens is not a list of paths.');
         }
 
         $map = [];
 
         foreach ($entries as $entry) {
             if (! is_string($entry) || $entry === '') {
-                throw new InvalidArgumentException('Una voce di chikara.screens non è un percorso.');
+                throw new InvalidArgumentException('A chikara.screens entry is not a path.');
             }
 
             if (is_dir($entry)) {
@@ -141,7 +137,7 @@ final class Screens
 
             if (class_exists($entry) || $this->looksLikeClass($entry)) {
                 if (! class_exists($entry)) {
-                    throw new InvalidArgumentException("[{$entry}] non è una Screen.");
+                    throw new InvalidArgumentException("[{$entry}] is not a Screen.");
                 }
 
                 $this->consider($entry, $map, true);
@@ -182,7 +178,7 @@ final class Screens
     {
         if (! class_exists($class)) {
             if ($required) {
-                throw new InvalidArgumentException("[{$class}] non è una Screen.");
+                throw new InvalidArgumentException("[{$class}] is not a Screen.");
             }
 
             return;
@@ -192,7 +188,7 @@ final class Screens
 
         if (! $reflection->implementsInterface(Screen::class) || ! $reflection->isInstantiable()) {
             if ($required) {
-                throw new InvalidArgumentException("[{$class}] non è una Screen.");
+                throw new InvalidArgumentException("[{$class}] is not a Screen.");
             }
 
             return;
@@ -213,50 +209,14 @@ final class Screens
         $slug = $class::slug();
 
         if ($slug === '') {
-            throw new InvalidArgumentException("Lo slug di [{$class}] è vuoto.");
+            throw new InvalidArgumentException("The slug of [{$class}] is empty.");
         }
 
         if (isset($map[$slug])) {
-            throw new InvalidArgumentException("Lo slug [{$slug}] è usato da [{$map[$slug]}] e da [{$class}].");
+            throw new InvalidArgumentException("The slug [{$slug}] is used by [{$map[$slug]}] and by [{$class}].");
         }
 
         $map[$slug] = $class;
-    }
-
-    /**
-     * Load the Screen cache, or report that there is no cache file.
-     *
-     * @return array<string, class-string<Screen>>|null The verified map, or null when the file does not exist. Throws when the file is not a slug-to-class map or a cached slug does not belong to that class.
-     */
-    private function readCache(): ?array
-    {
-        $path = $this->cachePath();
-
-        if (! is_file($path)) {
-            return null;
-        }
-
-        $loaded = require $path;
-
-        if (! is_array($loaded)) {
-            throw new InvalidArgumentException('La cache delle Screen non è valida.');
-        }
-
-        $map = [];
-
-        foreach ($loaded as $slug => $class) {
-            if (! is_string($slug) || ! is_string($class)) {
-                throw new InvalidArgumentException('La cache delle Screen non è valida.');
-            }
-
-            $this->consider($class, $map, true);
-
-            if (($map[$slug] ?? null) !== $class) {
-                throw new InvalidArgumentException("Lo slug [{$slug}] non appartiene a [{$class}].");
-            }
-        }
-
-        return $map;
     }
 
     /**

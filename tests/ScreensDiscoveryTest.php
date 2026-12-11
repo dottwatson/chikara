@@ -2,6 +2,7 @@
 
 namespace Chikara\Tests;
 
+use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Entities\Screens;
 use Chikara\Tests\Fixtures\Entities\Widget;
 use InvalidArgumentException;
@@ -78,8 +79,10 @@ PHP);
 
         config(['chikara.screens' => [$directory]]);
 
-        $this->assertSame('Chikara\\Tests\\Discovery\\ChildScreen', Screens::find('child-screen'));
-        $this->assertNull(Screens::find('base-screen'));
+        $map = $this->app->make(Screens::class)->discover();
+
+        $this->assertSame('Chikara\\Tests\\Discovery\\ChildScreen', $map['child-screen'] ?? null);
+        $this->assertArrayNotHasKey('base-screen', $map);
     }
 
     public function test_a_custom_screen_path_is_the_only_place_that_is_read(): void
@@ -129,7 +132,9 @@ PHP);
 
         config(['chikara.screens' => [$directory]]);
 
-        $this->assertSame('Chikara\\Tests\\Discovery\\OnlyScreen', Screens::find('only-screen'));
+        $map = $this->app->make(Screens::class)->discover();
+
+        $this->assertSame('Chikara\\Tests\\Discovery\\OnlyScreen', $map['only-screen'] ?? null);
     }
 
     public function test_a_duplicate_slug_is_rejected(): void
@@ -216,10 +221,10 @@ PHP);
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('dup-screen');
 
-        Screens::find('dup-screen');
+        $this->app->make(Screens::class)->discover();
     }
 
-    public function test_find_does_not_scan_the_filesystem_again(): void
+    public function test_find_reads_the_directory_and_ignores_a_class_that_is_only_on_disk(): void
     {
         $directory = $this->prepareDirectory();
         $this->write($directory, 'Early.php', <<<'PHP'
@@ -265,6 +270,17 @@ class EarlyScreen implements Screen
 PHP);
 
         config(['chikara.screens' => [$directory]]);
+        $discovered = $this->app->make(Screens::class)->discover();
+        $this->app->make(EntitiesDescriptor::class)->write([
+            'early-screen' => [
+                'screen' => $discovered['early-screen'],
+                'model' => $discovered['early-screen']::model(),
+                'definition' => null,
+                'listing' => null,
+                'operations' => [],
+                'soft_deletes' => false,
+            ],
+        ]);
 
         $this->assertSame('Chikara\\Tests\\Discovery\\EarlyScreen', Screens::find('early-screen'));
 
@@ -320,7 +336,7 @@ PHP);
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage(Widget::class);
 
-        Screens::find('widgets');
+        $this->app->make(Screens::class)->discover();
     }
 
     private function prepareDirectory(): string

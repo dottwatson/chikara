@@ -2,7 +2,10 @@
 
 namespace Chikara\Tests;
 
-use Chikara\Console\EntityRoutes;
+use App\Entities\Trial\Definition;
+use App\Entities\TrialEntity;
+use App\Models\Trial;
+use Chikara\Entities\EntitiesDescriptor;
 use Illuminate\Support\Facades\File;
 
 class EntityRemoveCommandTest extends TestCase
@@ -14,6 +17,8 @@ class EntityRemoveCommandTest extends TestCase
     private bool $routesExisted = false;
 
     private bool $menuExisted = false;
+
+    private string $routesSource = '';
 
     protected function setUp(): void
     {
@@ -39,12 +44,12 @@ class EntityRemoveCommandTest extends TestCase
 
     public function test_preview_without_a_terminal_does_not_delete(): void
     {
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial', '--no-interaction' => true])
-            ->expectsOutputToContain('Anteprima')
+        $this->artisan('chikara:entity', ['operation' => 'remove', 'slug' => 'trial', '--no-interaction' => true])
+            ->expectsOutputToContain('Preview')
             ->expectsOutputToContain('Entities/TrialEntity.php')
             ->expectsOutputToContain('trial_entity_list')
             ->expectsOutputToContain('trial_entity_show')
-            ->expectsOutputToContain('Senza un terminale interattivo non cancello')
+            ->expectsOutputToContain('Without an interactive terminal nothing is deleted')
             ->expectsOutputToContain('TrialKeepTest.php')
             ->assertFailed();
 
@@ -54,64 +59,42 @@ class EntityRemoveCommandTest extends TestCase
 
     public function test_a_refused_confirmation_does_not_delete(): void
     {
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial'])
-            ->expectsConfirmation('Cancello questi file?', 'no')
+        $this->artisan('chikara:entity', ['operation' => 'remove', 'slug' => 'trial'])
+            ->expectsConfirmation('Delete these files?', 'no')
             ->assertFailed();
 
         $this->assertFileExists(app_path('Entities/TrialEntity.php'));
-        $this->assertStringContainsString('@chikara:begin trial', (string) file_get_contents(base_path('routes/chikara.php')));
+        $this->assertSame($this->routesSource, (string) file_get_contents(base_path('routes/chikara.php')));
+        $this->assertNotNull(app(EntitiesDescriptor::class)->get('trial'));
     }
 
-    public function test_confirmation_removes_the_entity_and_keeps_the_model(): void
+    public function test_confirmation_removes_the_entity_and_the_model_file(): void
     {
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial'])
-            ->expectsConfirmation('Cancello questi file?', 'yes')
-            ->expectsOutputToContain('resta, nessuna tabella viene eliminata')
+        $this->artisan('chikara:entity', ['operation' => 'remove', 'slug' => 'trial'])
+            ->expectsConfirmation('Delete these files?', 'yes')
+            ->expectsOutputToContain('the database table is kept')
             ->assertSuccessful();
 
         $this->assertFileDoesNotExist(app_path('Entities/TrialEntity.php'));
         $this->assertDirectoryDoesNotExist(app_path('Entities/Trial'));
         $this->assertFileDoesNotExist(app_path('Http/Controllers/Entities/Trial/TrialIndexController.php'));
-        $this->assertFileExists(app_path('Models/Trial.php'));
+        $this->assertFileDoesNotExist(app_path('Models/Trial.php'));
         $this->assertFileExists(base_path('tests/Feature/TrialKeepTest.php'));
-        $routes = (string) file_get_contents(base_path('routes/chikara.php'));
-        $this->assertStringNotContainsString('@chikara:begin trial', $routes);
-        $this->assertStringNotContainsString('TrialIndexController', $routes);
+        $this->assertSame($this->routesSource, (string) file_get_contents(base_path('routes/chikara.php')));
+        $this->assertNull(app(EntitiesDescriptor::class)->get('trial'));
         $menu = (string) file_get_contents(config_path('menu/top.php'));
         $this->assertStringNotContainsString('@chikara:menu-begin trial', $menu);
         $this->assertStringNotContainsString('TrialEntity', $menu);
     }
 
-    public function test_force_removes_without_asking(): void
+    public function test_an_unknown_slug_stops_the_command(): void
     {
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial', '--force' => true])
-            ->assertSuccessful();
-
-        $this->assertFileDoesNotExist(app_path('Entities/TrialEntity.php'));
-        $this->assertFileExists(app_path('Models/Trial.php'));
-    }
-
-    public function test_a_modified_route_block_stops_the_command(): void
-    {
-        $path = base_path('routes/chikara.php');
-        file_put_contents($path, str_replace('List page.', 'Changed page.', (string) file_get_contents($path)));
-
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial'])
-            ->expectsOutputToContain('Il blocco rotte differisce')
+        $this->artisan('chikara:entity', ['operation' => 'remove', 'slug' => 'missing'])
+            ->expectsOutputToContain('is not in the directory')
             ->assertFailed();
 
         $this->assertFileExists(app_path('Entities/TrialEntity.php'));
-        $this->assertStringContainsString('Changed page.', (string) file_get_contents($path));
-    }
-
-    public function test_model_flag_deletes_only_the_model_file(): void
-    {
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial', '--force' => true, '--model' => true])
-            ->expectsOutputToContain('lo cancello')
-            ->assertSuccessful();
-
-        $this->assertFileDoesNotExist(app_path('Models/Trial.php'));
-        $this->assertFileDoesNotExist(app_path('Entities/TrialEntity.php'));
+        $this->assertSame($this->routesSource, (string) file_get_contents(base_path('routes/chikara.php')));
     }
 
     public function test_an_unmarked_menu_reference_is_not_rewritten(): void
@@ -121,8 +104,9 @@ class EntityRemoveCommandTest extends TestCase
         file_put_contents($path, $before."\n// nota TrialEntity\n");
         $marked = (string) file_get_contents($path);
 
-        $this->artisan('chikara:entity:remove', ['slug' => 'trial', '--force' => true])
-            ->expectsOutputToContain('fuori dai marcatori')
+        $this->artisan('chikara:entity', ['operation' => 'remove', 'slug' => 'trial'])
+            ->expectsConfirmation('Delete these files?', 'yes')
+            ->expectsOutputToContain('outside the markers')
             ->expectsOutputToContain('nota TrialEntity')
             ->assertSuccessful();
 
@@ -131,7 +115,6 @@ class EntityRemoveCommandTest extends TestCase
 
     private function plant(): void
     {
-        $block = EntityRoutes::block('trial', 'Trial', true, ['show'], false);
         File::ensureDirectoryExists(base_path('routes'));
         File::ensureDirectoryExists(config_path('menu'));
         File::ensureDirectoryExists(app_path('Entities/Trial'));
@@ -139,17 +122,17 @@ class EntityRemoveCommandTest extends TestCase
         File::ensureDirectoryExists(app_path('Models'));
         File::ensureDirectoryExists(base_path('tests/Feature'));
 
-        file_put_contents(base_path('routes/chikara.php'), <<<PHP
+        $this->routesSource = <<<'PHP'
 <?php
 
-use App\\Http\\Controllers\\Entities\\Trial\\TrialIndexController;
-use App\\Http\\Controllers\\Entities\\Trial\\TrialShowController;
-use Chikara\\Chikara;
+use Chikara\Chikara;
+use Illuminate\Support\Facades\Route;
 
 Chikara::routes(function (): void {
-{$block}
+    Route::get('async/trial', fn () => 'ok')->name('chikara.async.trial');
 });
-PHP);
+PHP;
+        file_put_contents(base_path('routes/chikara.php'), $this->routesSource);
         file_put_contents(config_path('menu/top.php'), <<<'PHP'
 <?php
 
@@ -157,16 +140,62 @@ return [
     // @chikara:menu-begin trial
     [
         'label' => 'Trial',
-        'order' => 100,
         'children' => [
-            ['screen' => \App\Entities\TrialEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],
+            ['screen' => \App\Entities\TrialEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list'],
         ],
     ],
     // @chikara:menu-end trial
 ];
 PHP);
-        file_put_contents(app_path('Entities/TrialEntity.php'), "<?php\n");
+        file_put_contents(app_path('Entities/TrialEntity.php'), <<<'PHP'
+<?php
+
+namespace App\Entities;
+
+use Chikara\Http\Entities\Screen;
+
+class TrialEntity implements Screen
+{
+    public static function slug(): string
+    {
+        return 'trial';
+    }
+
+    public static function model(): string
+    {
+        return \App\Models\Trial::class;
+    }
+
+    public static function listing(): ?string
+    {
+        return null;
+    }
+
+    public static function definition(): ?string
+    {
+        return \App\Entities\Trial\Definition::class;
+    }
+
+    public function singular(): string
+    {
+        return 'Trial';
+    }
+
+    public function plural(): string
+    {
+        return 'Trial';
+    }
+}
+PHP);
         file_put_contents(app_path('Entities/Trial/Definition.php'), "<?php\n");
+        app(EntitiesDescriptor::class)->put('trial', [
+            'screen' => TrialEntity::class,
+            'model' => Trial::class,
+            'definition' => Definition::class,
+            'listing' => null,
+            'operations' => ['list', 'show'],
+            'soft_deletes' => false,
+        ]);
         file_put_contents(app_path('Http/Controllers/Entities/Trial/TrialIndexController.php'), "<?php\n");
         file_put_contents(app_path('Http/Controllers/Entities/Trial/TrialShowController.php'), "<?php\n");
         file_put_contents(app_path('Models/Trial.php'), "<?php\n");
@@ -209,5 +238,44 @@ PHP);
         if (is_file($path)) {
             unlink($path);
         }
+    }
+}
+
+namespace App\Entities;
+
+use App\Entities\Trial\Definition;
+use App\Models\Trial;
+use Chikara\Http\Entities\Screen;
+
+class TrialEntity implements Screen
+{
+    public static function slug(): string
+    {
+        return 'trial';
+    }
+
+    public static function model(): string
+    {
+        return Trial::class;
+    }
+
+    public static function listing(): ?string
+    {
+        return null;
+    }
+
+    public static function definition(): ?string
+    {
+        return Definition::class;
+    }
+
+    public function singular(): string
+    {
+        return 'Trial';
+    }
+
+    public function plural(): string
+    {
+        return 'Trial';
     }
 }

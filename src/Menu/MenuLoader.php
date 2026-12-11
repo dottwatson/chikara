@@ -9,8 +9,8 @@ use InvalidArgumentException;
  *
  * config/menu/top.php is the top bar and config/menu/sidebar.php is the side bar. load() appends
  * to the current registry. Two groups with the same label on the same bar share one entry: the
- * first supplies the order, the icon, the permission, and the roles, and every element adds its
- * children. A screen child calls canList() for action index and canCreate() for action create.
+ * first supplies the icon, the permission, and the roles, and every element adds its children in
+ * the order they appear. A screen child calls canList() for action index and canCreate() for action create.
  * permission and roles are required in addition to that gate. A link uses route or an http URL.
  */
 final class MenuLoader
@@ -80,7 +80,7 @@ final class MenuLoader
 
             if (is_array($children)) {
                 $this->rejectAddress($item, $label);
-                $group = $registry->group($label, $this->order($item, $label), $bar);
+                $group = $registry->group($label, 0, $bar);
 
                 if (! isset($groups[$label])) {
                     $groups[$label] = true;
@@ -126,7 +126,6 @@ final class MenuLoader
         $route = $item['route'] ?? null;
         $url = $item['url'] ?? null;
         $icon = $this->icon($item, $label);
-        $order = $this->order($item, $label);
         $permission = $this->permission($item, $label);
         $roles = $this->roles($item, $label);
         $addresses = (is_string($route) ? 1 : 0) + (is_string($url) ? 1 : 0);
@@ -139,13 +138,13 @@ final class MenuLoader
             $action = $item['action'] ?? null;
 
             if ($action === 'index') {
-                $group->list($screen, $label, $icon, $order, $permission, $roles);
+                $group->list($screen, $label, $icon, 0, $permission, $roles);
 
                 return;
             }
 
             if ($action === 'create') {
-                $group->create($screen, $label, $icon, $order, $permission, $roles);
+                $group->create($screen, $label, $icon, 0, $permission, $roles);
 
                 return;
             }
@@ -159,12 +158,12 @@ final class MenuLoader
 
         if (is_string($url)) {
             $this->external($url);
-            $group->link($label, $url, $icon, $order, $permission, $roles);
+            $group->link($label, $url, $icon, 0, $permission, $roles);
 
             return;
         }
 
-        $group->link($label, fn (): string => route($this->routeName($route, $label)), $icon, $order, $permission, $roles);
+        $group->link($label, fn (): string => route($this->routeName($route, $label)), $icon, 0, $permission, $roles);
     }
 
     /**
@@ -193,7 +192,7 @@ final class MenuLoader
             $link = $registry->link($label, fn (): string => route($name));
         }
 
-        $link->position($bar)->order($this->order($item, $label));
+        $link->position($bar);
         $icon = $this->icon($item, $label);
 
         if ($icon !== null) {
@@ -232,26 +231,6 @@ final class MenuLoader
         }
 
         return $label;
-    }
-
-    /**
-     * Read the sort number.
-     *
-     * @param  array<string, mixed>  $item  Entry whose order key is read. A missing key means 0.
-     * @param  string  $label  Entry label named when the value is not an integer.
-     * @return int The sort number.
-     */
-    private function order(array $item, string $label): int
-    {
-        if (! array_key_exists('order', $item)) {
-            return 0;
-        }
-
-        if (! is_int($item['order'])) {
-            throw new InvalidArgumentException("L'ordine di [{$label}] non è un intero.");
-        }
-
-        return $item['order'];
     }
 
     /**

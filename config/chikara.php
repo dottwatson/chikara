@@ -75,10 +75,17 @@ return [
     ],
 
     /*
-    | Screen directories or classes. Null reads app_path('Entities') on every discovery.
+    | Screen directories or classes scanned by chikara:refresh. Null reads app_path('Entities').
     | A configured class that does not implement Screen is an error.
+    | Runtime lookups do not scan this list: they read the entity directory.
     */
     'screens' => null,
+
+    /*
+    | Path of the entity directory. Null uses bootstrap/chikara-entities.php.
+    | Only EntitiesDescriptor reads and writes that file.
+    */
+    'entities' => null,
 
     /*
     | Role names that pass every check in the panel: screens, menu entries, and columns.

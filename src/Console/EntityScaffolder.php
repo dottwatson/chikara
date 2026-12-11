@@ -27,7 +27,7 @@ class EntityScaffolder
      * @param  string  $plural  Plural label quoted into the generated menu group.
      * @param  string  $slug  Route slug, and the name used in the route and menu markers.
      * @param  bool  $list  True includes the index class, the index controller, and the list routes.
-     * @param  list<'show'|'create'|'update'|'delete'>  $operations  Selected operations. show adds the detail, create adds the create form, update adds the edit form, and delete adds deletion.
+     * @param  list<'show'|'create'|'update'|'inline'|'delete'>  $operations  Selected operations. show adds the detail, create adds the create form, update adds the edit form, inline adds the cell save, and delete adds deletion.
      * @param  bool  $softDeletes  True adds SoftDeletes on the model, softDeletes() on the scheme, and an archive method in the delete controller source.
      * @param  string|null  $primaryKey  Single primary-key column, or null when there is none. The value id is not repeated as a model property.
      * @param  bool  $incrementing  False writes public $incrementing = false on the model. True writes no incrementing property.
@@ -46,7 +46,7 @@ class EntityScaffolder
         public string $plural,
         public string $slug,
         public bool $list,
-        /** @var list<'show'|'create'|'update'|'delete'> */
+        /** @var list<'show'|'create'|'update'|'inline'|'delete'> */
         public array $operations,
         public bool $softDeletes,
         public ?string $primaryKey,
@@ -695,7 +695,7 @@ PHP);
      *
      * The model, the entity controller, and the definition are always included. The index is included
      * when the list is enabled. Create is included when create or show is enabled. Edit is included
-     * when update is enabled. Delete is included when delete is enabled. Show is included when show is
+     * when update or inline is enabled. Delete is included when delete is enabled. Show is included when show is
      * enabled. endpoints() is merged last, so a shared path would keep the endpoint source.
      *
      * @return array<string, string> Absolute path keys and PHP source values.
@@ -716,7 +716,7 @@ PHP);
             $files[app_path('Entities/'.$this->class.'/Create.php')] = $this->formClass('Create', 'EntityCreate');
         }
 
-        if ($this->has('update')) {
+        if ($this->has('update') || $this->has('inline')) {
             $files[app_path('Entities/'.$this->class.'/Edit.php')] = $this->formClass('Edit', 'EntityEdit');
         }
 
@@ -828,7 +828,7 @@ PHP);
      * List the operation-controller suffixes this entity needs, in insertion order.
      *
      * Index is included when the list is enabled, Show when show is selected, Create when create is
-     * selected, Edit when update is selected, and Delete when delete is selected.
+     * selected, Edit when update or inline is selected, and Delete when delete is selected.
      *
      * @return list<string> Zero or more of Index, Show, Create, Edit, and Delete.
      */
@@ -836,7 +836,7 @@ PHP);
     {
         $names = [];
 
-        foreach (['Index' => $this->list, 'Show' => $this->has('show'), 'Create' => $this->has('create'), 'Edit' => $this->has('update'), 'Delete' => $this->has('delete')] as $name => $wanted) {
+        foreach (['Index' => $this->list, 'Show' => $this->has('show'), 'Create' => $this->has('create'), 'Edit' => $this->has('update') || $this->has('inline'), 'Delete' => $this->has('delete')] as $name => $wanted) {
             if ($wanted) {
                 $names[] = $name;
             }
@@ -848,8 +848,8 @@ PHP);
     /**
      * Return the controller method source inserted for one operation name.
      *
-     * Index returns an empty string. Create returns the create and store methods. Edit returns the
-     * edit, update, and inline methods. Delete returns the delete method, and also a softDelete method
+     * Index returns an empty string. Create returns the create and store methods. Edit returns edit
+     * and update when update is selected, and inline when inline is selected. Delete returns the delete method, and also a softDelete method
      * that calls archive() when soft deletes are enabled. Show returns the show method. Any other name
      * returns an empty handle method. Those declarations are text for the generated controller, not
      * methods of this class.
@@ -885,31 +885,7 @@ PHP);
     }
 
 PHP,
-            'Edit' => <<<'PHP'
-    public function edit(Definition $definition, string $id): \Illuminate\View\View
-    {
-        $this->authorizeOperation('edit');
-
-        return view('chikara::entity.page', [
-            'title' => __('chikara::chikara.edit').' '.$this->screen()->singular(),
-            'cancelUrl' => route($this->routeName('index')),
-            'form' => $definition->getEditDefinition()->buildForm($id),
-        ]);
-    }
-
-    public function update(Definition $definition, \Illuminate\Http\Request $request, string $id): \Illuminate\Http\RedirectResponse
-    {
-        $this->authorizeOperation('update');
-
-        return $definition->getEditDefinition()->persist($request, $id);
-    }
-
-    public function inline(\Illuminate\Http\Request $request, string $id): \Illuminate\Contracts\Support\Responsable
-    {
-        return $this->inlineRecord($request, $id);
-    }
-
-PHP,
+            'Edit' => $this->editEndpoint(),
             'Delete' => <<<PHP
     public function delete(Definition \$definition, \\Illuminate\\Http\\Request \$request, string \$id): \\Illuminate\\Http\\RedirectResponse
     {
@@ -936,6 +912,52 @@ PHP,
 PHP,
             default => "    public function handle(): void\n    {\n    }\n",
         };
+    }
+
+    /**
+     * Return the edit-controller methods for the selected operations.
+     *
+     * update writes edit() and update(). inline writes inline(). A selection with both keeps the
+     * form methods first. The declarations are text for the generated controller.
+     *
+     * @return string Method source. Empty when neither update nor inline was selected.
+     */
+    private function editEndpoint(): string
+    {
+        $methods = [];
+
+        if ($this->has('update')) {
+            $methods[] = <<<'PHP'
+    public function edit(Definition $definition, string $id): \Illuminate\View\View
+    {
+        $this->authorizeOperation('edit');
+
+        return view('chikara::entity.page', [
+            'title' => __('chikara::chikara.edit').' '.$this->screen()->singular(),
+            'cancelUrl' => route($this->routeName('index')),
+            'form' => $definition->getEditDefinition()->buildForm($id),
+        ]);
+    }
+
+    public function update(Definition $definition, \Illuminate\Http\Request $request, string $id): \Illuminate\Http\RedirectResponse
+    {
+        $this->authorizeOperation('update');
+
+        return $definition->getEditDefinition()->persist($request, $id);
+    }
+PHP;
+        }
+
+        if ($this->has('inline')) {
+            $methods[] = <<<'PHP'
+    public function inline(\Illuminate\Http\Request $request, string $id): \Illuminate\Contracts\Support\Responsable
+    {
+        return $this->inlineRecord($request, $id);
+    }
+PHP;
+        }
+
+        return implode("\n\n", $methods);
     }
 
     /**
@@ -976,27 +998,24 @@ PHP,
     /**
      * Build the menu snippet inserted between the menu markers for this slug.
      *
-     * The element is named with the quoted plural label and uses order 100. When the list is enabled
-     * it adds an index child labelled Elenco, with the list icon and order 1. When create is selected
-     * it adds a create child labelled Aggiungi, with the plus icon. Create's order is 2 when the list
-     * entry exists and 1 otherwise. With neither entry, children is empty. The screen class is a
-     * fully qualified ::class constant, so the config file needs no import.
+     * The element is named with the quoted plural label. When the list is enabled it adds an index
+     * child labelled Elenco, with the list icon. When create is selected it adds a create child
+     * labelled Aggiungi, with the plus icon, after the list child. With neither entry, children is
+     * empty. The screen class is a fully qualified ::class constant, so the config file needs no import.
      *
      * @return string PHP array element from the menu-begin comment through the menu-end comment.
      */
     public function menuBlock(): string
     {
         $children = [];
-        $order = 1;
         $screen = '\\'.$this->namespace.'\\Entities\\'.$this->class.'Entity::class';
 
         if ($this->list) {
-            $children[] = "            ['screen' => {$screen}, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => {$order}],";
-            $order++;
+            $children[] = "            ['screen' => {$screen}, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list'],";
         }
 
         if ($this->has('create')) {
-            $children[] = "            ['screen' => {$screen}, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'order' => {$order}],";
+            $children[] = "            ['screen' => {$screen}, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus'],";
         }
 
         $body = implode("\n", $children);
@@ -1005,7 +1024,6 @@ PHP,
     // @chikara:menu-begin {$this->slug}
     [
         'label' => {$this->string($this->plural)},
-        'order' => 100,
         'children' => [
 {$body}
         ],
@@ -1041,7 +1059,7 @@ PHP;
         $close = strrpos($source, '});');
 
         if ($start === false || $close === false || $close < $start) {
-            throw new RuntimeException('routes/chikara.php non chiama Chikara::routes().');
+            throw new RuntimeException('routes/chikara.php does not call Chikara::routes().');
         }
 
         $block = $this->routeBlock();
@@ -1115,9 +1133,9 @@ PHP;
     /**
      * Add the Elenco and Aggiungi children that the slug's menu block does not already list.
      *
-     * Index is added when the list is enabled. Create is added when that operation is selected, with
-     * order 2 when the list entry is present and order 1 otherwise. A source without this slug's
-     * menu markers, or without a children list, is returned unchanged.
+     * Index is added when the list is enabled. Create is added when that operation is selected, after
+     * the list child when that child is present. A source without this slug's menu markers, or
+     * without a children list, is returned unchanged.
      *
      * @param  string  $source  Current contents of config/menu/top.php.
      * @return string Source with the missing children inserted.
@@ -1139,12 +1157,11 @@ PHP;
         $lines = [];
 
         if ($this->list && ! $hasIndex) {
-            $lines[] = "            ['screen' => {$screen}, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],";
+            $lines[] = "            ['screen' => {$screen}, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list'],";
         }
 
         if ($this->has('create') && ! str_contains($block, "'action' => 'create'")) {
-            $order = ($this->list || $hasIndex) ? 2 : 1;
-            $lines[] = "            ['screen' => {$screen}, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'order' => {$order}],";
+            $lines[] = "            ['screen' => {$screen}, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus'],";
         }
 
         if ($lines === []) {
@@ -1181,7 +1198,7 @@ PHP;
             }
 
             if (trim($source) === '') {
-                throw new RuntimeException('Manca config/menu/top.php.');
+                throw new RuntimeException('config/menu/top.php is missing.');
             }
 
             return $this->patchMenu($source);
@@ -1333,7 +1350,7 @@ PHP;
         $lines = preg_split("/\r\n|\n|\r/", $source);
 
         if ($lines === false) {
-            throw new RuntimeException('config/menu/top.php non restituisce un array.');
+            throw new RuntimeException('config/menu/top.php does not return an array.');
         }
 
         $close = null;
@@ -1347,7 +1364,7 @@ PHP;
         }
 
         if ($close === null) {
-            throw new RuntimeException('config/menu/top.php non restituisce un array.');
+            throw new RuntimeException('config/menu/top.php does not return an array.');
         }
 
         $block = preg_split("/\r\n|\n|\r/", rtrim($this->menuBlock(), "\r\n")) ?: [];
@@ -1409,7 +1426,7 @@ PHP;
         $end = strpos($source, "\n", $namespace === false ? 0 : $namespace);
 
         if ($end === false) {
-            throw new RuntimeException('Il file non ha un namespace.');
+            throw new RuntimeException('The file has no namespace.');
         }
 
         return substr($source, 0, $end + 1).$use."\n".substr($source, $end + 1);

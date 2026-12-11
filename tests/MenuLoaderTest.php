@@ -27,34 +27,34 @@ class MenuLoaderTest extends TestCase
         $this->loader()->load([
             [
                 'label' => 'Note',
-                'order' => 2,
                 'icon' => 'notebook',
                 'children' => [
-                    ['screen' => MenuLoaderList::class, 'action' => 'index', 'label' => 'Uno', 'order' => 2],
+                    ['screen' => MenuLoaderList::class, 'action' => 'index', 'label' => 'Uno'],
                 ],
             ],
             [
                 'label' => 'Note',
-                'order' => 1,
                 'icon' => 'folder',
                 'children' => [
-                    ['screen' => MenuLoaderList::class, 'action' => 'create', 'label' => 'Due', 'order' => 1],
+                    ['screen' => MenuLoaderList::class, 'action' => 'create', 'label' => 'Due', 'icon' => 'plus'],
                 ],
             ],
         ], [
-            ['label' => 'Note', 'route' => 'menu.loader.side', 'order' => 1],
+            ['label' => 'Note', 'route' => 'menu.loader.side'],
         ]);
 
         $top = Chikara::topbarItems();
         $this->assertCount(1, $top);
         $this->assertSame('Note', $top[0]->label);
         $this->assertSame('ti ti-notebook', $top[0]->iconClass());
-        $this->assertSame(['Due', 'Uno'], array_map(
+        $this->assertSame(['Uno', 'Due'], array_map(
             fn (MenuItem $item): string => $item->label,
             $top[0]->children,
         ));
-        $this->assertFalse($top[0]->children[0]->visible());
-        $this->assertTrue($top[0]->children[1]->visible());
+        $this->assertSame('ti ti-point', $top[0]->children[0]->iconClass());
+        $this->assertSame('ti ti-plus', $top[0]->children[1]->iconClass());
+        $this->assertTrue($top[0]->children[0]->visible());
+        $this->assertFalse($top[0]->children[1]->visible());
 
         $side = Chikara::sidebarItems();
         $this->assertCount(1, $side);

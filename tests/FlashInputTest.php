@@ -2,7 +2,6 @@
 
 namespace Chikara\Tests;
 
-use Chikara\Http\Entities\Screens;
 use Chikara\Tests\Fixtures\Secrets\Create;
 use Chikara\Tests\Fixtures\Secrets\Definition;
 use Chikara\Tests\Fixtures\Secrets\SecretEntity;
@@ -17,8 +16,7 @@ class FlashInputTest extends TestCase
     {
         parent::setUp();
 
-        config(['chikara.screens' => [SecretEntity::class]]);
-        $this->app->make(Screens::class)->flush();
+        $this->registerScreens(SecretEntity::class);
 
         Schema::create('secrets', function (Blueprint $table): void {
             $table->id();

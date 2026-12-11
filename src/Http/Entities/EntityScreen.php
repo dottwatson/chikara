@@ -12,9 +12,10 @@ use Illuminate\Support\Str;
  * Each can*() asks the user for {slug}_entity_{operation}. The operation is snake-cased, so
  * softDelete becomes soft_delete. A user who holds a role from config('chikara.superadmin_roles')
  * passes every operation. No user, or a user without that role and without the permission, is a denial.
- * canStore() delegates to canCreate() and canUpdate() delegates to canEdit(), so saving uses the
- * same permission as opening the form unless a screen overrides the method. A screen overrides one
- * method to use a different check or to return true.
+ * canStore() delegates to canCreate() and canUpdate() delegates to canEdit(), so saving a form uses
+ * the same permission as opening it unless a screen overrides the method. canInline() checks its own
+ * permission and does not follow canEdit(). A screen overrides one method to use a different check
+ * or to return true.
  */
 abstract class EntityScreen implements Screen
 {
@@ -127,7 +128,7 @@ abstract class EntityScreen implements Screen
     }
 
     /**
-     * Allow saving an existing row and inline cell edits. The default answer is the edit permission.
+     * Allow saving an existing row from the edit form. The default answer is the edit permission.
      *
      * @param  Authenticatable|null  $user  The guard user, or null when nobody is signed in.
      * @return bool Whatever canEdit() returns for $user.
@@ -135,6 +136,17 @@ abstract class EntityScreen implements Screen
     public function canUpdate(?Authenticatable $user): bool
     {
         return $this->canEdit($user);
+    }
+
+    /**
+     * Allow saving one cell from the list.
+     *
+     * @param  Authenticatable|null  $user  The guard user, or null when nobody is signed in.
+     * @return bool True when $user has the inline permission.
+     */
+    public function canInline(?Authenticatable $user): bool
+    {
+        return $this->granted($user, 'inline');
     }
 
     /**

@@ -3,7 +3,7 @@
 namespace Chikara\Tests;
 
 use Chikara\Chikara;
-use Chikara\Http\Entities\Screens;
+use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Tests\Doctor\BrokenScreen;
 use Chikara\Tests\Doctor\Entities\MissingEntity;
 use Chikara\Tests\Doctor\Entities\OrphanEntity;
@@ -70,56 +70,59 @@ class DoctorCommandTest extends TestCase
         $this->artisan('chikara:doctor')
             ->expectsOutputToContain(OpenNote::class)
             ->expectsOutputToContain(KeptNote::class)
-            ->expectsOutputToContain('Screen e Definition')
+            ->expectsOutputToContain('Screens and Definitions')
             ->assertFailed();
     }
 
     public function test_missing_package_routes_fail_the_command(): void
     {
-        config(['chikara.screens' => []]);
-
         $this->artisan('chikara:doctor')
-            ->expectsOutputToContain('chikara.login manca')
+            ->expectsOutputToContain('chikara.login is missing')
             ->assertFailed();
     }
 
     public function test_duplicate_package_routes_fail_the_command(): void
     {
-        config(['chikara.screens' => []]);
         Chikara::routes();
         Route::get('another-login', fn () => 'login')->name('chikara.login');
 
         $this->artisan('chikara:doctor')
-            ->expectsOutputToContain('chikara.login è duplicata')
+            ->expectsOutputToContain('chikara.login is duplicated')
             ->assertFailed();
     }
 
-    public function test_a_class_without_its_route_fails_the_command(): void
+    public function test_a_declared_list_without_its_class_fails_the_command(): void
+    {
+        Chikara::routes();
+        $this->screens(OrphanEntity::class);
+        $entities = app(EntitiesDescriptor::class);
+        $entry = $entities->get('orphan-route');
+        $entry['operations'] = ['list'];
+        $entities->put('orphan-route', $entry);
+
+        $this->artisan('chikara:doctor')
+            ->expectsOutputToContain('orphan-route: operation list without the class')
+            ->expectsOutputToContain('orphan-route: operation list without the controller')
+            ->assertFailed();
+    }
+
+    public function test_a_declared_update_without_the_edit_method_fails_the_command(): void
     {
         Chikara::routes();
         $this->screens(MissingEntity::class);
+        $entities = app(EntitiesDescriptor::class);
+        $entry = $entities->get('missing-route');
+        $entry['operations'] = ['update'];
+        $entities->put('missing-route', $entry);
 
         $this->artisan('chikara:doctor')
-            ->expectsOutputToContain('chikara.missing-route.index mancante')
-            ->assertFailed();
-    }
-
-    public function test_a_route_without_its_class_fails_the_command(): void
-    {
-        Chikara::routes();
-        Route::get('orphan-route', fn () => 'index')->name('chikara.orphan-route.index');
-        Route::match(['get', 'post'], 'orphan-route/rows', fn () => 'rows')->name('chikara.orphan-route.rows');
-        $this->screens(OrphanEntity::class);
-
-        $this->artisan('chikara:doctor')
-            ->expectsOutputToContain('chikara.orphan-route.index senza la classe')
+            ->expectsOutputToContain('missing-route: operation update without the method edit')
             ->assertFailed();
     }
 
     private function screens(string ...$screens): void
     {
-        config(['chikara.screens' => $screens]);
-        $this->app->make(Screens::class)->flush();
+        $this->registerScreens(...$screens);
     }
 }
 
@@ -326,9 +329,13 @@ class Definition extends EntityDefinition
 
 class Index {}
 
+class Edit {}
+
 namespace Chikara\Tests\Doctor\Http\Controllers\Entities\Missing;
 
 class MissingIndexController {}
+
+class MissingEditController {}
 
 namespace Chikara\Tests\Doctor\Entities\Orphan;
 

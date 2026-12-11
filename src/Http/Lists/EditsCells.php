@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
  * List engine that saves one cell from the inline editor.
  *
  * EntityController::inlineRecord() returns 404 when the engine does not implement this interface.
- * The controller already checked canUpdate before calling this.
+ * The controller already checked canInline before calling this.
  */
 interface EditsCells
 {

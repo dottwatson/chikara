@@ -6,7 +6,6 @@ use Chikara\Chikara;
 use Chikara\Embed\Listing;
 use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\GateAbilityChecker;
-use Chikara\Http\Entities\Screens;
 use Chikara\Http\Middleware\Authenticate;
 use Chikara\Support\OperationGate;
 use Chikara\Tests\Fixtures\User;
@@ -245,8 +244,7 @@ class OperationGateTest extends TestCase
 
     private function screens(string ...$screens): void
     {
-        config(['chikara.screens' => $screens]);
-        $this->app->make(Screens::class)->flush();
+        $this->registerScreens(...$screens);
     }
 
     private function user(int $id): User

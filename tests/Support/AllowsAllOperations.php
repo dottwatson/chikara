@@ -36,6 +36,11 @@ trait AllowsAllOperations
         return true;
     }
 
+    public function canInline(?Authenticatable $user): bool
+    {
+        return true;
+    }
+
     public function canDelete(?Authenticatable $user): bool
     {
         return true;

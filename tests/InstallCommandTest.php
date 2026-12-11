@@ -44,11 +44,11 @@ class InstallCommandTest extends TestCase
         $web = (string) file_get_contents(base_path('routes/web.php'));
 
         $this->artisan('chikara:install', ['--dry-run' => true])
-            ->expectsOutputToContain('scriverei routes/chikara.php')
-            ->expectsOutputToContain('scriverei config/menu/top.php')
-            ->expectsOutputToContain('scriverei config/menu/sidebar.php')
-            ->expectsOutputToContain('pubblicherei config/chikara.php')
-            ->expectsOutputToContain("aggiungerei require __DIR__.'/chikara.php'")
+            ->expectsOutputToContain('would write routes/chikara.php')
+            ->expectsOutputToContain('would write config/menu/top.php')
+            ->expectsOutputToContain('would write config/menu/sidebar.php')
+            ->expectsOutputToContain('would publish config/chikara.php')
+            ->expectsOutputToContain("would add require __DIR__.'/chikara.php'")
             ->assertSuccessful();
 
         $this->assertSame($web, (string) file_get_contents(base_path('routes/web.php')));

@@ -16,9 +16,9 @@ use Illuminate\Support\Str;
  */
 class InlineEditorCommand extends Command
 {
-    protected $signature = 'chikara:inline-editor {name : Nome della classe, per esempio NotesEditor}';
+    protected $signature = 'chikara:inline-editor {name : Class name, for example NotesEditor}';
 
-    protected $description = 'Crea un inline editor e la sua view';
+    protected $description = 'Create an inline editor and its view';
 
     /**
      * Create the editor class and its Blade view.
@@ -30,7 +30,7 @@ class InlineEditorCommand extends Command
         $name = Str::studly(class_basename((string) $this->argument('name')));
 
         if (! preg_match('/^[A-Z][A-Za-z0-9_]*$/', $name)) {
-            $this->components->error('Il nome deve essere un nome di classe PHP.');
+            $this->components->error('The name must be a PHP class name.');
 
             return self::FAILURE;
         }
@@ -40,13 +40,13 @@ class InlineEditorCommand extends Command
         $viewPath = resource_path('views/chikara/inline-editor/'.$view.'.blade.php');
 
         if (File::exists($classPath)) {
-            $this->components->error("{$name} esiste già.");
+            $this->components->error("{$name} already exists.");
 
             return self::FAILURE;
         }
 
         if (File::exists($viewPath)) {
-            $this->components->error("La view [{$view}] esiste già.");
+            $this->components->error("The view [{$view}] already exists.");
 
             return self::FAILURE;
         }
@@ -55,8 +55,8 @@ class InlineEditorCommand extends Command
         File::ensureDirectoryExists(dirname($viewPath));
         File::put($classPath, $this->stub($name, $view));
         File::put($viewPath, $this->viewStub());
-        $this->components->info("Inline editor [app/DataTables/InlineEditor/{$name}.php] creato.");
-        $this->components->info("View [resources/views/chikara/inline-editor/{$view}.blade.php] creata.");
+        $this->components->info("Inline editor [app/DataTables/InlineEditor/{$name}.php] created.");
+        $this->components->info("View [resources/views/chikara/inline-editor/{$view}.blade.php] created.");
 
         return self::SUCCESS;
     }

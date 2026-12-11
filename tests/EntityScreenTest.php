@@ -27,6 +27,7 @@ class EntityScreenTest extends TestCase
             'show' => 'canShow',
             'create' => 'canCreate',
             'edit' => 'canEdit',
+            'inline' => 'canInline',
             'delete' => 'canDelete',
             'softDelete' => 'canSoftDelete',
         ];
@@ -62,7 +63,7 @@ class EntityScreenTest extends TestCase
         $screen = new PermitScreen;
         $user = $this->user();
 
-        foreach (['canList', 'canShow', 'canCreate', 'canStore', 'canEdit', 'canUpdate', 'canDelete', 'canSoftDelete'] as $method) {
+        foreach (['canList', 'canShow', 'canCreate', 'canStore', 'canEdit', 'canUpdate', 'canInline', 'canDelete', 'canSoftDelete'] as $method) {
             $this->assertFalse($screen->{$method}(null));
             $this->assertFalse($screen->{$method}($user));
         }

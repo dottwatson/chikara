@@ -71,7 +71,7 @@ class ListAuthorizationTest extends TestCase
 
     public function test_list_urls_are_present_when_each_operation_is_allowed(): void
     {
-        foreach (['list', 'show', 'create', 'edit', 'update', 'delete'] as $operation) {
+        foreach (['list', 'show', 'create', 'edit', 'update', 'delete', 'inline'] as $operation) {
             $this->permit(1, 'samples_entity_'.$operation);
         }
 
@@ -88,10 +88,10 @@ class ListAuthorizationTest extends TestCase
         $this->assertStringContainsString('/samples/edit/', $urls['edit']);
     }
 
-    public function test_inline_editor_is_absent_when_update_is_denied_or_the_attribute_is_outside_the_edit_scheme(): void
+    public function test_inline_editor_follows_the_inline_permission_and_the_edit_scheme(): void
     {
         $this->permit(1, 'samples_entity_list');
-        $this->permit(1, 'samples_entity_edit');
+        $this->permit(1, 'samples_entity_inline');
         Sample::query()->create(['name' => 'Ada', 'note' => 'secret-note']);
 
         $html = $this->actingAs($this->user(1))

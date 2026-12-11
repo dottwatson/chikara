@@ -23,7 +23,7 @@ class ManCommand extends Command
 {
     protected $signature = 'chikara:man';
 
-    protected $description = 'Apre l\'indice del manuale di Chikara';
+    protected $description = 'Open the Chikara manual index';
 
     /**
      * Show the index until the user exits.
@@ -36,14 +36,14 @@ class ManCommand extends Command
         $topics = $manual->topics();
 
         if ($topics === []) {
-            $this->components->error('Nessun file in docs.');
+            $this->components->error('No files in docs.');
 
             return self::FAILURE;
         }
 
         while (true) {
             $this->writeIndex($topics);
-            $answer = trim((string) $this->ask('Numero (0 esce)'));
+            $answer = trim((string) $this->ask('Number (0 exits)'));
 
             if ($answer === '0') {
                 return self::SUCCESS;
@@ -56,14 +56,14 @@ class ManCommand extends Command
             }
 
             if (preg_match('/^[1-9][0-9]*$/', $answer) !== 1 || ! isset($topics[(int) $answer - 1])) {
-                $this->components->error('Scegli un numero dell\'indice, oppure 0 per uscire.');
+                $this->components->error('Choose an index number, or 0 to exit.');
 
                 continue;
             }
 
             $topic = $topics[(int) $answer - 1];
             $this->show($topic->path, $topic->body);
-            $this->ask('Invio per l\'indice');
+            $this->ask('Enter for the index');
         }
     }
 
@@ -81,7 +81,7 @@ class ManCommand extends Command
         )));
 
         $this->newLine();
-        $this->line('Manuale di Chikara');
+        $this->line('Chikara manual');
         $this->newLine();
 
         foreach ($topics as $index => $topic) {
@@ -94,7 +94,7 @@ class ManCommand extends Command
         }
 
         $this->newLine();
-        $this->line(sprintf('  %'.$numbers.'d  Cerca', count($topics) + 1));
+        $this->line(sprintf('  %'.$numbers.'d  Search', count($topics) + 1));
         $this->newLine();
     }
 
@@ -106,7 +106,7 @@ class ManCommand extends Command
      */
     private function search(Manual $manual): void
     {
-        $query = trim((string) $this->ask('Cerca (invio annulla)'));
+        $query = trim((string) $this->ask('Search (enter cancels)'));
 
         if ($query === '') {
             return;
@@ -115,7 +115,7 @@ class ManCommand extends Command
         $terms = $manual->terms($query);
 
         if ($terms === []) {
-            $this->components->error('Scrivi almeno due lettere.');
+            $this->components->error('Type at least two letters.');
 
             return;
         }
@@ -123,7 +123,7 @@ class ManCommand extends Command
         $snippets = $manual->search($query);
 
         if ($snippets === []) {
-            $this->components->warn('Nessun risultato per «'.$query.'».');
+            $this->components->warn('No results for "'.$query.'".');
 
             return;
         }
@@ -138,21 +138,21 @@ class ManCommand extends Command
         }
 
         while (true) {
-            $answer = trim((string) $this->ask('Risultato (0 annulla)'));
+            $answer = trim((string) $this->ask('Result (0 cancels)'));
 
             if ($answer === '0' || $answer === '') {
                 return;
             }
 
             if (preg_match('/^[1-9][0-9]*$/', $answer) !== 1 || ! isset($snippets[(int) $answer - 1])) {
-                $this->components->error('Scegli un numero dei risultati.');
+                $this->components->error('Choose a result number.');
 
                 continue;
             }
 
             $snippet = $snippets[(int) $answer - 1];
             $this->show($snippet->path, $snippet->body);
-            $this->ask('Invio per l\'indice');
+            $this->ask('Enter for the index');
 
             return;
         }

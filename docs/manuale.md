@@ -68,7 +68,7 @@ Chikara::routes(function (): void {
 });
 ```
 
-Il progetto include il file da `routes/web.php` con `require __DIR__.'/chikara.php';` (o un caricamento equivalente). I nomi di rotta del pacchetto sono tutti prefissati `chikara.`: `chikara.login`, `chikara.login.store`, `chikara.logout`, `chikara.dashboard`, `chikara.password.request`, `chikara.password.email`, `chikara.password.reset`, `chikara.password.update`, `chikara.account`, `chikara.account.update`, `chikara.relations`. Layout, link di reset (`ResetPassword::createUrlUsing`), redirect di login e logout, e `Authenticate::redirectTo()` usano questi nomi. Le rotte di una risorsa si aggiungono nella closure di `Chikara::routes()`, con i path fissi prima di `{id}`.
+Il progetto include il file da `routes/web.php` con `require __DIR__.'/chikara.php';` (o un caricamento equivalente). I nomi di rotta del pacchetto sono tutti prefissati `chikara.`: `chikara.login`, `chikara.login.store`, `chikara.logout`, `chikara.dashboard`, `chikara.password.request`, `chikara.password.email`, `chikara.password.reset`, `chikara.password.update`, `chikara.account`, `chikara.account.update`, `chikara.relations`. Layout, link di reset (`ResetPassword::createUrlUsing`), redirect di login e logout, e `Authenticate::redirectTo()` usano questi nomi. Le rotte HTTP di una risorsa non si dichiarano a mano nel file: il direttorio comanda e `Chikara::routes()` le registra a runtime (path fissi prima di `{id}`, nomi `chikara.{slug}.{azione}`).
 
 Il login usa il campo `email` (fisso). Il modello utente è quello del provider del guard scelto. `SetLocale` legge `locale` sull’utente solo se l’attributo esiste sul modello (Eloquent `hasAttribute` o proprietà pubblica).
 
@@ -96,9 +96,9 @@ php artisan migrate
 
 Il modello `User` usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `hasRole()` non esistono.
 
-Ogni `EntityScreen` espone metodi `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canDelete`, `canSoftDelete`. Il default controlla l’ability `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`) con `$user->can()`. Utente nullo o senza permesso: negato. Un utente che ha uno dei ruoli in `config('chikara.superadmin_roles')` passa ogni controllo del pannello: operazioni, voci di menu e colonne. Il valore di partenza è `['developer']`. Il pacchetto non crea il ruolo e non lo assegna: lo fa l’applicazione, con `hasRole()`. Lista vuota: ogni controllo resta sul proprio permesso. `canStore` delega a `canCreate` salvo override di `canStore`; `canUpdate` delega a `canEdit` salvo override di `canUpdate` (inline e `PUT`/`PATCH` update usano `canUpdate`).
+Ogni `EntityScreen` espone metodi `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canInline`, `canDelete`, `canSoftDelete`. Il default controlla l’ability `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`, `inline` per la cella) con `$user->can()`. Utente nullo o senza permesso: negato. Un utente che ha uno dei ruoli in `config('chikara.superadmin_roles')` passa ogni controllo del pannello: operazioni, voci di menu e colonne. Il valore di partenza è `['developer']`. Il pacchetto non crea il ruolo e non lo assegna: lo fa l’applicazione, con `hasRole()`. Lista vuota: ogni controllo resta sul proprio permesso. `canStore` delega a `canCreate` salvo override di `canStore`; `canUpdate` delega a `canEdit` salvo override di `canUpdate`. `canInline` non segue `canEdit`: la cella in lista ha il permesso `{slug}_entity_inline`.
 
-`php artisan chikara:permissions` elenca i nomi dedotti dalle rotte registrate (`chikara.{slug}.*`); il pacchetto non parla con Spatie. Assegnare quei nomi ai ruoli resta dell’applicazione.
+`php artisan chikara:permissions` elenca i nomi dedotti dal direttorio (`bootstrap/chikara-entities.php`); il pacchetto non parla con Spatie. Assegnare quei nomi ai ruoli resta dell’applicazione.
 
 Senza Spatie il pannello parte, ma `can*` su utente autenticato fallisce se `can()` non esiste. Le colonne che chiedono un ruolo restano nascoste senza `hasRole()`.
 
@@ -149,9 +149,10 @@ Le view si pubblicano con `php artisan vendor:publish --tag=chikara-views` (opzi
 | `log.retention` | `14` | Numero di file giornalieri tenuti quando il log è attivo. Intero letterale nel config del pacchetto, non env. |
 | `log.level` | `debug` | Livello del canale `chikara` quando il pacchetto registra il canale. Usato anche da `Chikara::log()`. |
 | `table` | `Chikara\DataTables\DatatablesAdapter::class` | Adapter di lista quando `Screen::listing()` è `null`. Il controller indice può sostituirlo con `tableAdapter()`. |
-| `screens` | `null` | Elenco di cartelle o class-string `Screen`. `null` equivale a `[app_path('Entities')]`. Slug duplicato o voce che non è una `Screen` istanziabile solleva `InvalidArgumentException`. La mappa slug→classe si calcola una volta per processo (cache opzionale in `bootstrap/cache/chikara-screens.php`). |
+| `screens` | `null` | Elenco di cartelle o class-string `Screen` usato solo da `chikara:refresh`. `null` equivale a `[app_path('Entities')]`. Slug duplicato o voce che non è una `Screen` istanziabile solleva `InvalidArgumentException`. |
+| `entities` | `null` | Percorso del direttorio. `null` è `bootstrap/chikara-entities.php`. Lo legge e lo scrive solo `EntitiesDescriptor`. |
 
-`php artisan chikara:screens:cache` riscrive quel file con la discovery corrente; `chikara:screens:clear` lo elimina e svuota la mappa in memoria e il `DefinitionRegistry`. Entrambi sono agganciati a `php artisan optimize` e `optimize:clear` tramite `optimizes()` del provider.
+Il direttorio è un file PHP committato, una voce per slug. La presenza della chiave è l'esistenza dell'entità. `Screens::map()` legge quel file e non scorre le cartelle: se il file manca, la lettura solleva `InvalidArgumentException`. `php artisan chikara:refresh` ricostruisce il file dalle classi `Screen` che `Screens::discover()` trova nei percorsi di `config('chikara.screens')` e dalle classi operazione e controller sul disco; non legge `routes/chikara.php`. `chikara:entity edit` legge la voce dello slug e la riscrive; `chikara:entity remove` la toglie. Nessuno dei due comandi è agganciato a `optimize`.
 
 All’avvio `ChikaraServiceProvider::boot()` chiama `Chikara\Logging\Channel::register()`. Se l’applicazione ha già definito `logging.channels.chikara` come array in config, il pacchetto non lo sovrascrive. Altrimenti registra il canale: con `chikara.log.enabled` a `true` (default) driver `daily`, path `storage/logs/chikara.log`, livello da `chikara.log.level` (default `debug`), `days` da `chikara.log.retention` (default `14`). Con `chikara.log.enabled` a `false` il canale esiste comunque e scarta i messaggi con `NullHandler` di Monolog, oppure con driver `null` dedicato solo se l’applicazione non ha già un creator globale per il driver `null` — così non serve un driver `null` globale in `config/logging.php`.
 
@@ -187,9 +188,9 @@ Il pulsante Tema alterna `data-bs-theme` tra `light` e `dark` e salva la scelta 
 
 ## Rotte
 
-Il progetto carica `routes/chikara.php` da `routes/web.php` (o da un altro bootstrap che il progetto sceglie). Dentro il file si chiama `Chikara::routes()`: middleware `web`, `SetLocale`, `config('chikara.middleware')`, prefisso `chikara.prefix`, vincolo numerico su `{id}`. Le rotte delle entità stanno nella closure passata a `Chikara::routes()`, un blocco per slug tra `// @chikara:begin {slug} — generato da chikara:entity, rimosso da chikara:entity:remove` e `// @chikara:end {slug}`. Ogni rotta nel blocco ha un commento con cosa fa, quale metodo `can*()` dell’`EntityScreen` corrisponde e il nome `chikara.{slug}.{azione}`. Rotte scritte a mano fuori dai blocchi non sono toccate da `chikara:entity` né `chikara:entity:remove`. Una rotta custom si protegge con middleware che chiama `OperationGate::authorize(NoteEntity::class, 'edit')` (o l’operazione che quella rotta deve rispettare).
+Il progetto carica `routes/chikara.php` da `routes/web.php` (o da un altro bootstrap che il progetto sceglie). Dentro il file si chiama `Chikara::routes()`: middleware `web`, `SetLocale`, `config('chikara.middleware')`, prefisso `chikara.prefix`, vincolo numerico su `{id}`. La closure opzionale registra solo rotte che non sono operazioni di entità (ricerche Ajax, schede custom, gruppi con middleware propri). Nel gruppo autenticato, dopo le rotte del pacchetto e quella closure, `EntityRoutes::register()` legge il direttorio (`EntitiesDescriptor`) e registra a runtime le rotte `chikara.{slug}.*` verso i controller generati sotto `App\Http\Controllers\Entities\`. Se una operazione è nel direttorio ma manca il controller corrispondente, l’avvio solleva `InvalidArgumentException` in italiano. `routes/chikara.php` non contiene blocchi `@chikara` per le entità: `chikara:entity` non scrive né ritira rotte lì. `create` e `edit` aggiornano classi, menu e direttorio; `remove` toglie i file e la voce. Una rotta custom nella closure si protegge con middleware che chiama `OperationGate::authorize(NoteEntity::class, 'edit')` (o l’operazione che quella rotta deve rispettare).
 
-Un’operazione è «presente» se esiste la rotta con quel nome: `list` richiede `index` e/o `rows`; `create` e `store` sono distinte come permessi ma nascono insieme col CRUD; `edit`, `update` e `inline` compongono la modifica; `delete` e `soft-delete` (metodo controller `softDelete`) e `show` seguono le rispettive rotte. URL e nomi `edit`/`update`/`inline` non sono cambiati rispetto alle versioni precedenti del pacchetto.
+Un’operazione è «presente» se compare in `operations` della voce del direttorio: all’avvio viene registrata la rotta con lo stesso nome di prima. `list` richiede `index` e/o `rows`; `create` e `store` sono distinte come permessi ma nascono insieme col CRUD; `edit` e `update` compongono la scheda di modifica; `inline` è la cella in lista e non segue la scheda; `delete` e `soft-delete` (metodo controller `softDelete`) e `show` seguono le rispettive rotte.
 
 Ospite (`RedirectIfAuthenticated` sul sotto-gruppo):
 
@@ -218,7 +219,7 @@ Il login riuscito rigenera la sessione e va a `redirect()->intended(route('chika
 
 ### Rotte di una risorsa
 
-Per lo slug `notes` i nomi sono `chikara.notes.{azione}`. L’ordine nel file conta: i path fissi stanno prima di `{id}`.
+Per lo slug `notes` i nomi sono `chikara.notes.{azione}`. I path fissi stanno prima di `{id}` anche in registrazione runtime.
 
 | Metodo e path | Controller | Nome |
 | --- | --- | --- |
@@ -264,7 +265,7 @@ rotta ─► Controller ──────────► {X}Entity (EntityScree
 | Definizione | `app/Entities/{X}/Definition.php` | blueprint degli attributi in `scheme()` (tipi, etichette di campo, regole di validazione, cosa è in lista e nel form), colonna etichetta `$label`, `scopeRecords()` | nomi della schermata, slug, permessi |
 | Contesti | `app/Entities/{X}/{Index,Create,Edit,Show,Delete}.php` | la forma di ciascuna pagina: colonne e filtri, campi e hook di salvataggio, scheda, cancellazione | identità e accesso |
 | Controller | `app/Http/Controllers/Entities/{X}/{X}{Operazione}Controller.php` | il collegamento HTTP: `authorizeOperation()`, la vista, il redirect | regole di dominio |
-| Rotte | `routes/chikara.php` | gli URL `chikara.{slug}.*` | tutto il resto |
+| Rotte HTTP entity | `bootstrap/chikara-entities.php` (operazioni) + registrazione in `Chikara::routes()` | gli URL `chikara.{slug}.*` | tutto il resto |
 | Menu | `config/menu/top.php` e `config/menu/sidebar.php` | le voci e chi le vede (`canList` / `canCreate`, più `permission` e `roles`) | la protezione della rotta (sta nel controller) |
 | Modello | `app/Models/{X}.php` | tabella, `$fillable`, casts, relazioni | niente di tutto sopra |
 
@@ -282,15 +283,15 @@ Regole che ne discendono:
 
 La definizione `app/Entities/{Classe}/Definition.php` estende `Chikara\EntityDefinition`: blueprint in `scheme()`, metadati statici (`$model`, `$label`) e contesti `Index`, `Create`, `Edit`, `Delete`, `Show` nel namespace adiacente. `Index` estende `Chikara\EntityIndex` (che estende `EntityContext`) e dichiara i metodi astratti `scheme(Listing)`, `order(Listing)`, `filters(Filters)` e `query(Builder)`. Non esiste una classe `Index` nel pacchetto da estendere al posto di `EntityIndex`.
 
-`Chikara\Http\Entities\Screens` e `Chikara\Entities\DefinitionRegistry` sono singleton del container. La prima volta che serve la mappa, `Screens::map()` scopre le classi che implementano `Screen` (`ReflectionClass::implementsInterface`) nei percorsi di `config('chikara.screens')` e registra nel registry le coppie modello↔`EntityDefinition` da `model()` e `definition()` su ogni screen.
+`Chikara\Http\Entities\Screens`, `Chikara\Entities\EntitiesDescriptor` e `Chikara\Entities\DefinitionRegistry` sono singleton del container. La prima volta che serve la mappa, `Screens::map()` legge il direttorio tramite `EntitiesDescriptor` e registra nel registry le coppie modello↔`EntityDefinition` da `model()` e `definition()` su ogni voce. `chikara:refresh` è l'unico passaggio che scopre le classi con `ReflectionClass::implementsInterface` nei percorsi di `config('chikara.screens')`.
 
-I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chikara\Http\Controllers\EntityController` e dichiarano `entity()` con la class-string di `{Classe}Entity`. I controller crea, modifica, cancella e scheda type-hintano la `Definition` concreta; Laravel la risolve dal container. `chikara:entity` scrive gli stessi nomi di `EntityScaffolder::routeBlock()`.
+I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chikara\Http\Controllers\EntityController` e dichiarano `entity()` con la class-string di `{Classe}Entity`. I controller crea, modifica, cancella e scheda type-hintano la `Definition` concreta; Laravel la risolve dal container. `chikara:entity` aggiorna la voce del direttorio tramite `EntitiesDescriptor`; all’avvio `EntityRoutes::register()` espone le stesse rotte `chikara.{slug}.{azione}` della tabella sotto.
 
 | File | Ruolo |
 | --- | --- |
 | `{Classe}IndexController` | `index()` e `rows()` di `EntityController`: `page()` e ajax dell’adapter. |
 | `{Classe}CreateController` | `create()`: `chikara::entity.page` con `getCreateDefinition()->buildForm()`. `store()`: `persist($request)`. |
-| `{Classe}EditController` | `edit()`: autorizza `edit`, form da `getEditDefinition()->buildForm($id)`. `update()`: autorizza `update`, `persist($request, $id)`. `inline()`: autorizza `update`, `inlineRecord()`. |
+| `{Classe}EditController` | `edit()`: autorizza `edit`, form da `getEditDefinition()->buildForm($id)`. `update()`: autorizza `update`, `persist($request, $id)`. `inline()`: autorizza `inline`, `inlineRecord()`. La classe `Edit` c’è se c’è la scheda oppure la cella. |
 | `{Classe}DeleteController` | `delete()` e, se previsto, `softDelete()`. |
 | `{Classe}ShowController` | `show()`: `chikara::entity.show` con `getShowDefinition()->fields()`. |
 
@@ -302,13 +303,13 @@ I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chi
 | `definition()` | Class-string di `EntityDefinition`, oppure `null` se la lista è solo un motore scritto a mano. |
 | `singular()` / `plural()` | Istanza: titolo di scheda e form, titolo della lista. |
 | `permissionName(string $operation)` | Nome ability default `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`). |
-| `canList` … `canSoftDelete` | `bool` per utente (o `null` = ospite): default `permissionName` + `$user->can()`. `canStore` → `canCreate`; `canUpdate` → `canEdit` salvo override. |
+| `canList` … `canSoftDelete` | `bool` per utente (o `null` = ospite): default `permissionName` + `$user->can()`. `canStore` → `canCreate`; `canUpdate` → `canEdit` salvo override. `canInline` resta sul permesso `inline`. |
 
 ### `scopeRecords` e autorizzazione
 
 `Chikara\EntityDefinition::scopeRecords(Builder $query): void` è un no-op sul default. Lista (`EntityList::query()`), `find()` di modifica, cancellazione, inline e scheda (`EntityController::find()`, `EntityContext::find()`, embed), e query relazione in `AttributeField` lo invocano sul builder prima dei vincoli dell’app. Un record fuori scope non si trova: `firstOrFail()` risponde 404.
 
-`Chikara\Support\OperationGate::allows($screen, $operation)` istanzia la Screen dal container e chiama `can{Operazione}` sullo stesso utente del guard `config('chikara.auth.guard')` (come `Chikara::guardName()`). Operazioni controller: `index`/`table`/`rows` → `list`; `create` → `create`; `store` → `store`; `edit` → `edit`; `update` e `inline` → `update`; `delete` → `delete`; `softDelete` → `softDelete`; `show` → `show`. `EntityController::listingContext()` mette gli URL solo se `allows()` per quell’operazione è vero e la rotta esiste.
+`Chikara\Support\OperationGate::allows($screen, $operation)` istanzia la Screen dal container e chiama `can{Operazione}` sullo stesso utente del guard `config('chikara.auth.guard')` (come `Chikara::guardName()`). Operazioni controller: `index`/`table`/`rows` → `list`; `create` → `create`; `store` → `store`; `edit` → `edit`; `update` → `update`; `inline` → `inline`; `delete` → `delete`; `softDelete` → `softDelete`; `show` → `show`. `EntityController::listingContext()` mette gli URL solo se `allows()` per quell’operazione è vero e la rotta esiste.
 
 Su una class-string di `EntityDefinition`, `allowsDefinition()` / `authorizeDefinition()` risolvono la Screen con `Screens::forDefinition()`: se c’è, valgono le stesse regole di `allows()` / `authorize()` su quella Screen. Se la definizione non ha una Screen registrata, il gate guarda le Screen dello stesso modello: con almeno una Screen sul modello serve `list` concessa su una di quelle; senza Screen sul modello la definizione nominata dall’app passa senza quel controllo.
 
@@ -322,7 +323,7 @@ Non sono rotte a sé: i metodi sotto li espongono i controller sopra. `EntityCon
 | --- | --- |
 | `table` | Autorizza `list`. Ritorna l'array della tabella. Le `EntityAction` passate come argomenti entrano nell'header, accanto a quelle dell'entity. |
 | `rows` | Autorizza `list`. Se il motore non implementa `Chikara\Http\Lists\ServesRows`, risponde 404. Altrimenti imposta `Chikara\Http\Lists\Context` sulla richiesta e ritorna `rows()`. |
-| `inlineRecord` | Autorizza `update`. Se il motore non implementa `Chikara\Http\Lists\EditsCells`, risponde 404. Altrimenti `saveCell()` sul modello trovato con `find()`. Se la colonna ha un attributo nello `scheme()` di `Edit`, il salvataggio passa da `EntityEdit::writeAttribute()` (stesse regole e `writeModel()` del form); altrimenti serve una classe `InlineEditor` dichiarata sulla colonna: il pacchetto valida con il suo `validate()` e chiama `save()` dentro `DB::transaction`, senza hook `beforeSave` / `afterSave`. Una colonna senza attributo e senza `InlineEditor` risponde 404: il pacchetto non scrive valori non validati. |
+| `inlineRecord` | Autorizza `inline`. Se il motore non implementa `Chikara\Http\Lists\EditsCells`, risponde 404. Altrimenti `saveCell()` sul modello trovato con `find()`. Se la colonna ha un attributo nello `scheme()` di `Edit`, il salvataggio passa da `EntityEdit::writeAttribute()` (stesse regole e `writeModel()` del form); altrimenti serve una classe `InlineEditor` dichiarata sulla colonna: il pacchetto valida con il suo `validate()` e chiama `save()` dentro `DB::transaction`, senza hook `beforeSave` / `afterSave`. Una colonna senza attributo e senza `InlineEditor` risponde 404: il pacchetto non scrive valori non validati. |
 
 Creazione, modifica, scheda e cancellazione non stanno su `EntityController`. Il controller del verbo autorizza l'operazione e chiama la definizione: `buildForm()` e `persist()` su `EntityCreate` / `EntityEdit`, `fields()` su `EntityShow`, `remove()` e `archive()` su `EntityDelete`. `EntityDefinition::isSoftDelete()` è vero solo se il modello usa il trait `SoftDeletes` (`class_uses_recursive`); la colonna `deleted_at` da sola non conta. `archive()` risponde 404 se `isSoftDelete()` è falso. `remove()` e `archive()` caricano il record, poi `deleteModel()` in `DB::transaction` con `beforeDelete(Model, bool $permanent): void` e `afterDelete(Model, bool $permanent): void` (default vuoti): su `remove()` il bool è vero e la rimozione usa `forceDelete()` se esiste, altrimenti `delete()`; su `archive()` il bool è falso e si usa `delete()`. Un’eccezione in `afterDelete` annulla la transazione. Il pacchetto non emette eventi di cancellazione. I segni frammento restano sui metodi pubblici `remove()` e `archive()`.
 
@@ -610,11 +611,11 @@ Embed lista e form usano lo stesso `OperationGate` dei controller: `authorizeDef
 
 Il menu dell’applicazione sta in due file di configurazione. `config/menu/top.php` è la barra in alto, `config/menu/sidebar.php` è la colonna a sinistra. Laravel li espone come `config('menu.top')` e `config('menu.sidebar')`. `ChikaraServiceProvider` svuota il registro in `register()` e in `boot()` chiama `MenuLoader`, che legge i due elenchi. I file restituiscono array di stringhe e di `::class`: `config:cache` li accetta. L’URL di una rotta si calcola al disegno.
 
-Ogni elemento ha `label` e, se serve, `order` (manca: 0; i numeri più bassi vengono prima) e `icon` (nome Tabler). Un elemento con `children` è un gruppo. Senza figli è un link: `route` è il nome di una rotta, `url` è un indirizzo `http` o `https`. Un gruppo non porta anche `route`, `url` o `screen`. Due gruppi con la stessa etichetta, nello stesso file, diventano un solo gruppo: il primo tiene ordine, icona, permesso e ruoli; i figli si sommano. La stessa etichetta nei due file resta due voci, una per barra. Per averla su entrambe le barre si ripete l’elemento.
+Ogni elemento ha `label` e, se serve, `icon` (nome Tabler). L’ordine è quello del file: non c’è una chiave di posizione. Un elemento con `children` è un gruppo. Senza figli è un link: `route` è il nome di una rotta, `url` è un indirizzo `http` o `https`. Un gruppo non porta anche `route`, `url` o `screen`. Due gruppi con la stessa etichetta, nello stesso file, diventano un solo gruppo: il primo tiene icona, permesso e ruoli; i figli si sommano nell’ordine in cui compaiono. La stessa etichetta nei due file resta due voci, una per barra. Per averla su entrambe le barre si ripete l’elemento. Un figlio senza `icon` riceve l’icona `point`.
 
 Un figlio con `screen` e `action` apre la Screen. `index` chiama `canList()`, `create` chiama `canCreate()`. Il nome del permesso è `{slug}_entity_list` o `{slug}_entity_create`. `permission` è un permesso in più, controllato con `AbilityChecker` sull’utente della guard. `roles` è un elenco di nomi: ne basta uno, letto con `hasRole()` se l’utente ha quel metodo. Il pacchetto non conosce Spatie. Senza utente, o senza `hasRole()`, un ruolo richiesto nasconde la voce. Un ruolo inesistente non interrompe la pagina. Permesso dell’operazione, `permission` e `roles` si sommano: servono tutti quelli presenti. Lo stesso vale per un link e per il gruppo. Un ruolo elencato in `superadmin_roles` vede la voce anche se chiede un altro ruolo o un altro permesso. Un gruppo senza figli visibili non si disegna. Nascondere la voce non protegge la rotta: quella resta a carico del controller.
 
-`chikara:entity` inserisce in `config/menu/top.php` un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}`, con ordine 100, Elenco se c’è la lista e Aggiungi se c’è la creazione. `chikara:entity:remove` toglie quel blocco. Se la classe è citata fuori dai marcatori, il file non viene riscritto.
+`chikara:entity create` e `chikara:entity edit` inseriscono in `config/menu/top.php` un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}`, in fondo al file, con Elenco se c’è la lista e Aggiungi se c’è la creazione. `chikara:entity remove` toglie quel blocco. Se la classe è citata fuori dai marcatori, il file non viene riscritto.
 
 `config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci registrate. Spegnere entrambe lascia il contenuto e una striscia con tema, account e uscita. Il login, da ospite, non mostra né l’una né l’altra.
 
@@ -630,11 +631,10 @@ use App\Entities\NoteEntity;
 return [
     [
         'label' => 'Note',
-        'order' => 1,
         'icon' => 'notebook',
         'children' => [
-            ['screen' => NoteEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list', 'order' => 1],
-            ['screen' => NoteEntity::class, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'order' => 2, 'roles' => ['admin']],
+            ['screen' => NoteEntity::class, 'action' => 'index', 'label' => 'Elenco', 'icon' => 'list'],
+            ['screen' => NoteEntity::class, 'action' => 'create', 'label' => 'Aggiungi', 'icon' => 'plus', 'roles' => ['admin']],
         ],
     ],
 ];
@@ -650,7 +650,6 @@ return [
         'label' => 'Pannello',
         'route' => 'chikara.dashboard',
         'icon' => 'layout-dashboard',
-        'order' => 1,
         'permission' => 'view_dashboard',
     ],
 ];
@@ -658,7 +657,7 @@ return [
 
 La chiave `icon`, sul gruppo o sulla voce, è il nome di un’icona Tabler (`notebook`, anche con prefisso `ti-`). In pagina: `<i class="ti ti-{nome}">`. Font `@tabler/icons-webfont` via `chikara.css`.
 
-Le barre si vedono solo con un utente autenticato. Nella topbar una voce con figli è un dropdown; le altre sono link. Nella sidebar una voce con figli è un gruppo apribile; le altre sono link. L’icona, se c’è, sta prima dell’etichetta. Senza icona la sidebar mostra la prima lettera. La voce il cui path coincide con la richiesta ha la classe `active` e `aria-current="page"`. Il gruppo che contiene quella voce parte aperto.
+Le barre si vedono solo con un utente autenticato. Nella topbar una voce con figli è un dropdown; le altre sono link. Nella sidebar una voce con figli è un gruppo apribile; le altre sono link. L’icona, se c’è, sta prima dell’etichetta. Senza icona la sidebar mostra la prima lettera della voce di primo livello. Un figlio senza icona mostra il pallino `point`. La voce il cui path coincide con la richiesta ha la classe `active` e `aria-current="page"`. Il gruppo che contiene quella voce parte aperto.
 
 Con topbar e sidebar insieme, il nome e il logo occupano la cella a sinistra della riga in alto, larga quanto la sidebar. Il menu della topbar parte dal bordo del contenuto. Se la sidebar è spenta, nome e logo tornano nella topbar. Se la topbar è spenta, stanno in cima alla sidebar.
 
@@ -716,21 +715,29 @@ Le stringhe del pannello stanno in `packages/chikara/lang/it/chikara.php` e `lan
 
 ## Comando `chikara:entity`
 
-Crea una risorsa a partire da una tabella già migrata. Non accetta argomenti: le domande arrivano una dopo l’altra.
+`php artisan chikara:entity {operation} {slug?}`. Le operazioni sono `list`, `create`, `edit` e `remove`.
+
+`list` stampa una tabella con slug, modello e operazioni del direttorio. Non riceve uno slug.
+
+`create` crea una risorsa a partire da una tabella già migrata. Non riceve uno slug: le domande arrivano una dopo l’altra. Se lo slug risposto è già nel direttorio, il comando si ferma e non scrive file.
+
+`edit {slug}` modifica solo le operazioni di una voce già nel direttorio. Non chiede tabella, nome o slug. Le operazioni già salvate partono selezionate. I file già presenti non vengono riscritti. Se lo slug manca, il comando si ferma.
+
+`remove {slug}` cancella la voce, il modello, le classi, i controller e il blocco di menu. La tabella del database resta. Se lo slug non è nel direttorio, il comando si ferma senza cancellare. Chiede conferma. Senza un terminale interattivo non cancella.
 
 | Domanda | Risposta |
 | --- | --- |
-| `Tabella` | Elenco numerato delle tabelle del database, su tre colonne. Si risponde con il numero o con il nome. |
-| `Nome dell'entity` | Etichetta singolare, per esempio `Prova campi`. Diventa la classe `ProvaCampi`. |
+| `Table` | Elenco numerato delle tabelle del database, su tre colonne. Si risponde con il numero o con il nome. |
+| `Entity name` | Etichetta singolare, per esempio `Field samples`. Diventa la classe `FieldSamples`. |
 | `Slug` | Segmento URL, minuscolo con trattini, per esempio `field-samples`. `login`, `password` e `account` sono riservati. Il titolo plurale del menu è lo slug reso leggibile: `Field Samples`. |
-| `Serve la lista?` | Sì crea `Index`, le rotte `index` e `rows`, e la voce Elenco verso `chikara.{slug}.index`. |
-| `Cosa serve del CRUD?` | Scelta multipla: Scheda, Crea, Modifica, Cancella. Spazio seleziona, invio conferma. Invio senza scelte non crea il CRUD. |
+| `Include the list?` | Sì crea `Index`, le rotte `index` e `rows`, e la voce Elenco verso `chikara.{slug}.index`. In modifica la domanda è `Keep the list?`. |
+| `Which CRUD operations?` | Scelta multipla: Show, Create, Edit, Inline edit, Delete. Spazio seleziona, invio conferma. Invio senza scelte non crea il CRUD. |
 
 Se la lista è no e non si sceglie nessuna operazione, il comando non scrive nulla. Se si sceglie almeno un’operazione e la lista è no, la lista viene creata lo stesso: scheda, form e cancellazione tornano all’elenco.
 
-Scheda aggiunge `{Classe}ShowController` e la rotta `GET {slug}/show/{id}`. Crea aggiunge `{Classe}CreateController` (`create`, `store`) e la voce Aggiungi. Modifica aggiunge `{Classe}EditController` (`edit`, `update`, `inline`). Il salvataggio passa da `persist()` sugli attributi di `scheme()`, non da una Form Request generata dal comando. Cancella aggiunge `{Classe}DeleteController` con `delete` e, se la tabella ha `deleted_at`, anche `soft-delete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
+Scheda aggiunge `{Classe}ShowController` e la rotta `GET {slug}/show/{id}`. Crea aggiunge `{Classe}CreateController` (`create`, `store`) e la voce Aggiungi. Modifica aggiunge la pagina `edit` e il salvataggio `update` su `{Classe}EditController`. Modifica in lista aggiunge la rotta `inline` sullo stesso controller e la classe `Edit`, anche se la pagina non c’è. Il salvataggio della scheda passa da `persist()` sugli attributi di `scheme()`, non da una Form Request generata dal comando. Cancella aggiunge `{Classe}DeleteController` con `delete` e, se la tabella ha `deleted_at`, anche `soft-delete`. Se manca crea oppure modifica, il salvataggio che chiederebbe la pagina assente torna all’elenco.
 
-I file sono `app/Models/{Classe}.php`, `app/Entities/{Classe}Entity.php` (estende `EntityScreen`), `app/Entities/{Classe}/Definition.php` e, con la lista, `Index.php` (`EntityIndex`), più `Create.php`, `Edit.php`, `Delete.php` e `Show.php` solo per le operazioni scelte. I controller stanno in `app/Http/Controllers/Entities/{Classe}/`. Con la lista, `definition()` della screen punta a `Definition`; l’indice usa `getIndexDefinition()`. Le rotte sono un blocco commentato in `routes/chikara.php` (`EntityRoutes::block()`). Il menu si aggiunge in `config/menu/top.php` con marcatori `@chikara:menu-begin/end`: un figlio `action` `index` e, se è prevista la creazione, un figlio `action` `create`. Un file già presente non viene riscritto, e rotte o menu già presenti non vengono duplicati. `--force` elenca i file esistenti, avvisa che il lavoro fatto verrà sovrascritto e, dopo la conferma, li rigenera tutti. Dopo la creazione, i permessi `{slug}_entity_*` vanno creati in Spatie (vedi `chikara:permissions`); il comando non li scrive nel database.
+I file sono `app/Models/{Classe}.php`, `app/Entities/{Classe}Entity.php` (estende `EntityScreen`), `app/Entities/{Classe}/Definition.php` e, con la lista, `Index.php` (`EntityIndex`), più `Create.php`, `Edit.php`, `Delete.php` e `Show.php` solo per le operazioni scelte. I controller stanno in `app/Http/Controllers/Entities/{Classe}/`. Con la lista, `definition()` della screen punta a `Definition`; l’indice usa `getIndexDefinition()`. Aggiorna `bootstrap/chikara-entities.php` tramite `EntitiesDescriptor` (screen, model, definition, listing, `operations`, `soft_deletes`); le rotte HTTP non si scrivono in `routes/chikara.php`. Il menu si aggiunge in `config/menu/top.php` con marcatori `@chikara:menu-begin/end`: un figlio `action` `index` e, se è prevista la creazione, un figlio `action` `create`. Un file già presente non viene riscritto, e un menu già presente non viene duplicato. Dopo la creazione, i permessi `{slug}_entity_*` vanno creati in Spatie (vedi `chikara:permissions`); il comando non li scrive nel database.
 
 La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano campi. `deleted_at` aggiunge `SoftDeletes` e, se si è scelta la cancellazione, la rotta `soft-delete`. Una chiave primaria diversa da `id` viene dichiarata sul modello. Se la chiave non è autoincrement, il modello ha `$incrementing = false`.
 
@@ -752,15 +759,36 @@ La chiave primaria, `created_at`, `updated_at` e `deleted_at` non diventano camp
 
 Una colonna non nullable è `required`. Una nullable ha `nullable`. Il filtro segue il tipo della colonna: testo per `varchar`, `char`, `text` e `json`; numero per gli interi e per i decimali; data per `date`, `datetime` e `timestamp`; elenco per `tinyint(1)` e per gli `enum`, con le stesse opzioni del form. `time` non ha un filtro. Numero e data includono «Compreso tra».
 
-## Comando `chikara:entity:remove`
+## Comando `chikara:embed`
 
-Rimuove una entity generata da `chikara:entity`. Argomento obbligatorio: `{slug}`. Opzioni: `--force` (salta conferma e accetta un blocco rotte diverso da quello atteso), `--model` (cancella anche `app/Models/{Classe}.php`; di default solo segnala il file, non tocca la tabella).
+`php artisan chikara:embed {slug?} {type?} {name?}`. Crea una sola classe embed (lista o form). Non esiste modifica né rimozione tramite comando, e non c’è l’opzione `--force`.
 
-Anteprima (o esecuzione con `--force`): elenco file, cartelle e controller; blocco `@chikara` in `routes/chikara.php`; permessi `{slug}_entity_*` da eliminare manualmente in Spatie (il pacchetto non conosce Spatie); test del progetto che citano lo slug (solo elenco, non modificati). Se il blocco rotte è stato editato a mano e non coincide con `EntityRoutes::block()`, si ferma salvo `--force`. Toglie il blocco menu tra `@chikara:menu-begin/end` o avvisa se la Screen è citata fuori marcatori.
+Gli argomenti mancanti si chiedono in terminale interattivo: lo slug tra quelli del direttorio (`bootstrap/chikara-entities.php`), il tipo tra `list` e `form`, il nome come etichetta della classe PHP. Senza TTY (o con input non interattivo) e senza tutti e tre gli argomenti, il comando termina in errore con messaggio esplicito (`The slug is required.`, `The type is required.` o `The name is required.`). Se non ci sono voci nel direttorio e manca lo slug, risponde `There are no screens.`.
+
+Il nome passa da `Str::studly` sul basename e deve rispettare `^[A-Z][A-Za-z0-9_]*$` (stesso criterio di `chikara:inline-editor`). Il tipo, se passato, viene normalizzato in minuscolo: valori diversi da `list` o `form` sono rifiutati.
+
+La cartella di scrittura deriva dal namespace della classe indicata da `Screen::definition()`, non dallo slug. Il comando mappa quel namespace su disco con le regole PSR-4 di Composer (prefisso più lungo che vince; in assenza, il namespace dell’applicazione su `app_path()`). Se la definizione non ha namespace, non è una `EntityDefinition`, o il namespace non rientra nell’applicazione, il comando si ferma senza scrivere file.
+
+Esempio: slug `suppliers`, `definition()` → `App\Entities\Supplier\Definition`:
+
+- `list` → file `app/Entities/Supplier/Embed/List/{Name}.php`, namespace `App\Entities\Supplier\Embed\List`
+- `form` → file `app/Entities/Supplier/Embed/Form/{Name}.php`, namespace `App\Entities\Supplier\Embed\Form`
+
+Con `list`, la classe generata estende `Chikara\EntityIndex`, dichiara `scheme`, `order`, `filters` e `query` vuoti ma tipizzati, e un metodo statico `listing()` che restituisce `Chikara\Embed\Listing::of({Definition}::class)->context(self::class)->adapter(Chikara\DataTables\DatatablesAdapter::class)` usando la `Definition` della screen. Se il nome breve della definizione collide con un import dello stub, l’`use` usa un alias.
+
+Con `form`, la classe non estende `EntityIndex` e espone `form()` che restituisce `Chikara\Embed\Form::create({Definition}::class)` (operazione crea: il dev cambia a mano se serve update, delete o show).
+
+Rifiuti senza scrivere: file già presente (`{Name} already exists.`), nome non valido, slug sconosciuto (`Unknown screen [{slug}].`), screen con `definition()` `null` (`The screen [{slug}] has no definition.`), definizione che non è `EntityDefinition`, tipo non ammesso.
+
+Il comando non aggiorna `bootstrap/chikara-entities.php`, non tocca `config/menu`, non registra una `Screen` e non altera `chikara:entity`, `chikara:refresh`, `chikara:doctor` né `chikara:entity remove`. In caso di successo stampa `Embed [{path}] created.` con il path relativo alla root dell’app quando il file sta sotto di essa.
+
+## Comando `chikara:refresh`
+
+Ricostruisce `bootstrap/chikara-entities.php`. Scorre le classi `Screen` che `Screens::discover()` trova in `config('chikara.screens')` e, per ciascuno slug, deduce le operazioni dalle classi sul disco (come `EntityRoutes::discovered()`): `list` se esistono `Index` e `IndexController`; `create` se esiste `CreateController` (non basta `Create.php`); `show` se esistono `Show` e `ShowController`; `update` se esistono `Edit`, `EditController` e il metodo `edit`; `inline` se esistono `Edit`, `EditController` e il metodo `inline`; `delete` se esistono `Delete` e `DeleteController`; `soft_deletes` true se `DeleteController` ha `softDelete`. Ordine nel file: `list`, `show`, `create`, `update`, `inline`, `delete`, solo quelle presenti. Il file di rotte non entra nel calcolo. Il risultato lo scrive solo `EntitiesDescriptor`. Non è agganciato a `php artisan optimize`.
 
 ## Comando `chikara:permissions`
 
-Stampa l’elenco ordinato dei nomi `{slug}_entity_{operazione}` per ogni Screen scoperta, solo per operazioni che hanno una rotta `chikara.{slug}.*` registrata. Non crea né assegna permessi Spatie.
+Stampa l’elenco ordinato dei nomi `{slug}_entity_{operazione}` per ogni voce del direttorio. Lista, crea, modifica, modifica in lista, cancella e soft delete della voce diventano i nomi; `create` include anche `store`, `update` include anche `edit`, `inline` è `{slug}_entity_inline`. Non crea né assegna permessi Spatie.
 
 ## Comando `chikara:doctor`
 
@@ -768,7 +796,7 @@ Di sola lettura: non modifica file né database.
 
 Controlla che ogni nome in `Chikara::packageRouteNames()` sia registrato esattamente una volta; mancanze o duplicati vengono elencati come errore.
 
-Per ogni Screen, `EntityRoutes::problems()` verifica coerenza tra rotte `chikara.{slug}.*` e classi `Index`/`Create`/`Edit`/`Delete`/`Show` e controller corrispondenti (incluso `soft-delete` / metodo `softDelete`).
+Per ogni voce del direttorio, il comando verifica che `slug()`, `model()`, `definition()` e `listing()` della classe coincidano con la voce. `EntityRoutes::problems()` confronta ogni operazione dichiarata con le classi contesto, i controller e, quando servono, i metodi `edit`, `inline` e `softDelete`; non confronta `routes/chikara.php` (la rotta c’è se l’operazione è nel direttorio e la registrazione all’avvio trova le classi).
 
 Per ogni modello di Screen, se la tabella ha la colonna `deleted_at` e il modello non usa il trait `SoftDeletes`, stampa l’errore. Se `Screen::model()` è diverso da `Definition::$model`, stampa l’errore. Il comando termina con codice diverso da zero se ci sono errori; altrimenti codice 0. Non elenca più Screen con `permission() === null`.
 
@@ -776,7 +804,7 @@ Per ogni modello di Screen, se la tabella ha la colonna `deleted_at` e il modell
 
 Apre questo manuale nel terminale. L’indice numera i capitoli di `packages/chikara/docs`: il titolo di un file, quando ha testo prima del primo capitolo, e i capitoli di secondo livello. Accanto al numero c’è il file. Il numero stampa quel capitolo nel terminale: titoli, elenchi, tabelle e codice, non il Markdown grezzo. Un titolo di terzo livello non sta nell’indice.
 
-L’ultima voce è Cerca. Una o più parole, tutte lunghe almeno due lettere: il comando mostra gli estratti che le contengono tutte, con titolo, file e una riga intorno alle parole. Il numero di un estratto stampa quel capitolo. Invio vuoto annulla la ricerca. `0` chiude l’indice e annulla un risultato.
+L’ultima voce è Search. Una o più parole, tutte lunghe almeno due lettere: il comando mostra gli estratti che le contengono tutte, con titolo, file e una riga intorno alle parole. Il numero di un estratto stampa quel capitolo. Invio vuoto annulla la ricerca. `0` chiude l’indice e annulla un risultato.
 
 ## Non implementato
 
@@ -803,7 +831,7 @@ File che un’applicazione aggiunge. I nomi sono di esempio: il pacchetto non li
 | `app/Entities/Note/Show.php` | `scheme()` allineato a crea; `fields()` in sola lettura via `EntityShow`. |
 | `app/Entities/NoteEntity.php` | `EntityScreen`: slug `notes`, modello, `definition()` verso `Definition`, etichette. `listing()` è `null`; `can*` usano i permessi `notes_entity_*`. |
 | `app/Http/Controllers/Entities/Note/` | `NoteIndexController`, `NoteCreateController`, `NoteEditController`, `NoteDeleteController`, `NoteShowController`. |
-| `routes/chikara.php` | Blocco `@chikara:begin notes` con le rotte della tabella sopra. |
+| `bootstrap/chikara-entities.php` | Voce `notes` con screen, model, definition, listing, `operations` e eventuale `soft_deletes`. |
 | `config/menu/top.php` | Gruppo Note con Elenco e Aggiungi su `NoteEntity`. |
 | `config/menu/sidebar.php` | Link Pannello verso `chikara.dashboard`. |
 

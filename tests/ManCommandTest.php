@@ -25,17 +25,17 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('Manuale di Chikara')
+            ->expectsOutputToContain('Chikara manual')
             ->expectsOutputToContain('docs/manuale.md')
             ->expectsOutputToContain('docs/tabella/colonne.md')
-            ->expectsQuestion('Numero (0 esce)', '2')
+            ->expectsQuestion('Number (0 exits)', '2')
             ->expectsOutputToContain('Il pacchetto non registra rotte.')
             ->doesntExpectOutputToContain('## Confine')
-            ->expectsQuestion('Invio per l\'indice', '')
-            ->expectsQuestion('Numero (0 esce)', '5')
+            ->expectsQuestion('Enter for the index', '')
+            ->expectsQuestion('Number (0 exits)', '5')
             ->expectsOutputToContain('Le azioni di riga.')
-            ->expectsQuestion('Invio per l\'indice', '')
-            ->expectsQuestion('Numero (0 esce)', '0')
+            ->expectsQuestion('Enter for the index', '')
+            ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
@@ -44,16 +44,16 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsQuestion('Numero (0 esce)', '6')
-            ->expectsQuestion('Cerca (invio annulla)', 'rotte ajax')
+            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Search (enter cancels)', 'rotte ajax')
             ->expectsOutputToContain('docs/manuale.md')
             ->expectsOutputToContain('Solo le rotte ajax restano JSON.')
-            ->expectsQuestion('Risultato (0 annulla)', '1')
+            ->expectsQuestion('Result (0 cancels)', '1')
             ->expectsOutputToContain('# non è un titolo')
             ->doesntExpectOutputToContain('## Rotte')
             ->doesntExpectOutputToContain('```')
-            ->expectsQuestion('Invio per l\'indice', '')
-            ->expectsQuestion('Numero (0 esce)', '0')
+            ->expectsQuestion('Enter for the index', '')
+            ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
@@ -62,9 +62,9 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsQuestion('Numero (0 esce)', '99')
-            ->expectsOutputToContain('Scegli un numero dell\'indice, oppure 0 per uscire.')
-            ->expectsQuestion('Numero (0 esce)', '0')
+            ->expectsQuestion('Number (0 exits)', '99')
+            ->expectsOutputToContain('Choose an index number, or 0 to exit.')
+            ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
@@ -73,15 +73,15 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsQuestion('Numero (0 esce)', '6')
-            ->expectsQuestion('Cerca (invio annulla)', '')
-            ->expectsQuestion('Numero (0 esce)', '6')
-            ->expectsQuestion('Cerca (invio annulla)', 'a')
-            ->expectsOutputToContain('Scrivi almeno due lettere.')
-            ->expectsQuestion('Numero (0 esce)', '6')
-            ->expectsQuestion('Cerca (invio annulla)', 'zzqq')
-            ->expectsOutputToContain('Nessun risultato per «zzqq».')
-            ->expectsQuestion('Numero (0 esce)', '0')
+            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Search (enter cancels)', '')
+            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Search (enter cancels)', 'a')
+            ->expectsOutputToContain('Type at least two letters.')
+            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Search (enter cancels)', 'zzqq')
+            ->expectsOutputToContain('No results for "zzqq".')
+            ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
@@ -92,7 +92,7 @@ class ManCommandTest extends TestCase
         $this->app->instance(Manual::class, new Manual($this->docs));
 
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('Nessun file in docs.')
+            ->expectsOutputToContain('No files in docs.')
             ->assertFailed();
     }
 
@@ -100,10 +100,10 @@ class ManCommandTest extends TestCase
     {
         $this->artisan('chikara:man')
             ->expectsOutputToContain('Confine')
-            ->expectsOutputToContain('Cerca')
+            ->expectsOutputToContain('Search')
             ->expectsOutputToContain('docs/manuale.md')
             ->expectsOutputToContain('docs/tabella/colonne.md')
-            ->expectsQuestion('Numero (0 esce)', '0')
+            ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 

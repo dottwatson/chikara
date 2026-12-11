@@ -22,9 +22,9 @@ use UnexpectedValueException;
  * HTTP shared by every screen. The application controller names its Screen through entity().
  *
  * index(), table(), and rows() authorize list and delegate to the list engine. inlineRecord()
- * authorizes update and, when the engine implements EditsCells, saves the cell. listingContext()
+ * authorizes inline and, when the engine implements EditsCells, saves the cell. listingContext()
  * includes a URL only when that operation is allowed and the route exists, so the button is absent
- * without the permission. The in-list pencil requires update and the inline route. Destroy points
+ * without the permission. The in-list pencil requires inline and the inline route. Destroy points
  * at soft-delete when that is allowed and the model uses SoftDeletes, otherwise at delete. Create,
  * edit, show, and delete pages are not here: the application controllers call authorizeOperation()
  * and use the definition context.
@@ -162,11 +162,11 @@ abstract class EntityController
      *
      * @param  Request  $request  Inline request, including the column and the value.
      * @param  string  $id  Primary key of the row, loaded through find() so the definition scope applies.
-     * @return Responsable The engine response. Requires update. Returns 404 when the engine does not implement EditsCells.
+     * @return Responsable The engine response. Requires inline. Returns 404 when the engine does not implement EditsCells.
      */
     public function inlineRecord(Request $request, string $id): Responsable
     {
-        $this->authorizeOperation('update');
+        $this->authorizeOperation('inline');
 
         $listing = $this->engine();
 
@@ -257,7 +257,7 @@ abstract class EntityController
     }
 
     /**
-     * Return the inline-edit URL when update is allowed and the route exists.
+     * Return the inline-edit URL when inline is allowed and the route exists.
      *
      * @return string|null The inline route with an __ID__ token, or null.
      */
@@ -265,7 +265,7 @@ abstract class EntityController
     {
         $name = $this->routeName('inline');
 
-        if (! $this->allows('update') || ! Route::has($name)) {
+        if (! $this->allows('inline') || ! Route::has($name)) {
             return null;
         }
 

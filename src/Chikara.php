@@ -2,6 +2,8 @@
 
 namespace Chikara;
 
+use Chikara\Console\EntityRoutes;
+use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Controllers\AccountController;
 use Chikara\Http\Controllers\DashboardController;
 use Chikara\Http\Controllers\PasswordController;
@@ -146,8 +148,9 @@ class Chikara
      *
      * The outer group uses the web middleware, SetLocale, chikara.middleware, the configured prefix,
      * and a numeric constraint on {id}. Login and password sit in the guest group. Logout, dashboard,
-     * account, relation search, and $resources sit in the authenticated group. Laravel's reset-
-     * password notification is then pointed at the panel reset route.
+     * account, relation search, and $resources sit in the authenticated group. Entity routes from
+     * the directory are registered in that same group, after the package routes and after
+     * $resources. Laravel's reset-password notification is then pointed at the panel reset route.
      *
      * @param  Closure|null  $resources  Application routes, usually the body of routes/chikara.php. Null registers only the package routes.
      */
@@ -187,6 +190,8 @@ class Chikara
                     if ($resources !== null) {
                         $resources();
                     }
+
+                    EntityRoutes::register(app(EntitiesDescriptor::class));
                 });
             });
 

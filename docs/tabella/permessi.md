@@ -4,29 +4,30 @@ Ogni livello si dichiara per conto suo. Un permesso `notes_entity_list` sulla Sc
 
 | Si vuole decidere | Si scrive | Risultato |
 | --- | --- | --- |
-| Chi può fare un’operazione sulla risorsa | Metodi `can*` su `EntityScreen` (default `{slug}_entity_{operazione}`) | Lista, scheda, creazione, modifica, cancellazione, inline. |
+| Chi può fare un’operazione sulla risorsa | Metodi `can*` su `EntityScreen` (default `{slug}_entity_{operazione}`) | Lista, scheda, creazione, modifica, cella in lista, cancellazione. |
 | Chi vede una colonna | `see()` sulla colonna di `Index::scheme()`; `permissions` in `column()` su una tabella scritta a mano | La colonna c’è oppure no, filtro compreso. |
-| Chi modifica una cella | `canUpdate` sulla Screen; attributo `manageable` in `Edit::scheme()`; `permission` dentro `editable` su tabella manuale | La matita c’è oppure no. |
+| Chi modifica una cella | `canInline` sulla Screen; attributo `manageable` in `Edit::scheme()`; `permission` dentro `editable` su tabella manuale | La matita c’è oppure no. |
 | Chi vede i pulsanti export | `EntityIndex::canExport()` (default `true`) via `DatatablesAdapter::exports()` | Copia, CSV, Excel, Stampa in UI. |
 | Chi vede una voce di menu entity | `->list()` / `->create()` su `MenuGroup` | Elenco e Aggiungi da `canList` / `canCreate`. |
 | Chi vede una voce custom | `MenuItem::can($ability)` su link non entity | Ability a stringa via `AbilityChecker`. |
 
-I nomi `{slug}_entity_*` e le ability di colonna sono dell’applicazione (tipicamente Spatie). `php artisan chikara:permissions` elenca i nomi operazione dedotti dalle rotte; il pacchetto non crea righe nel database.
+I nomi `{slug}_entity_*` e le ability di colonna sono dell’applicazione (tipicamente Spatie). `php artisan chikara:permissions` elenca i nomi operazione dedotti dal direttorio (`bootstrap/chikara-entities.php`); il pacchetto non crea righe nel database.
 
 Senza Spatie, `$user->can()` può mancare: le operazioni entity restano negate per utenti senza metodo adeguato. Le colonne che chiedono un ruolo restano nascoste senza `hasRole()`.
 
 ## Schermata (`EntityScreen`)
 
-La Screen concreta estende `Chikara\Http\Entities\EntityScreen`. Metodi disponibili: `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canDelete`, `canSoftDelete(?Authenticatable $user): bool`.
+La Screen concreta estende `Chikara\Http\Entities\EntityScreen`. Metodi disponibili: `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canInline`, `canDelete`, `canSoftDelete(?Authenticatable $user): bool`.
 
 Default: `permissionName($operation)` restituisce `{slug}_entity_` + operazione in snake (`soft_delete` per `softDelete`); il metodo `can*` controlla `$user !== null && $user->can(nome)`. Ospite o utente senza permesso: `false`. Un ruolo di `config('chikara.superadmin_roles')` (di partenza `developer`) passa il controllo prima del permesso. Lo stesso ruolo passa una colonna e una voce di menu che chiedono un altro ruolo o un altro permesso. Il pacchetto non crea quel ruolo.
 
 | Coppia | Comportamento default |
 | --- | --- |
 | `canStore` | Uguale a `canCreate`, salvo override di `canStore`. |
-| `canUpdate` | Uguale a `canEdit`, salvo override di `canUpdate`. Inline e `update` HTTP usano `canUpdate`. |
+| `canUpdate` | Uguale a `canEdit`, salvo override di `canUpdate`. Vale il salvataggio della scheda. |
+| `canInline` | Permesso `{slug}_entity_inline`. Non segue `canEdit`. Vale la cella in lista. |
 
-Un’operazione conta solo se c’è la rotta `chikara.{slug}.{azione}` (vedi manuale, sezione Rotte).
+Un’operazione conta solo se è in `operations` della voce del direttorio (le rotte `chikara.{slug}.{azione}` si registrano all’avvio da lì; vedi manuale, sezione Rotte).
 
 | Operazione gate | Controller / effetto |
 | --- | --- |
@@ -34,7 +35,8 @@ Un’operazione conta solo se c’è la rotta `chikara.{slug}.{azione}` (vedi ma
 | `create` | Form di creazione. |
 | `store` | Salvataggio creazione. |
 | `edit` | Form di modifica; embed form `update` usa `edit` in autorizzazione. |
-| `update` | Salvataggio modifica e matita inline. |
+| `update` | Salvataggio della scheda di modifica. |
+| `inline` | Matita e salvataggio della cella in lista. |
 | `show` | Scheda. |
 | `delete` | Cancellazione definitiva. |
 | `softDelete` | Archiviazione con `SoftDeletes`. |
@@ -84,9 +86,9 @@ Non c’è un permesso export separato: chi passa `canList` riceve il JSON `rows
 
 ## Modifica in lista
 
-La matita richiede `canUpdate` vero, rotta `inline` registrata e attributo `manageable` nello `scheme()` di `Edit` (colonne entity). Il salvataggio passa da `authorizeOperation('update')`.
+La matita richiede `canInline` vero, operazione `inline` nel direttorio (rotta registrata all’avvio) e attributo `manageable` nello `scheme()` di `Edit` (colonne entity). Il salvataggio passa da `authorizeOperation('inline')`.
 
-Non c’è un permesso dedicato per colonna sulla matita entity: per nasconderla si usa `see()` sulla colonna o si nega `canUpdate`.
+Non c’è un permesso dedicato per colonna sulla matita entity: per nasconderla si usa `see()` sulla colonna o si nega `canInline`.
 
 Su una tabella scritta a mano, dentro `editable` ad array, `permission` e `permissions` usano le stesse forme della colonna. Un editor a classe non porta `permission` accanto: si nasconde con `permissions` sulla colonna intera.
 

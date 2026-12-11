@@ -17,9 +17,9 @@ use Illuminate\Console\Command;
  */
 class InstallCommand extends Command
 {
-    protected $signature = 'chikara:install {--dry-run : Stampa le operazioni senza scrivere file}';
+    protected $signature = 'chikara:install {--dry-run : Print the operations without writing files}';
 
-    protected $description = 'Pubblica config, rotte e asset di Chikara';
+    protected $description = 'Publish Chikara config, routes, and assets';
 
     /**
      * Publish the config, the routes, the menu, the web requires, and the assets.
@@ -55,19 +55,19 @@ class InstallCommand extends Command
         $target = config_path('chikara.php');
 
         if (is_file($target)) {
-            $this->components->twoColumnDetail('Config', 'già presente');
+            $this->components->twoColumnDetail('Config', 'already present');
 
             return;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Config', 'pubblicherei config/chikara.php');
+            $this->components->twoColumnDetail('Config', 'would publish config/chikara.php');
 
             return;
         }
 
         copy($installer->configSource(), $target);
-        $this->components->twoColumnDetail('Config', 'pubblicata');
+        $this->components->twoColumnDetail('Config', 'published');
     }
 
     /**
@@ -81,19 +81,19 @@ class InstallCommand extends Command
         $target = base_path('routes/chikara.php');
 
         if (is_file($target)) {
-            $this->components->twoColumnDetail('Rotte', 'già presenti');
+            $this->components->twoColumnDetail('Routes', 'already present');
 
             return;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Rotte', 'scriverei routes/chikara.php');
+            $this->components->twoColumnDetail('Routes', 'would write routes/chikara.php');
 
             return;
         }
 
         file_put_contents($target, $installer->routesStub());
-        $this->components->twoColumnDetail('Rotte', 'scritte');
+        $this->components->twoColumnDetail('Routes', 'written');
     }
 
     /**
@@ -119,13 +119,13 @@ class InstallCommand extends Command
     private function writeMenu(string $stub, string $target, string $label, bool $dry): void
     {
         if (is_file($target)) {
-            $this->components->twoColumnDetail('Menu', $label.' già presente');
+            $this->components->twoColumnDetail('Menu', $label.' already present');
 
             return;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Menu', 'scriverei '.$label);
+            $this->components->twoColumnDetail('Menu', 'would write '.$label);
 
             return;
         }
@@ -137,7 +137,7 @@ class InstallCommand extends Command
         }
 
         file_put_contents($target, $stub);
-        $this->components->twoColumnDetail('Menu', $label.' scritto');
+        $this->components->twoColumnDetail('Menu', $label.' written');
     }
 
     /**
@@ -152,7 +152,7 @@ class InstallCommand extends Command
         $path = base_path('routes/web.php');
 
         if (! is_file($path)) {
-            $this->components->error('Manca routes/web.php.');
+            $this->components->error('routes/web.php is missing.');
 
             return false;
         }
@@ -160,7 +160,7 @@ class InstallCommand extends Command
         $contents = (string) file_get_contents($path);
 
         if ($installer->loadsPanel($contents)) {
-            $this->components->twoColumnDetail('Web', 'già presente');
+            $this->components->twoColumnDetail('Web', 'already present');
 
             return true;
         }
@@ -168,19 +168,19 @@ class InstallCommand extends Command
         $bootstrap = base_path('bootstrap/app.php');
 
         if (is_file($bootstrap) && str_contains((string) file_get_contents($bootstrap), 'routes/chikara.php')) {
-            $this->components->twoColumnDetail('Web', 'già caricato da bootstrap/app.php');
+            $this->components->twoColumnDetail('Web', 'already loaded from bootstrap/app.php');
 
             return true;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Web', "aggiungerei require __DIR__.'/chikara.php'");
+            $this->components->twoColumnDetail('Web', "would add require __DIR__.'/chikara.php'");
 
             return true;
         }
 
         file_put_contents($path, $installer->withWebRequire($contents));
-        $this->components->twoColumnDetail('Web', 'collegato');
+        $this->components->twoColumnDetail('Web', 'linked');
 
         return true;
     }
@@ -195,13 +195,13 @@ class InstallCommand extends Command
     private function publishAssets(Installer $installer, bool $dry): void
     {
         if (! is_dir($installer->distPath())) {
-            $this->components->twoColumnDetail('Asset', 'dist assente');
+            $this->components->twoColumnDetail('Asset', 'dist is missing');
 
             return;
         }
 
         if ($dry) {
-            $this->components->twoColumnDetail('Asset', 'pubblicherei il tag chikara-assets');
+            $this->components->twoColumnDetail('Asset', 'would publish the chikara-assets tag');
 
             return;
         }

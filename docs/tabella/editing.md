@@ -4,7 +4,7 @@
 
 Data e data con ora aprono il calendario. I nomi dei giorni e dei mesi seguono la lingua dell’utente. L’ora è su 24 ore. Il valore che viene salvato è quello del campo, in forma `aaaa-mm-gg` o `aaaa-mm-ggThh:mm`, non il testo localizzato della cella.
 
-La matita c’è se la risorsa ha la rotta `inline`, `OperationGate` consente `update` (`canUpdate` sulla `EntityScreen`) e, per colonne entity, l’attributo è `manageable` nello `scheme()` di `Edit`. Senza una di queste condizioni, la cella è solo lettura o il salvataggio risponde 403/404.
+La matita c’è se l’operazione `inline` è nel direttorio (a ogni avvio si registra `PATCH {slug}/inline/{id}`), `OperationGate` consente `inline` (`canInline` sulla `EntityScreen`, permesso `{slug}_entity_inline`) e, per colonne entity, l’attributo è `manageable` nello `scheme()` di `Edit`. Senza una di queste condizioni, la cella è solo lettura o il salvataggio risponde 403/404. La scheda di modifica usa `canEdit` e `canUpdate` e non apre la matita.
 
 ```php
 $this->column('title', [
@@ -39,7 +39,7 @@ $this->column('status', [
 
 Su una colonna **entity** legata a un campo, `editor` non impostato equivale a `null` e attiva l’editor di default (come `true` in `column()` manuale). Su una colonna `Column::custom`, il default è `false`: nessuna matita finché non si passa una class-string o non si riattiva con `editor()` dopo aver forzato il tipo.
 
-`EntityList` imposta `editor` a `false` se il campo non è `manageable`, anche quando la colonna dichiara un editor. La matita compare solo se `canUpdate` è vero sulla Screen; senza, la richiesta di salvataggio risponde 403.
+`EntityList` imposta `editor` a `false` se il campo non è `manageable`, anche quando la colonna dichiara un editor. La matita compare solo se `canInline` è vero sulla Screen; senza, la richiesta di salvataggio risponde 403.
 
 Una colonna senza attributo (`Column::custom`) ha una matita solo con una classe `InlineEditor`: senza, la richiesta di salvataggio risponde 404.
 
@@ -58,7 +58,7 @@ Una colonna senza attributo (`Column::custom`) ha una matita solo con una classe
 
 Si modifica solo una colonna segnata `editable` e presente in `$fillable`. Una colonna calcolata non si salva: la richiesta viene rifiutata.
 
-`permission` e `permissions` nell’array `editable` (solo tabella manuale) sono quelli di [Permessi](permessi.md). L’operazione `update` / `canUpdate` della Screen resta necessaria.
+`permission` e `permissions` nell’array `editable` (solo tabella manuale) sono quelli di [Permessi](permessi.md). L’operazione `inline` / `canInline` della Screen resta necessaria.
 
 ## Editor proprio
 

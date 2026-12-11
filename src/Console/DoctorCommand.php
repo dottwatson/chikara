@@ -3,6 +3,8 @@
 namespace Chikara\Console;
 
 use Chikara\Chikara;
+use Chikara\Entities\EntitiesDescriptor;
+use Chikara\Entities\EntityEntry;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screen;
 use Chikara\Http\Entities\Screens;
@@ -16,27 +18,36 @@ use Throwable;
  * Artisan command chikara:doctor.
  *
  * Reports four problems: a package route from Chikara::packageRouteNames() that is missing or
- * registered more than once, an entity route that EntityRoutes::problems() rejects, a model that
- * has a deleted_at column without the SoftDeletes trait, and a Screen whose model() differs from
- * its definition $model. The command returns success only when all four lists are empty. A schema
- * lookup that throws is treated as a model without deleted_at.
+ * registered more than once, a directory operation that EntityRoutes::problems() rejects, a model
+ * that has a deleted_at column without the SoftDeletes trait, and a Screen whose model(), definition(),
+ * or listing() differs from its directory entry. The command returns success only when all four
+ * lists are empty. A schema lookup that throws is treated as a model without deleted_at.
  */
 class DoctorCommand extends Command
 {
     protected $signature = 'chikara:doctor';
 
-    protected $description = 'Elenca i modelli con deleted_at senza SoftDeletes, le Screen con modello diverso dalla Definition, le rotte del pacchetto mancanti o duplicate e le rotte di entità non allineate alle classi';
+    protected $description = 'Lists models with deleted_at and no SoftDeletes, Screens that differ from the directory, missing or duplicate package routes, and directory operations that do not match the classes';
 
     /**
      * Run the four checks and print every problem.
      *
      * @param  Screens  $screens  Screen map that supplies the models and the entity route checks.
+     * @param  EntitiesDescriptor  $entities  Directory entries compared with each Screen class.
      * @return int Command::SUCCESS when nothing is wrong, otherwise Command::FAILURE.
      */
-    public function handle(Screens $screens): int
+    public function handle(Screens $screens, EntitiesDescriptor $entities): int
     {
         $broken = [];
         $mismatched = [];
+
+        foreach ($screens->map() as $slug => $screen) {
+            $entry = $entities->describe($slug);
+
+            if ($entry instanceof EntityEntry && ! $this->entryMatches($entry, $screen)) {
+                $mismatched[] = $slug.': the directory entry does not match '.$screen;
+            }
+        }
 
         foreach ($screens->map() as $screen) {
             $definition = $screen::definition();
@@ -65,7 +76,7 @@ class DoctorCommand extends Command
         $routes = $this->routeProblems();
 
         if ($routes !== []) {
-            $this->components->error('Rotte del pacchetto mancanti o duplicate:');
+            $this->components->error('Missing or duplicate package routes:');
 
             foreach ($routes as $route) {
                 $this->line('  '.$route);
@@ -73,7 +84,7 @@ class DoctorCommand extends Command
         }
 
         if ($screenRoutes !== []) {
-            $this->components->error('Rotte di entità non allineate alle classi:');
+            $this->components->error('Directory operations that do not match the classes:');
 
             foreach ($screenRoutes as $route) {
                 $this->line('  '.$route);
@@ -81,7 +92,7 @@ class DoctorCommand extends Command
         }
 
         if ($broken !== []) {
-            $this->components->error('Modelli con la colonna deleted_at senza il trait SoftDeletes:');
+            $this->components->error('Models with a deleted_at column and no SoftDeletes trait:');
 
             foreach ($broken as $model) {
                 $this->line('  '.$model);
@@ -89,7 +100,7 @@ class DoctorCommand extends Command
         }
 
         if ($mismatched !== []) {
-            $this->components->error('Screen e Definition con modelli diversi:');
+            $this->components->error('Screens and Definitions with different models:');
 
             foreach ($mismatched as $line) {
                 $this->line('  '.$line);
@@ -124,9 +135,9 @@ class DoctorCommand extends Command
             $count = $counts[$name] ?? 0;
 
             if ($count === 0) {
-                $problems[] = $name.' manca';
+                $problems[] = $name.' is missing';
             } elseif ($count > 1) {
-                $problems[] = $name.' è duplicata ('.$count.')';
+                $problems[] = $name.' is duplicated ('.$count.')';
             }
         }
 
@@ -176,5 +187,20 @@ class DoctorCommand extends Command
     private function usesSoftDeletes(Model $model): bool
     {
         return in_array(SoftDeletes::class, class_uses_recursive($model), true);
+    }
+
+    /**
+     * Report whether the directory entry and the Screen class name the same pieces.
+     *
+     * @param  EntityEntry  $entry  Entry stored for the slug.
+     * @param  class-string<Screen>  $screen  Screen class from the same entry.
+     * @return bool True when slug, model, definition, and listing agree.
+     */
+    private function entryMatches(EntityEntry $entry, string $screen): bool
+    {
+        return $screen::slug() === $entry->slug
+            && $screen::model() === $entry->model
+            && $screen::definition() === $entry->definition
+            && $screen::listing() === $entry->listing;
     }
 }

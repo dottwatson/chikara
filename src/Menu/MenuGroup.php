@@ -215,14 +215,12 @@ final class MenuGroup
      * Apply the optional icon, the order, and the next child sequence.
      *
      * @param  MenuItem  $child  Child just created.
-     * @param  string|null  $icon  Icon name, or null to leave the child without an icon.
+     * @param  string|null  $icon  Icon name. Null uses the standard bullet.
      * @param  int  $order  Sort number written on the child.
      */
     private function decorate(MenuItem $child, ?string $icon, int $order): void
     {
-        if ($icon !== null) {
-            $child->icon($icon);
-        }
+        $child->icon($icon ?? 'point');
 
         $child->order = $order;
         $child->sequence = $this->childSequence++;

@@ -5,7 +5,6 @@ namespace Chikara\Tests;
 use Chikara\Chikara;
 use Chikara\Embed\Form;
 use Chikara\Embed\Listing;
-use Chikara\Http\Entities\Screens;
 use Chikara\Tests\Fixtures\User;
 use Chikara\Tests\Scope\Definition;
 use Chikara\Tests\Scope\Note;
@@ -44,10 +43,7 @@ class ScopeRecordsTest extends TestCase
 
         Chikara::routes();
         $this->withoutMiddleware(ValidateCsrfToken::class);
-        config([
-            'chikara.screens' => [NoteEntity::class, WidgetEntity::class],
-        ]);
-        $this->app->make(Screens::class)->flush();
+        $this->registerScreens(NoteEntity::class, WidgetEntity::class);
 
         Schema::create('scoped_notes', function (Blueprint $table): void {
             $table->id();

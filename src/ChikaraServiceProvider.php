@@ -3,17 +3,17 @@
 namespace Chikara;
 
 use Chikara\Console\DoctorCommand;
+use Chikara\Console\EmbedCommand;
 use Chikara\Console\EntityCommand;
-use Chikara\Console\EntityRemoveCommand;
 use Chikara\Console\InlineEditorCommand;
 use Chikara\Console\InstallCommand;
 use Chikara\Console\ManCommand;
 use Chikara\Console\PermissionsCommand;
-use Chikara\Console\ScreensCacheCommand;
-use Chikara\Console\ScreensClearCommand;
+use Chikara\Console\RefreshCommand;
 use Chikara\Docs\Manual;
 use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\DefinitionRegistry;
+use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Entities\GateAbilityChecker;
 use Chikara\Exceptions\Renderer;
 use Chikara\Http\Entities\Screens;
@@ -34,7 +34,7 @@ use Throwable;
 /**
  * Boots the package.
  *
- * register() binds MenuRegistry, Screens, DefinitionRegistry, SchemaInspector, and AbilityChecker
+ * register() binds MenuRegistry, Screens, EntitiesDescriptor, DefinitionRegistry, SchemaInspector, and AbilityChecker
  * to GateAbilityChecker, merges config/chikara.php, and builds the Manual. It also flushes the
  * menu. boot() flushes the column cache after migrations, registers the log channel, the views,
  * the translations, the Blade components chikara.table, chikara.action, and chikara.actions, the
@@ -50,6 +50,7 @@ class ChikaraServiceProvider extends ServiceProvider
     {
         $this->app->singleton(MenuRegistry::class);
         $this->app->singleton(Screens::class);
+        $this->app->singleton(EntitiesDescriptor::class);
         $this->app->singleton(DefinitionRegistry::class);
         $this->app->singleton(SchemaInspector::class);
         $this->app->singleton(AbilityChecker::class, GateAbilityChecker::class);
@@ -120,18 +121,12 @@ class ChikaraServiceProvider extends ServiceProvider
                 InstallCommand::class,
                 DoctorCommand::class,
                 InlineEditorCommand::class,
+                EmbedCommand::class,
                 EntityCommand::class,
-                EntityRemoveCommand::class,
                 PermissionsCommand::class,
                 ManCommand::class,
-                ScreensCacheCommand::class,
-                ScreensClearCommand::class,
+                RefreshCommand::class,
             ]);
-
-            $this->optimizes(
-                optimize: 'chikara:screens:cache',
-                clear: 'chikara:screens:clear',
-            );
         }
 
         $this->callAfterResolving(ExceptionHandler::class, function ($handler): void {
