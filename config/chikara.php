@@ -94,4 +94,13 @@ return [
     */
     'superadmin_roles' => ['developer'],
 
+    /*
+    | Disk used when an attachment class does not choose its own.
+    | Default piece size in bytes. EntityAttachment::chunkBytes() replaces it.
+    */
+    'attachments' => [
+        'disk' => 'public',
+        'chunk' => 1048576,
+    ],
+
 ];

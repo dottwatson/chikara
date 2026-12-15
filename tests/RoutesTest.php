@@ -28,6 +28,12 @@ class RoutesTest extends TestCase
             'chikara.account',
             'chikara.account.update',
             'chikara.relations',
+            'chikara.attachments.upload',
+            'chikara.attachments.order',
+            'chikara.attachments.meta',
+            'chikara.attachments.destroy',
+            'chikara.attachments.download',
+            'chikara.attachments.file',
         ], Chikara::packageRouteNames());
 
         foreach (Chikara::packageRouteNames() as $name) {

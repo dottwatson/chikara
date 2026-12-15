@@ -2,6 +2,7 @@
 
 namespace Chikara;
 
+use Chikara\Attachments\AttachmentLifecycle;
 use Chikara\Console\DoctorCommand;
 use Chikara\Console\EmbedCommand;
 use Chikara\Console\EntityCommand;
@@ -22,6 +23,7 @@ use Chikara\Menu\MenuLoader;
 use Chikara\Menu\MenuRegistry;
 use Chikara\Support\SchemaInspector;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Database\Events\SchemaLoaded;
 use Illuminate\Foundation\Console\AboutCommand;
@@ -54,6 +56,7 @@ class ChikaraServiceProvider extends ServiceProvider
         $this->app->singleton(DefinitionRegistry::class);
         $this->app->singleton(SchemaInspector::class);
         $this->app->singleton(AbilityChecker::class, GateAbilityChecker::class);
+        $this->app->singleton(AttachmentLifecycle::class);
 
         Chikara::flush();
 
@@ -88,7 +91,24 @@ class ChikaraServiceProvider extends ServiceProvider
         });
 
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');
+
+        // Eloquent fires eloquent.deleting:{subclass}. Model::deleting() listens only on the base class.
+        Event::listen('eloquent.deleting: *', function (string $event, array $payload): void {
+            $model = $payload[0] ?? null;
+
+            if ($model instanceof Model) {
+                $this->app->make(AttachmentLifecycle::class)->deleting($model);
+            }
+        });
+        Event::listen('eloquent.deleted: *', function (string $event, array $payload): void {
+            $model = $payload[0] ?? null;
+
+            if ($model instanceof Model) {
+                $this->app->make(AttachmentLifecycle::class)->deleted($model);
+            }
+        });
 
         Blade::component('chikara::components.table', 'chikara.table');
         Blade::component('chikara::components.action', 'chikara.action');

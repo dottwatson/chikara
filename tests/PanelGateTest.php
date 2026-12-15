@@ -4,6 +4,7 @@ namespace Chikara\Tests;
 
 use Chikara\Chikara;
 use Chikara\Tests\Fixtures\Entities\Widget;
+use Chikara\Tests\Fixtures\Entities\WidgetEntity;
 use Chikara\Tests\Fixtures\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
@@ -26,6 +27,7 @@ class PanelGateTest extends TestCase
     {
         parent::setUp();
 
+        $this->registerScreens(WidgetEntity::class);
         Chikara::routes();
         $this->app->useAppPath(__DIR__.'/Fixtures');
 

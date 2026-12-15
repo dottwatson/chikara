@@ -5,6 +5,7 @@ namespace Chikara;
 use Chikara\Console\EntityRoutes;
 use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Controllers\AccountController;
+use Chikara\Http\Controllers\AttachmentController;
 use Chikara\Http\Controllers\DashboardController;
 use Chikara\Http\Controllers\PasswordController;
 use Chikara\Http\Controllers\RelationController;
@@ -140,6 +141,12 @@ class Chikara
             'chikara.account',
             'chikara.account.update',
             'chikara.relations',
+            'chikara.attachments.upload',
+            'chikara.attachments.order',
+            'chikara.attachments.meta',
+            'chikara.attachments.destroy',
+            'chikara.attachments.download',
+            'chikara.attachments.file',
         ];
     }
 
@@ -186,6 +193,19 @@ class Chikara
                             'screen' => '[A-Za-z0-9_-]+',
                             'column' => '[A-Za-z0-9_]+',
                         ]);
+                    Route::post('attachments/{draft}', [AttachmentController::class, 'upload'])
+                        ->name('chikara.attachments.upload');
+                    Route::put('attachments/{draft}/order', [AttachmentController::class, 'order'])
+                        ->name('chikara.attachments.order');
+                    Route::patch('attachments/{draft}/items/{item}', [AttachmentController::class, 'meta'])
+                        ->name('chikara.attachments.meta');
+                    Route::delete('attachments/{draft}/items/{item}', [AttachmentController::class, 'destroy'])
+                        ->name('chikara.attachments.destroy');
+                    Route::get('attachments/{draft}/items/{item}', [AttachmentController::class, 'download'])
+                        ->name('chikara.attachments.download');
+                    Route::get('attachments/files/{attachment}', [AttachmentController::class, 'file'])
+                        ->name('chikara.attachments.file')
+                        ->whereNumber('attachment');
 
                     if ($resources !== null) {
                         $resources();

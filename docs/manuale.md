@@ -24,7 +24,7 @@ In questo progetto i comandi Artisan, Pint e i test vanno con `/usr/bin/php8.4`.
 
 ## Installazione su un progetto nuovo
 
-Il progetto è un Laravel 13, con PHP che soddisfa `^8.3`, utenti e sessioni già migrati. Chikara non crea tabelle. Il service provider `Chikara\ChikaraServiceProvider` si registra da Composer.
+Il progetto è un Laravel 13, con PHP che soddisfa `^8.3`, utenti e sessioni già migrati. Chikara non crea le tabelle dell'applicazione; con la migrazione del pacchetto crea solo `entity_attachments` e `entity_attachment_refs`. Il service provider `Chikara\ChikaraServiceProvider` si registra da Composer.
 
 Finché il pacchetto sta in `packages/chikara`, Composer lo risolve con un repository `path`. Su un repository git pubblico si usa un repository `vcs` e un tag di versione.
 
@@ -151,6 +151,8 @@ Le view si pubblicano con `php artisan vendor:publish --tag=chikara-views` (opzi
 | `table` | `Chikara\DataTables\DatatablesAdapter::class` | Adapter di lista quando `Screen::listing()` è `null`. Il controller indice può sostituirlo con `tableAdapter()`. |
 | `screens` | `null` | Elenco di cartelle o class-string `Screen` usato solo da `chikara:refresh`. `null` equivale a `[app_path('Entities')]`. Slug duplicato o voce che non è una `Screen` istanziabile solleva `InvalidArgumentException`. |
 | `entities` | `null` | Percorso del direttorio. `null` è `bootstrap/chikara-entities.php`. Lo legge e lo scrive solo `EntitiesDescriptor`. |
+| `attachments.disk` | `public` | Disco Laravel che riceve il file permanente quando la sottoclasse di `EntityAttachment` non sovrascrive `disk()`. Stringa vuota o chiave assente: stesso effetto di `public`. La bozza Ajax resta sempre sul disco `local`, indipendente da questa chiave. |
+| `attachments.chunk` | `1048576` | Pezzo in byte quando lo slot non sovrascrive `chunkBytes()` (`null`). Default 1 MiB se la chiave manca o non è un intero ≥ 1 (stringa solo cifre accettata). Il valore effettivo in upload è `EntityAttachment::chunk()`, che può ridurlo rispetto a `upload_max_filesize` e `post_max_size`. Copiabile in `config/chikara.php` dell’app. |
 
 Il direttorio è un file PHP committato, una voce per slug. La presenza della chiave è l'esistenza dell'entità. `Screens::map()` legge quel file e non scorre le cartelle: se il file manca, la lettura solleva `InvalidArgumentException`. `php artisan chikara:refresh` ricostruisce il file dalle classi `Screen` che `Screens::discover()` trova nei percorsi di `config('chikara.screens')` e dalle classi operazione e controller sul disco; non legge `routes/chikara.php`. `chikara:entity edit` legge la voce dello slug e la riscrive; `chikara:entity remove` la toglie. Nessuno dei due comandi è agganciato a `optimize`.
 
@@ -212,6 +214,14 @@ Autenticato (`Authenticate::middleware()`):
 | `GET account` | `AccountController@edit` | `chikara.account` |
 | `PUT account` | `AccountController@update` | `chikara.account.update` |
 | `GET relations/{screen}/{column}` | `RelationController` | `chikara.relations` |
+| `POST attachments/{draft}` | `AttachmentController@upload` | `chikara.attachments.upload` |
+| `PUT attachments/{draft}/order` | `AttachmentController@order` | `chikara.attachments.order` |
+| `PATCH attachments/{draft}/items/{item}` | `AttachmentController@meta` | `chikara.attachments.meta` |
+| `DELETE attachments/{draft}/items/{item}` | `AttachmentController@destroy` | `chikara.attachments.destroy` |
+| `GET attachments/{draft}/items/{item}` | `AttachmentController@download` | `chikara.attachments.download` |
+| `GET attachments/files/{attachment}` | `AttachmentController@file` | `chikara.attachments.file` |
+
+Il segmento `{attachment}` sulla rotta file è vincolato numerico (`whereNumber('attachment')`). Il segmento `{draft}` non è `{id}`: il vincolo `whereNumber('id')` del gruppo non lo tocca. `{item}` è l’id locale della voce nel JSON della bozza (uuid per upload nuovi, id derivato per righe già permanenti).
 
 `Authenticate` su richiesta ajax o `expectsJson()` risponde JSON `401` senza redirect; le altre richieste vanno a `route('chikara.login')`. Il JS del pannello, su `401`, manda il browser a `route('chikara.login')`.
 
@@ -840,6 +850,314 @@ Per ogni modello di Screen, se la tabella ha la colonna `deleted_at` e il modell
 Apre questo manuale nel terminale. L’indice numera i capitoli di `packages/chikara/docs`: il titolo di un file, quando ha testo prima del primo capitolo, e i capitoli di secondo livello. Accanto al numero c’è il file. Il numero stampa quel capitolo nel terminale: titoli, elenchi, tabelle e codice, non il Markdown grezzo. Un titolo di terzo livello non sta nell’indice.
 
 L’ultima voce è Search. Una o più parole, tutte lunghe almeno due lettere: il comando mostra gli estratti che le contengono tutte, con titolo, file e una riga intorno alle parole. Il numero di un estratto stampa quel capitolo. Invio vuoto annulla la ricerca. `0` chiude l’indice e annulla un risultato.
+
+## Attachment
+
+Gli allegati sono file collegati a una riga del modello, con metadati opzionali e bozza su disco finché il form non viene salvato. Il pacchetto non genera sottoclassi concrete: l’applicazione le scrive e, in `stored()`, la logica di dominio.
+
+### Confine
+
+| Pezzo | Ruolo |
+| --- | --- |
+| `Chikara\EntityAttachment` | Contratto astratto di uno slot (nome, mime, layout board, permessi di gesto, scheme, hook). Non è la riga Eloquent. |
+| `Chikara\Attachments\AttachmentRecord` | Modello sulla tabella `entity_attachments`. La colonna `type` memorizza il nome della sottoclasse. |
+| `entity_attachment_refs` | Una riga per ogni valore `belongsTo` del meta su una riga permanente. |
+| `DraftStore` | Id in sessione, cartella su disco `local`, file `attachments.json` più byte temporanei. |
+| `AttachmentBoard` | Dati per la vista `chikara::attachments.board`. |
+| `AttachmentController` | Gesti Ajax sulla bozza e due download in stream. |
+| `AttachmentPromoter` | Copia bozza → righe e file permanenti dentro la transazione di salvataggio del form. |
+| `AttachmentLifecycle` | Listener Eloquent su ogni modello: cancellazione definitiva del padre o del correlato. |
+
+`ChikaraServiceProvider` carica la migrazione `2026_12_15_120000_create_entity_attachments_tables.php` con `loadMigrationsFrom`. Il progetto esegue `php artisan migrate` come per le altre migrazioni del pacchetto.
+
+Chikara non conosce il dominio dell’applicazione. Convenzione suggerita per una classe concreta: `app/Entities/{Entità}/Attachments/{Nome}Attachment` (esempio sotto, entità inventata `Note`).
+
+### Classe `EntityAttachment` e dichiarazione nell’entity
+
+Metodi che la sottoclasse implementa o eredita, con i default del pacchetto.
+
+| Metodo | Tipo / default | Effetto |
+| --- | --- | --- |
+| `entity()` | `class-string` (astratto) | Modello Eloquent a cui si aggancia lo slot. Deve coincidere con `EntityDefinition::getModel()`; altrimenti `attachmentTypes()` solleva `InvalidArgumentException`. |
+| `name()` | `string` (astratto) | Nome slot su riga e nel JSON bozza. Vuoto → `assertDeclared()` rifiuta. |
+| `mime()` | `list<string>` (astratto) | Mime ammessi prima di `process()`. Lista vuota → `assertDeclared()` rifiuta. |
+| `view()` | `string`, default `grid` | Layout iniziale della board: solo `gallery` o `grid`; altro valore → `InvalidArgumentException`. |
+| `switchable()` | `bool`, default `false` | Se `true`, i pulsanti gallery/grid compaiono in pagina; la scelta resta nel browser (`localStorage`), non sul server. |
+| `columns()` | `int`, default `4` | Colonne della griglia CSS solo in layout gallery. Layout grid resta una riga sotto l’altra e ignora questo numero. `assertDeclared()` rifiuta un intero minore di 1. |
+| `max()` | `?int`, default `null` | Tetto sulle voci dello slot con `removed !== true`. `null` = nessun tetto. Conta i file, non i byte. |
+| `maxBytes()` | `?int`, default `null` | Tetto sulla dimensione di un singolo file in byte. Distinto da `max()`. `null` = nessun tetto. `assertDeclared()` rifiuta un intero minore di 1; `null` ammesso. |
+| `chunkBytes()` | `?int`, default `null` | Pezzo in byte dichiarato dallo slot, o `null` per usare `config('chikara.attachments.chunk')`. Un intero della classe vince sulla config. Intero minore di 1 → `assertDeclared()` rifiuta. |
+| `chunk()` | `int` | Metodo finale, non da override: pezzo che board e upload usano dopo config/classe e adattamento ai limiti PHP (`upload_max_filesize`, `post_max_size`). Se il pezzo scelto è già sotto il minimo tra quei limiti, resta invariato; se è più grande, si riduce (margine 1024 byte sul corpo multipart), senza rifiutare l’upload in blocco. |
+| `disk()` | `string` | Disco del file permanente: `config('chikara.attachments.disk')`; se manca, è vuota o non è stringa → `public`. |
+| `sortable()` | `bool`, default `true` | Riordino sulla pagina create/edit (maniglia drag). |
+| `deletable()` | `bool`, default `true` | Rimozione sulla pagina create/edit. |
+| `uploadable()` | `bool`, default `true` | Upload e drop sulla pagina create/edit. |
+| `editable()` | `bool`, default `true` | Modifica meta sulla pagina create/edit. |
+| `scheme(AttachmentScheme $scheme)` | default vuoto | Dichiara i metadati extra. |
+| `itemView()` | `string`, default `chikara::attachments.item` | Vista di una card/riga; stessa vista per gallery e grid. |
+| `process(string $path)` | default `AttachmentOutcome::keep()` | Sul file temporaneo già assemblato sul disco; mime e tetto byte sono già stati controllati dall’endpoint. Vedi sotto. |
+| `stored(AttachmentRecord $row)` | default vuoto | Solo sulle righe appena promote (nuove), dopo copia file. |
+| `deleting(AttachmentRecord $row)` | default vuoto | Prima che la riga permanente sia eliminata; il file a `path` lo toglie comunque il pacchetto. |
+
+`EntityDefinition::attachments()` restituisce `[]` se non override. `attachmentTypes()` istanzia ogni classe, verifica `entity()`, chiama `assertDeclared()` su ciascuna.
+
+Nel layout create/edit, `FormLayout::attachment(class-string $class)` crea un nodo `attachment`. `FormLayout::bind($definition)` rifiuta una classe non presente in `attachments()` con `InvalidArgumentException` («non è dichiarato»). Senza nodo `attachment` nel layout, la board non compare in pagina; la bozza si apre comunque se `attachments()` non è vuoto (campo nascosto e sessione).
+
+`EntityCreate::buildForm()` e `EntityEdit::buildForm()` passano `attachmentDraft` al `Form` solo quando `attachmentTypes()` non è vuoto (`DraftStore::open()`). Form senza slot dichiarati: `attachmentDraft` è `null`, niente sessione, niente cartella.
+
+### Scheme e `belongsTo`
+
+`AttachmentScheme` ammette solo:
+
+- `string($name, ?$length = null)` — lunghezza default 255; campo form `text` (o `select` se sulla colonna si chiama `field('select')` con `choices` non vuote).
+- `boolean($name)` — tipo `boolean`.
+- `belongsTo($name, $related)` — restituisce `SchemeRelation`; colonna `foreignId` con `relation_select` o `relation_search` sul campo (default di `belongsTo()` è `relation_select`).
+
+`SchemeRelation::nullable(bool $value = true)` e `onDelete(string $action)` con solo `restrict` o `nullify`. `onDelete` è obbligatorio prima di `finish()`. `nullify` su un campo che non `allowsEmpty()` → eccezione in dichiarazione. `restrict` su campo nullable è ammesso.
+
+Date, number, file, decimal, json e altri tipi non sono ammessi nello scheme allegato.
+
+Tabella `entity_attachment_refs`: colonne `attachment_id`, `field`, `related_type`, `related_id`; chiave unica `(attachment_id, field)`; FK su `entity_attachments` con `cascadeOnDelete`.
+
+I ref vengono riscritti in `AttachmentPromoter::rewriteReferences()` quando il meta della riga permanente è salvato (promozione o update di voce `stored`), nella stessa transazione del salvataggio del padre: delete di tutti i ref della riga, poi insert per ogni chiave `belongsTo` non vuota nel meta. I gesti Ajax (`PATCH meta`) aggiornano solo il JSON della bozza, non `entity_attachment_refs`.
+
+`AttachmentLifecycle::releaseReferences()` su delete definitiva del modello correlato: se il campo non è più `belongsTo` nello scheme attuale, il ref resta e non viene considerato. Se `onDelete` è `restrict`, la delete del correlato lancia `RuntimeException` («impedisce la cancellazione»). Se `nullify`, azzera la chiave nel `meta` JSON della riga allegato e cancella il ref, nella stessa transazione. Vale per ogni delete Eloquent del correlato, non solo dal pannello. Soft delete del correlato: il lifecycle esce subito (archivio); meta e ref restano.
+
+Nella vista `chikara::attachments.item`, i campi meta con tipo `relation` (foreignId nello scheme) sono comunque un `<input type="text">` con l’id: non usano `relation_select` né ricerca Ajax.
+
+### Board, `itemView` e scheda show
+
+Vista board: `chikara::attachments.board`. Il contenitore espone `data-columns` e la variabile CSS `--chikara-attachment-columns` con il valore di `columns()` dello slot; `data-mime` (JSON dell’elenco `mime()`), `data-chunk` con il pezzo effettivo in byte (`chunk()`), e `data-max-bytes` solo quando `maxBytes()` non è `null`; `data-size-message` e `data-mime-message` per la prevalidazione lato client. In gallery, `.chikara-attachments-items` usa `grid-template-columns: repeat(var(--chikara-attachment-columns, 4), minmax(0, 1fr))` con `gap` 0.75rem; in grid la lista non usa quel repeat. Con `switchable`, al passaggio a gallery `attachments.js` rilegge `data-columns` sulla board e aggiorna `--chikara-attachment-columns` (nessun numero fisso nel JS).
+
+Ogni file include `itemView()` (default `chikara::attachments.item`) con variabili:
+
+- `file` — voce del descrittore (chiavi sotto). `size` resta in byte nel JSON bozza; non è mostrato così in pagina.
+- `meta` — array PHP del meta.
+- `layout` — `gallery` o `grid` (layout dello slot al render, non la preferenza salvata nel browser).
+- `preview` — data URL immagine o `null`.
+- `icon` — nome Tabler senza prefisso `ti-`, o `null` se c’è preview.
+- `type`, `fileSize` — etichetta tipo e dimensione umana da `Chikara\Attachments\AttachmentFacts` (non scritte in `attachments.json`).
+- `sortable`, `deletable`, `uploadable`, `editable` — già risolti per la pagina corrente.
+- `fields` — descrittori con `value` dal meta.
+- `metaUrl`, `deleteUrl`, `downloadUrl` — URL route o assenti quando non servono (in show senza bozza, `downloadUrl` c’è solo per voci `stored` con `stored_id` numerico e rotta `chikara.attachments.file` registrata; con bozza attiva ogni voce visibile ha `downloadUrl` sulla rotta bozza). `AttachmentBoard::downloadUrl()`: con `draft` non vuoto usa sempre `chikara.attachments.download` (voci `draft` e `stored` in modifica); senza bozza solo `source: stored` e id numerico → `chikara.attachments.file`.
+
+`AttachmentFacts::type($name, $mime)` mette in maiuscolo l’estensione del nome se c’è; altrimenti il sottotipo del mime (`image/jpeg` → `JPEG`, `application/pdf` → `PDF`), salvo i due mime Excel già mappati da `AttachmentIcon`, che restano `XLS` e `XLSX`. `AttachmentFacts::fileSize($bytes)` delega a `Number::fileSize` con precisione default del framework (0).
+
+### Card gallery (`itemView` e upload Ajax)
+
+Solo il layout gallery usa la struttura a card; la stessa forma la ricostruisce `attachments.js` in `galleryBody()` per i file appena caricati.
+
+- Barra superiore (`.chikara-attachment-bar`): maniglia a sinistra se `sortable`, cestino a destra se `deletable` (`margin-left: auto` sul remove). In show i quattro flag operatore sono `false`: la barra può restare vuota, senza maniglia né cestino.
+- Area media (`.chikara-attachment-media`): larghezza piena, altezza minima 8rem, sfondo `var(--bs-tertiary-bg)`. Con `preview`, immagine a tutta area con `object-fit: contain`. Senza preview, icona Tabler centrata nella stessa area.
+- Nome (`.chikara-attachment-name`): una riga con ellissi; attributo `title` con il nome intero (solo in gallery nel Blade; il JS imposta `title` allo stesso modo dopo upload).
+- Riga fatti (`.chikara-attachment-facts`): a sinistra `type`, a destra `fileSize` dal payload board o dalla risposta upload; il client non ricalcola la dimensione dai byte di `file`.
+- Meta: sotto la card, campi scheme uno sotto l’altro a tutta larghezza (`.chikara-attachment-meta` in colonna). Il blocco con input compare solo se `editable` è true e lo scheme dichiara campi; in show `editable` è false, quindi niente input né blocco meta.
+
+Solo il layout grid usa la riga `.chikara-attachment-row` a tre colonne (`auto`, `minmax(0, 1fr)`, `auto`) con maniglia e cestino centrati in verticale nelle `.chikara-attachment-slot` laterali (restano nel DOM anche vuote); al centro `.chikara-attachment-body` impila in `.chikara-attachment-heading` l’icona Tabler o, se manca l’icona ma c’è l’immagine, la preview piccola affiancata al nome troncato (`.chikara-attachment-name`, `title` col nome intero), subito dopo il nome — non al posto del nome — il link download (`.chikara-attachment-download`, `ti-download`, etichetta `chikara::chikara.attachment.download`: it «Scarica», en «Download»; in JS da `data-download-label` della board) solo se `downloadUrl` è valorizzato; in gallery nessun link, sotto in `.chikara-attachment-specs` tipo e dimensione umana affiancati a sinistra con gap, sotto ancora `.chikara-attachment-meta` con i campi scheme uno sotto l’altro a tutta larghezza del centro e input solo se `editable`; la stessa struttura la rende il ramo non gallery di `itemView` e `attachments.js` in `gridBody()` / `renderItem()` dopo upload (non in `galleryBody()`). L’`<article>` ha `data-download-url` quando l’URL c’è; un upload appena riuscito in lista imposta l’URL a `${uploadUrl}/items/${id}`.
+
+`AttachmentBoard::forShow()` legge solo righe permanenti, `readonly` true: i quattro flag operatore sono tutti `false`, nessun draft id, nessuna URL Ajax.
+
+In show, se `EntityShow::layout()` restituisce un `FormLayout`, vengono mostrati solo gli slot presenti come nodi `attachment` nell’albero. Con layout `null`, tutti gli slot di `attachmentTypes()` compaiono in ordine di dichiarazione.
+
+Script: `resources/js/attachments.js`, importato da `chikara.js`.
+
+### Bozza su disco e sessione
+
+La bozza non duplica i campi del form entity: è solo allegati.
+
+- Sessione: chiave `chikara.attachment_drafts`. Ogni id uuid mappa a `definition` (class-string `EntityDefinition`), `operation` (`create` o `edit`), `key` (chiave primaria del modello in modifica, o `null` in creazione).
+- Campo hidden POST: nome `attachment_draft` (`DraftStore::FIELD`).
+- Due schede «nuovo» aprono due uuid distinti se non riusano lo stesso id in `old()` / input.
+- Id non in sessione: gli endpoint Ajax rispondono errore con HTTP 404 sul contratto JSON; il download bozza fa `abort(404)` senza JSON; `AttachmentPromoter` con id non `owns()` fa `abort(404)` senza leggere il disco.
+
+Cartella: disco Laravel `local`, path `draft/{uuid}/` sotto la root di quel disco (nel Laravel standard, `storage/app/private/draft/{uuid}/`). Non è pubblica.
+
+La cartella non si crea all’apertura del form: al primo gesto Ajax (`touch()` → `mutate()` con lista vuota) o al primo `mutate` che scrive.
+
+File `attachments.json`: lista di voci. Chiavi conservate dal codice (altre chiavi nel JSON vengono scartate in `normalize()`):
+
+`id`, `slot`, `source` (`draft` o `stored`), `stored_id`, `name`, `mime`, `size`, `position`, `temp`, `thumb`, `icon`, `meta`, `removed`.
+
+- Creazione: al primo lock, seed `[]` se non esiste ancora il file.
+- Modifica: al primo lock senza file, seed dalle righe `entity_attachments` del padre per tutti gli slot dichiarati (`entriesFrom()`).
+- Render prima del primo gesto in edit: se la cartella non c’è, la board mostra comunque le righe permanenti in memoria (`AttachmentBoard::forForm()`).
+
+Lock esclusivo sul file `.lock` accanto a `attachments.json` durante lettura/scrittura del JSON. L’assemblaggio a pezzi usa un lock sidecar sul file temporaneo (`{token}.lock`) per verificare l’offset e appendere; `process()` e l’append della voce avvenono dopo l’ultimo pezzo accettato (`mutate` in `keep()`). Scrittura atomica del JSON: file temporaneo `attachments.json.{random}` poi `rename`. Se dopo un gesto la lista è vuota, la cartella viene eliminata.
+
+Il client non invia l’intero JSON: solo upload a pezzi, ordine, meta per voce, delete per voce.
+
+| Gesto | Effetto sulla bozza |
+| --- | --- |
+| Upload | Stessa rotta `POST attachments/{draft}` per ogni pezzo. Campi multipart: `slot`, `file` (blob del pezzo), `name`, `size` (intero, dimensione totale del file), `offset` (byte già accettati prima di questo pezzo), `temp` (token restituito dal server; assente sul primo pezzo). Sul primo pezzo il server genera il nome temporaneo (`uuid` + eventuale estensione sicura dal nome); controlla `max()` sulle voci non `removed`. `size` sopra `maxBytes()`: 422 senza scrivere. Pezzo più lungo di `chunk()` (salvo ultimo più corto) o `offset` + pezzo oltre `size`: cancella il temporaneo e 422. Append solo se la dimensione su disco coincide con `offset`; offset diverso: 422 senza scrivere e senza troncare. Pezzi intermedi: JSON `status: ok` con `file` vuoto, `preview` e `icon` null, più `received` e `temp`. A file completo (`filesize` = `size`): `finfo` sul percorso (senza leggere tutto il file in stringa); mime fuori elenco cancella e non crea voce; poi `process($path)`; accettato: dimensione in voce da `filesize()`, eventuale thumb `image/*`, voce `source: draft` che punta al temporaneo già scritto. Rifiuto o tetto `max` sotto lock in `keep()`: temporaneo e thumb cancellati, nessuna voce. |
+| Ordine | Body `order`: array di id locali; posizioni riscritte da 0 nell’ordine inviato; id omessi restano dopo, ordine relativo mantenuto. |
+| Meta | Body `meta`: mappa validata con lo scheme dello slot; solo aggiornamento JSON. |
+| Delete | `source: draft`: rimuove file `temp`/`thumb` e la voce. `source: stored`: `removed: true`, file permanenti intatti fino al save. |
+
+### Contratto Ajax
+
+Ogni risposta JSON ha sempre le chiavi: `status` (`ok` \| `error`), `message`, `meta`, `file`, `preview`, `icon`, `type`, `fileSize`. Sulle risposte intermedie di upload (file non ancora completo) compaiono anche `received` (byte già su disco) e `temp` (token del temporaneo).
+
+In errore: `meta` e `file` sono oggetti vuoti `{}`, `preview`, `icon`, `type` e `fileSize` sono `null`; niente `received` né `temp` sul contratto errore.
+
+In successo con voce completa: `file` è l’oggetto voce (`meta` al suo interno è oggetto; `size` resta in byte, da `filesize()` del temporaneo); `type` e `fileSize` descrivono la card con le stesse regole di `AttachmentFacts` e non vengono scritti nella bozza. `preview` è data URL solo per immagini in bozza (da thumbnail PNG); in scheda le immagini permanenti hanno preview calcolata al render dal file su disco. `icon` è il nome Tabler senza `ti-` per mime non immagine; per `image/*` in upload il codice azzera `icon` e usa `preview`. Con `file` vuoto (pezzo intermedio, oppure delete accettata), `type` e `fileSize` restano `null`; sul pezzo intermedio `received` e `temp` sono valorizzati.
+
+Icone da `AttachmentIcon::forMime()`: `null` per `image/*`; `file-type-pdf` per `application/pdf`; `file-type-xls` per `application/vnd.ms-excel` e `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`; altrimenti `file`. In pagina le classi sono `ti ti-{nome}` sul webfont Tabler già nel bundle; il pacchetto non converte il font in base64 né serve SVG per singola icona.
+
+### Download file
+
+Risposta sempre stream del file, non JSON. Entrambe le azioni usano `Storage::disk(...)->download()` con nome sicuro in `Content-Disposition: attachment`, `Content-Type` dal mime della voce (o `application/octet-stream` se il token mime non è valido). File assente sul disco: HTTP 404.
+
+**`GET attachments/{draft}/items/{item}`** — nome `chikara.attachments.download`. Stessa sessione bozza e stesso gate create/edit degli altri gesti (`OperationGate::allowsDefinition` sull’`EntityDefinition` in sessione; negato → HTTP 403, bozza sconosciuta o definition invalida → 404). Voce assente, `removed: true`, file temporaneo mancante per `source: draft`, oppure per `source: stored`: `stored_id` assente o riga non trovata, padre (`attachable_type` / `attachable_id`) che non coincide con modello e `key` di sessione (in create la `key` è `null` → qualsiasi voce `stored` è 404), `type` della riga che non è una classe in `attachmentTypes()` della definition → 404. Corpo: per `draft` i byte del nome `temp` nella cartella bozza (disco `local`); per `stored` il `disk`/`path` della riga `AttachmentRecord`, con nome file e mime presi dalla voce JSON (`name`, `mime`).
+
+**`GET attachments/files/{attachment}`** — nome `chikara.attachments.file`, `{attachment}` numerico. Per la scheda show senza bozza: righe assenti → 404; `type` che non è sottoclasse di `EntityAttachment` → 404; nessuna `Screen` del direttorio la cui `definition()` dichiara quello slot sul modello del padre della riga → 404. Autorizzazione: `OperationGate::allows($screen, 'show')` oppure `allows($screen, 'edit')` sulla `Screen` trovata; se entrambi negati → HTTP 403; se almeno uno passa → 200 con stream da `disk`/`path` della riga, nome `original_name`, mime della colonna `mime`.
+
+### `process()`, `stored()`, `deleting()`
+
+`process(string $path)` riceve il percorso assoluto del file temporaneo assemblato. Restituisce `AttachmentOutcome` (`keep` o `reject($message)`), mai `JsonResponse`. Default `AttachmentOutcome::keep()`: il file resta dove si trova; il pacchetto non chiama `getContent()` né `file_get_contents()` sull’allegato. `reject($message)` cancella il temporaneo e non aggiunge voce alla bozza. Uno slot che trasforma il file lo riscrive lui su quel percorso. Mime, `maxBytes` e assemblaggio sono già stati gestiti dall’endpoint prima di `process()`. L’endpoint traduce l’esito in JSON.
+
+`stored()` è invocato solo dopo insert e copia del file permanente per una voce nuova (`source: draft` promote). Le righe già `stored` aggiornate (meta, position, non removed) non richiamano `stored()`.
+
+`deleting()` corre prima della delete della riga in promoter o lifecycle; il file su `disk`/`path` viene comunque eliminato dal pacchetto dopo il commit (cancellazione padre) o durante la promozione (voce `removed`).
+
+### Salvataggio del form e promozione
+
+I gesti della board non passano da `persist()`: non validano lo `scheme()` del modello.
+
+`EntityCreate::persist()` e `EntityEdit::persist()` chiamano `writeModel(..., promoteAttachments: true)`. Dentro la transazione: `beforeSave`, `fillValidated`, `save()`, `afterSave`, poi `AttachmentPromoter::promote()`. L’editing inline (`writeAttribute`) usa `promoteAttachments: false`.
+
+Promozione:
+
+- Nessuno slot dichiarato, oppure input `attachment_draft` assente o stringa vuota: esce senza toccare le righe.
+- Id presente ma non `owns()`: `abort(404)`, cartella non letta.
+- Id valido ma cartella mai creata: esce senza cambiare allegati esistenti.
+- Per ogni voce nel JSON: slot sconosciuto ignorato; `stored` + `removed` → `deleting()`, delete riga, file messo in coda `afterCommit`; `stored` + non removed → aggiorna `position` e `meta`, riscrive ref; `draft` + non removed → nuova riga, path definitivo `{id}` o `{id}.{ext}` (estensione da nome o mime), copia con `readStream` / `writeStream` (mai `DraftStore::bytes()` sull’allegato); colonna `size` resta quella del JSON bozza; poi `stored()`; `draft` + `removed` saltata. Rollback transazione: i file già copiati sul disco definitivo vengono eliminati come prima.
+
+Morph `attachable` obbligatoria, id intero su `entity_attachments.id`. Nessun batch: una riga per file.
+
+Se la transazione fa rollback, i file già copiati sul disco definitivo durante quella transazione sono eliminati (`DB::afterRollBack` sul tracker `copied`). La cartella bozza resta sul disco.
+
+Dopo commit: file rimossi in promozione eliminati dal disco definitivo; `DraftStore::forget($id)` elimina la cartella bozza (la voce in sessione non viene rimossa dal codice attuale). Validazione entity fallita prima di `writeModel`: la bozza e la cartella restano; un nuovo `buildForm()` con lo stesso request riusa l’id. Annulla (redirect lista) senza salvare non promuove e non cancella righe già permanenti.
+
+### Cancellazione del padre
+
+Soft delete (delete normale con `SoftDeletes`, non force): `AttachmentLifecycle` non tocca righe, file, meta né ref.
+
+Force delete o delete senza soft: se il modello è `entity()` di slot registrati su una `Screen` il cui `definition()` li dichiara, il lifecycle elimina le righe `AttachmentRecord` dopo `deleting()` su ciascuna classe, poi dopo commit i file. Non passa dal controller Delete dell’app: è listener globale `deleting` / `deleted` su tutti i modelli Eloquent.
+
+### Preview
+
+Thumbnail bozza: solo per upload `image/*`, `AttachmentThumbnail::write` sul percorso del temporaneo assemblato (GD legge l’immagine intera dal file; non è stata ottimizzata). PNG accanto al temporaneo, lato lungo massimo 160 px (`AttachmentThumbnail::EDGE`); se GD manca o l’immagine non si legge, upload ok senza thumb e senza `preview` Ajax.
+
+In scheda, preview immagine dal byte del file permanente con mime della riga.
+
+`switchable`: layout scelto in browser, chiave `localStorage` `chikara-attachment-layout:{slot}`.
+
+### Interfaccia e limiti operativi
+
+Una board per slot nel layout. Due layout da `view()`; con `switchable` l’operatore può cambiarli in pagina (`applyLayout` ridisegna ogni voce e riapplica le colonne da `data-columns`). Drop e input `multiple`: ogni file va a pezzi (anche i piccoli: un solo pezzo); i pezzi dello stesso file sono sequenziali, file diversi possono caricarsi in parallelo (`Promise.all`). Prima di ogni richiesta, `precheck`: se `file.size` supera `data-max-bytes` → messaggio `data-size-message` e stop senza richieste; se `file.type` non è vuoto e non è nell’elenco mime → messaggio `data-mime-message` e stop; `file.type` vuoto non viene filtrato dal JS (decide il server con `finfo` a fine upload). Durante l’upload compare una barra Bootstrap (`progress`) sopra la lista con il nome del file e avanzamento `received` / `file.size`; a completamento la barra sparisce e compare la card; in errore la barra sparisce e resta il messaggio in `[data-chikara-attachment-message]`. Il drop di file nuovi sulla zona upload non è riordino. Tetto `max`: `data-reached` disabilita drop e input; i file in eccesso in un batch danno errore a finestra, i precedenti restano.
+
+La maniglia `ti-grip-vertical` (`data-chikara-handle`, `draggable="true"`) avvia il drag solo se cliccata sulla maniglia. Cursore: `grab` sulla maniglia e sull’icona interna; durante il drag `grabbing` (regole su `button.btn.chikara-attachment-handle` in `chikara.css`, prevalgono sul `pointer` di Bootstrap). Non è `pointer`.
+
+Riordino (gallery e grid): all’`dragstart` il client inserisce un placeholder (`.chikara-attachment-placeholder`, bordo tratteggiato, larghezza e altezza uguali al bounding rect della card o della riga). La card reale riceve `data-held` ed esce dal flusso visivo; in `dragover` si sposta solo il placeholder (in gallery la metà sinistra/destra della card target decide prima/dopo; in grid sopra/sotto). Al `drop` sulla lista, il nodo trascinato sostituisce il placeholder, poi `saveOrder` come prima. `dragend` senza drop confermato rimuove il placeholder e ripristina l’ordine DOM precedente senza chiamare l’endpoint ordine.
+
+Eliminazione: il cestino in gallery e grid apre la modale Bootstrap 5 creata da `attachments.js` (`data-chikara-attachment-delete-modal`), non `window.confirm`. Testo corpo da `chikara::chikara.attachment.delete_confirm` (es. it «Eliminare questo file?»); titolo e pulsante conferma da `chikara::chikara.delete`, annulla da `chikara::chikara.cancel`, etichetta chiusura da `chikara::chikara.close` (attributi `data-*` sulla board). Solo il pulsante Elimina invia `DELETE` all’URL della voce; Annulla, chiusura o `hidden.bs.modal` non toccano il file.
+
+Upload POST (`chikara.attachments.upload`): campi `slot`, `file`, `name`, `size`, `offset`, `temp` (opzionale sul primo pezzo). Ordine PUT: JSON `{ "order": ["id", ...] }`. Meta PATCH: `{ "meta": { ... } }`.
+
+### Autorizzazione
+
+Gesti Ajax e download bozza: `OperationGate::allowsDefinition($definition, $operation)` con `operation` dalla sessione (`create` → `canCreate`; altro, in pratica `edit` → `canEdit`). Negato su Ajax: JSON errore HTTP 403; su download bozza: `abort(403)` senza JSON.
+
+Download permanente (`chikara.attachments.file`): la `Screen` risolta da `AttachmentController::screenFor()` deve passare `canShow` o `canEdit`; altrimenti 403. La pagina show non apre bozza né URL Ajax upload; il link lista in show usa solo la rotta file quando l’utente può aprire la scheda.
+
+### Rotte e config (riepilogo)
+
+Registrate da `Chikara::routes()` nel gruppo autenticato, prefisso `chikara.prefix`, nomi in `Chikara::packageRouteNames()`:
+
+| Metodo | Path (relativo al prefisso) | Nome |
+| --- | --- | --- |
+| POST | `attachments/{draft}` | `chikara.attachments.upload` |
+| PUT | `attachments/{draft}/order` | `chikara.attachments.order` |
+| PATCH | `attachments/{draft}/items/{item}` | `chikara.attachments.meta` |
+| DELETE | `attachments/{draft}/items/{item}` | `chikara.attachments.destroy` |
+| GET | `attachments/{draft}/items/{item}` | `chikara.attachments.download` |
+| GET | `attachments/files/{attachment}` | `chikara.attachments.file` |
+
+Il parametro `attachment` sulla seconda GET è vincolato numerico. Le quattro rotte mutanti restano Ajax JSON; le due GET scaricano il file in stream.
+
+Config allegati nel pacchetto: `attachments.disk` (default `public`) e `attachments.chunk` (default `1048576`). Nessuna chiave di garbage collection bozze intere, scadenza bozze o pezzi temporanei interrotti.
+
+### Cosa non c’è
+
+- Garbage collector delle bozze abbandonate, TTL o pulizia schedulata.
+- Garbage collector dei file temporanei lasciati a metà upload (pezzi interrotti).
+- Promozione dall’editing inline in lista.
+- `relation_select` / Ajax nei campi meta della board (solo input testo per l’id su `belongsTo`).
+
+Dopo commit della promozione, l’id può restare in `chikara.attachment_drafts` anche se la cartella è stata rimossa.
+
+### Esempio sulle note
+
+Stesso modello inventato del manuale (`Note`), senza magazzini né altri domini.
+
+1. Modello `App\Models\Note` come già descritto.
+2. In `App\Entities\Note\Definition`, override `attachments()` con le class-string degli slot.
+3. Classi in `App\Entities\Note\Attachments\`, ciascuna estende `EntityAttachment`.
+
+Slot `sheets` (test):
+
+```php
+namespace App\Entities\Note\Attachments;
+
+use Chikara\Attachments\AttachmentOutcome;
+use Chikara\Attachments\AttachmentRecord;
+use Chikara\Attachments\AttachmentScheme;
+use Chikara\EntityAttachment;
+use App\Models\Note;
+
+class SheetsAttachment extends EntityAttachment
+{
+    public function entity(): string
+    {
+        return Note::class;
+    }
+
+    public function name(): string
+    {
+        return 'sheets';
+    }
+
+    public function mime(): array
+    {
+        return ['text/plain', 'image/png', 'application/pdf'];
+    }
+
+    public function scheme(AttachmentScheme $scheme): void
+    {
+        $scheme->string('caption')->nullable();
+    }
+
+    public function stored(AttachmentRecord $row): void
+    {
+        // Dominio applicativo dopo la promozione.
+    }
+}
+```
+
+Slot `linked` con `belongsTo` su un tag (modello fittizio `NoteTag`):
+
+```php
+$scheme->belongsTo('tag', NoteTag::class)->nullable()->onDelete('restrict');
+```
+
+Nel `Create` / `Edit` di `Note`, `layout()` può includere:
+
+```php
+FormLayout::attachment(SheetsAttachment::class),
+FormLayout::attachment(LinkedAttachment::class),
+```
+
+La migrazione crea `entity_attachments` e `entity_attachment_refs`; i file permanenti stanno sul disco scelto da `disk()` (default da `chikara.attachments.disk`).
 
 ## Non implementato
 

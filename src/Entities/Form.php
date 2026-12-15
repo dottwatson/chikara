@@ -36,6 +36,7 @@ final class Form
         public ?Model $model = null,
         public array $returns = [],
         public string $view = 'chikara::form',
+        public ?string $attachmentDraft = null,
     ) {}
 
     /**

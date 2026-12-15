@@ -900,10 +900,13 @@ PHP,
     {
         $this->authorizeOperation('show');
 
+        $model = $this->find($id);
+
         return view('chikara::entity.show', [
             'title' => $this->screen()->singular(),
-            'model' => $this->find($id),
+            'model' => $model,
             'fields' => $definition->getShowDefinition()->fields(),
+            'boards' => $definition->getShowDefinition()->boards($model),
             'editUrl' => $this->permitted('edit') ? $this->screenUrl('edit', $id) : null,
             'backUrl' => (string) $this->screenUrl('index'),
         ]);

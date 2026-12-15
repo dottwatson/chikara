@@ -18,5 +18,8 @@
             </dd>
         @endforeach
     </dl>
+    @foreach ($boards ?? [] as $board)
+        @include('chikara::attachments.board', ['board' => $board])
+    @endforeach
     <a href="{{ $backUrl }}">{{ __('chikara::chikara.back') }}</a>
 @endsection

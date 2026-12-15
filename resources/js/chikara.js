@@ -1,4 +1,5 @@
 import './jquery.js';
+import './attachments.js';
 import select2 from 'select2';
 import { Collapse, Dropdown, Modal, Offcanvas, Tab } from 'bootstrap';
 import flatpickr from 'flatpickr';

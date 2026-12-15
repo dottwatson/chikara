@@ -2,6 +2,7 @@
 
 namespace Chikara;
 
+use Chikara\Attachments\DraftStore;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\Entities\FormLayout;
 use Illuminate\Database\Eloquent\MassAssignmentException;
@@ -233,6 +234,42 @@ abstract class EntityContext
     public function layout(): ?FormLayout
     {
         return null;
+    }
+
+    /**
+     * Return the layout after it has been tied to this definition.
+     *
+     * An attachment node whose class is not declared fails here.
+     *
+     * @return FormLayout|null The bound layout, or null when layout() is null.
+     */
+    protected function boundLayout(): ?FormLayout
+    {
+        $layout = $this->layout();
+
+        if ($layout instanceof FormLayout) {
+            $layout->bind($this->definition());
+        }
+
+        return $layout;
+    }
+
+    /**
+     * Open a draft when this definition declares at least one attachment.
+     *
+     * The folder is not created. A definition with no slots returns null.
+     *
+     * @param  string  $operation  create or edit.
+     * @param  Model|null  $model  Row being edited. Null on create.
+     * @return string|null The draft id stored in the session, or null when there is nothing to attach.
+     */
+    protected function attachmentDraft(string $operation, ?Model $model = null): ?string
+    {
+        if ($this->definition()->attachmentTypes() === []) {
+            return null;
+        }
+
+        return app(DraftStore::class)->open($this->definition(), $operation, $model);
     }
 
     /**

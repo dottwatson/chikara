@@ -137,6 +137,52 @@ abstract class EntityDefinition
     }
 
     /**
+     * Attachment slots declared by this entity.
+     *
+     * The default is none, so an existing definition does not open a draft. A subclass returns
+     * the class names. attachmentTypes() checks that each class belongs to this model.
+     *
+     * @return list<class-string<EntityAttachment>>
+     */
+    public function attachments(): array
+    {
+        return [];
+    }
+
+    /**
+     * Resolve the declared slots and reject a class that does not belong to this model.
+     *
+     * @return list<class-string<EntityAttachment>> The same classes attachments() returned. A class that is not an attachment, or whose entity() is not this model, throws InvalidArgumentException.
+     */
+    public function attachmentTypes(): array
+    {
+        $classes = $this->attachments();
+
+        if (! is_array($classes) || ! array_is_list($classes)) {
+            throw new InvalidArgumentException(static::class.' non dichiara un elenco di allegati.');
+        }
+
+        $resolved = [];
+
+        foreach ($classes as $class) {
+            if (! is_string($class) || ! is_a($class, EntityAttachment::class, true)) {
+                throw new InvalidArgumentException(static::class.' dichiara un allegato che non è una classe.');
+            }
+
+            $attachment = new $class;
+
+            if ($attachment->entity() !== $this->getModel()) {
+                throw new InvalidArgumentException($class.' non appartiene a '.$this->getModel().'.');
+            }
+
+            $attachment->assertDeclared();
+            $resolved[] = $class;
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Report whether the model uses the SoftDeletes trait.
      *
      * @return bool True only when the trait is used. A deleted_at column without the trait is false.

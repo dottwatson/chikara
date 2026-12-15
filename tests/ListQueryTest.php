@@ -3,8 +3,11 @@
 namespace Chikara\Tests;
 
 use Chikara\Support\SchemaInspector;
+use Chikara\Tests\Fixtures\ListQuery\CountDefinition;
+use Chikara\Tests\Fixtures\ListQuery\CountedIndex;
 use Chikara\Tests\Fixtures\ListQuery\Entry;
 use Chikara\Tests\Fixtures\ListQuery\EntryTable;
+use Chikara\Tests\Fixtures\ListQuery\PlainIndex;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;

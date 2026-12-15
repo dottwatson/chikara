@@ -2,6 +2,7 @@
 
 namespace Chikara\Concerns;
 
+use Chikara\Attachments\AttachmentPromoter;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -24,16 +25,21 @@ trait PersistsModel
      * @param  Model  $model  The row to fill and save. On create it is a new model.
      * @param  array<string, mixed>  $attributes  Validated values, keyed by attribute name.
      * @param  Request  $request  The original request, passed through to the save hooks.
+     * @param  bool  $promoteAttachments  True only when EntityCreate::persist or EntityEdit::persist is saving the form. Inline editing leaves this false and does not promote a draft.
      */
-    protected function writeModel(Model $model, array $attributes, Request $request): void
+    protected function writeModel(Model $model, array $attributes, Request $request, bool $promoteAttachments = false): void
     {
-        DB::transaction(function () use ($model, $attributes, $request): void {
+        DB::transaction(function () use ($model, $attributes, $request, $promoteAttachments): void {
             $attributes = $this->beforeSave($model, $attributes, $request);
 
             $this->fillValidated($model, $attributes);
             $model->save();
 
             $this->afterSave($model, $attributes, $request);
+
+            if ($promoteAttachments) {
+                app(AttachmentPromoter::class)->promote($this->definition(), $model, $request);
+            }
         });
     }
 

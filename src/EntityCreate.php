@@ -43,9 +43,10 @@ abstract class EntityCreate extends EntityContext
             action: route($this->routeName('store')),
             method: 'POST',
             attributes: $this->withRelationUrls($this->formAttributes($this->scheme())),
-            layout: $this->layout(),
+            layout: $this->boundLayout(),
             returns: $this->formReturns(),
             view: $this->formView(),
+            attachmentDraft: $this->attachmentDraft('create'),
         );
     }
 
@@ -74,7 +75,7 @@ abstract class EntityCreate extends EntityContext
         }
 
         $model = $this->newModel();
-        $this->writeModel($model, $validated, $request);
+        $this->writeModel($model, $validated, $request, true);
 
         if (Fragment::requested($request)) {
             throw new HttpResponseException(Fragment::succeeded($request));

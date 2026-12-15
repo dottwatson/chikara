@@ -6,6 +6,9 @@
 
 <form method="POST" action="{{ $form->action }}" novalidate @if ($form->enctype() !== null) enctype="{{ $form->enctype() }}" @endif @if (is_array($fragment)) data-chikara-fragment @endif @if (is_array($fragment) && array_key_exists('refresh', $fragment)) data-chikara-refresh="{{ $fragment['refresh'] }}" @endif {{ $attributes }}>
     @csrf
+    @if (is_string($form->attachmentDraft) && $form->attachmentDraft !== '')
+        <input type="hidden" name="attachment_draft" value="{{ $form->attachmentDraft }}">
+    @endif
     @if (is_array($fragment))
         <input type="hidden" name="_chikara_fragment" value="1">
         @if (array_key_exists('refresh', $fragment))

@@ -2,6 +2,8 @@
 
 namespace Chikara\Entities;
 
+use Chikara\EntityAttachment;
+use Chikara\EntityDefinition;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
@@ -10,7 +12,7 @@ use InvalidArgumentException;
 /**
  * Tree of nodes that describe an entity form layout.
  *
- * The node kinds are build, tabs, tab, col, row, section, field, html, and alert. The static
+ * The node kinds are build, tabs, tab, col, row, section, field, html, alert, and attachment. The static
  * methods build the tree. An array of field names is one inline row. placed() binds blueprint
  * attributes to the named fields and appends attributes the tree did not name. markup() resolves
  * the body of an html or alert node for one model.
@@ -35,19 +37,21 @@ final class FormLayout
 
     public const string Alert = 'alert';
 
+    public const string Attachment = 'attachment';
+
     /**
      * Store one layout node.
      *
      * The constructor is private. Kind is one of the class kind constants. Field nodes carry an
      * attribute. Html and alert nodes carry a body, and alert also carries an alert type.
      *
-     * @param string $kind Node kind: build, tabs, tab, col, row, section, field, html, or alert.
-     * @param string|null $title Tab or section title. Null for the other kinds. Defaults to null.
-     * @param list<string|list<string>|self> $children Nested field names, inline rows, or child nodes. Defaults to an empty list.
-     * @param EntityBlueprintAttribute|null $attribute Attribute bound to a field node. Defaults to null.
-     * @param string|HtmlString|Closure|null $body Html or alert body. A Closure is later called with the model and must return a string or HtmlString. Defaults to null.
-     * @param string|null $alertType Alert type info, warning, danger, or success. Defaults to null.
-     *
+     * @param  string  $kind  Node kind: build, tabs, tab, col, row, section, field, html, or alert.
+     * @param  string|null  $title  Tab or section title. Null for the other kinds. Defaults to null.
+     * @param  list<string|list<string>|self>  $children  Nested field names, inline rows, or child nodes. Defaults to an empty list.
+     * @param  EntityBlueprintAttribute|null  $attribute  Attribute bound to a field node. Defaults to null.
+     * @param  string|HtmlString|Closure|null  $body  Html or alert body. A Closure is later called with the model and must return a string or HtmlString. Defaults to null.
+     * @param  string|null  $alertType  Alert type info, warning, danger, or success. Defaults to null.
+     * @param  class-string<EntityAttachment>|null  $attachment  Slot class of an attachment node. Defaults to null.
      * @return void
      */
     private function __construct(
@@ -57,13 +61,13 @@ final class FormLayout
         public ?EntityBlueprintAttribute $attribute = null,
         public string|HtmlString|Closure|null $body = null,
         public ?string $alertType = null,
+        public ?string $attachment = null,
     ) {}
 
     /**
      * Make the root build node from the given children.
      *
-     * @param string|array|self ...$children Field names, lists of field names, or child nodes. Each list must be a non-empty list of strings, or names() throws InvalidArgumentException.
-     *
+     * @param  string|array|self  ...$children  Field names, lists of field names, or child nodes. Each list must be a non-empty list of strings, or names() throws InvalidArgumentException.
      * @return self A build node.
      */
     public static function build(string|array|self ...$children): self
@@ -74,8 +78,7 @@ final class FormLayout
     /**
      * Make a tabs node from tab nodes.
      *
-     * @param mixed ...$tabs Intended tab nodes. Throws InvalidArgumentException when any argument is not a layout node of kind tab.
-     *
+     * @param  mixed  ...$tabs  Intended tab nodes. Throws InvalidArgumentException when any argument is not a layout node of kind tab.
      * @return self A tabs node whose children are the given tabs.
      */
     public static function tabs(mixed ...$tabs): self
@@ -92,9 +95,8 @@ final class FormLayout
     /**
      * Make one tab.
      *
-     * @param string $name Tab title. Throws InvalidArgumentException when the trimmed title is empty.
-     * @param string|array|self ...$children Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
-     *
+     * @param  string  $name  Tab title. Throws InvalidArgumentException when the trimmed title is empty.
+     * @param  string|array|self  ...$children  Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
      * @return self A tab node titled with the given name.
      */
     public static function tab(string $name, string|array|self ...$children): self
@@ -109,8 +111,7 @@ final class FormLayout
     /**
      * Make a column node from the given children.
      *
-     * @param string|array|self ...$children Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
-     *
+     * @param  string|array|self  ...$children  Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
      * @return self A column node.
      */
     public static function col(string|array|self ...$children): self
@@ -124,8 +125,7 @@ final class FormLayout
      * String and layout children are kept. Each array child becomes a list of field names through
      * names(), so an empty, associative, or non-string list throws InvalidArgumentException.
      *
-     * @param string|array|self ...$children Field names, lists of field names, or child nodes.
-     *
+     * @param  string|array|self  ...$children  Field names, lists of field names, or child nodes.
      * @return self A row node.
      */
     public static function row(string|array|self ...$children): self
@@ -148,9 +148,8 @@ final class FormLayout
     /**
      * Make a section.
      *
-     * @param string $name Section title. Throws InvalidArgumentException when the trimmed title is empty.
-     * @param string|array|self ...$children Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
-     *
+     * @param  string  $name  Section title. Throws InvalidArgumentException when the trimmed title is empty.
+     * @param  string|array|self  ...$children  Field names, lists of field names, or child nodes. A list that is empty, associative, or not all strings throws InvalidArgumentException.
      * @return self A section node titled with the given name.
      */
     public static function section(string $name, string|array|self ...$children): self
@@ -168,8 +167,7 @@ final class FormLayout
      * A string or HtmlString that trims to empty throws InvalidArgumentException. A Closure is stored
      * without being called.
      *
-     * @param string|HtmlString|Closure $content Body rendered later by markup().
-     *
+     * @param  string|HtmlString|Closure  $content  Body rendered later by markup().
      * @return self An html node.
      */
     public static function html(string|HtmlString|Closure $content): self
@@ -180,9 +178,8 @@ final class FormLayout
     /**
      * Make an alert node.
      *
-     * @param string $type One of info, warning, danger, and success. Any other type throws InvalidArgumentException.
-     * @param string|HtmlString|Closure $content Body rendered later by markup(). A string or HtmlString that trims to empty throws InvalidArgumentException. A Closure is stored without being called.
-     *
+     * @param  string  $type  One of info, warning, danger, and success. Any other type throws InvalidArgumentException.
+     * @param  string|HtmlString|Closure  $content  Body rendered later by markup(). A string or HtmlString that trims to empty throws InvalidArgumentException. A Closure is stored without being called.
      * @return self An alert node of the given type.
      */
     public static function alert(string $type, string|HtmlString|Closure $content): self
@@ -192,6 +189,79 @@ final class FormLayout
         }
 
         return new self(self::Alert, body: self::guard($content), alertType: $type);
+    }
+
+    /**
+     * Make an attachment node.
+     *
+     * The class must be an EntityAttachment. Whether the definition declares it is checked by
+     * bind(), when the layout is tied to that definition.
+     *
+     * @param  class-string<EntityAttachment>  $class  Slot class. A class that is not an attachment throws InvalidArgumentException.
+     * @return self An attachment node.
+     */
+    public static function attachment(string $class): self
+    {
+        if (! is_a($class, EntityAttachment::class, true)) {
+            throw new InvalidArgumentException('Il nodo allegato vuole una classe di allegato.');
+        }
+
+        return new self(self::Attachment, attachment: $class);
+    }
+
+    /**
+     * Reject an attachment node whose class is not declared on the definition.
+     *
+     * Declared slots are resolved first, so a slot that does not belong to the model fails here too.
+     *
+     * @param  EntityDefinition  $definition  Definition this layout is being tied to.
+     */
+    public function bind(EntityDefinition $definition): void
+    {
+        $declared = $definition->attachments();
+        $definition->attachmentTypes();
+        $this->each(function (self $node) use ($declared): void {
+            if ($node->kind !== self::Attachment) {
+                return;
+            }
+
+            if (! in_array($node->attachment, $declared, true)) {
+                throw new InvalidArgumentException("L'allegato [{$node->attachment}] non è dichiarato.");
+            }
+        });
+    }
+
+    /**
+     * List the attachment classes placed in this tree.
+     *
+     * @return list<class-string<EntityAttachment>> Classes in tree order.
+     */
+    public function attachmentClasses(): array
+    {
+        $classes = [];
+        $this->each(function (self $node) use (&$classes): void {
+            if ($node->kind === self::Attachment && is_string($node->attachment)) {
+                $classes[] = $node->attachment;
+            }
+        });
+
+        return $classes;
+    }
+
+    /**
+     * Visit this node and every nested layout node.
+     *
+     * @param  Closure(self): void  $visit  Callback invoked with each node.
+     */
+    private function each(Closure $visit): void
+    {
+        $visit($this);
+
+        foreach ($this->children as $child) {
+            if ($child instanceof self) {
+                $child->each($visit);
+            }
+        }
     }
 
     /**
@@ -206,8 +276,7 @@ final class FormLayout
      * result is a new build containing the placed node, when there is one, followed by those fields. A
      * null placement becomes an empty build.
      *
-     * @param array<array-key, EntityBlueprintAttribute> $attributes Attributes available to claim, in the order unused ones are appended.
-     *
+     * @param  array<array-key, EntityBlueprintAttribute>  $attributes  Attributes available to claim, in the order unused ones are appended.
      * @return self The placed tree.
      */
     public function placed(array $attributes): self
@@ -250,8 +319,7 @@ final class FormLayout
      * A Closure body is called with the model. An HtmlString is converted with toHtml(). The result
      * must be a string, and a string that trims to empty is rejected.
      *
-     * @param Model|null $model Model passed to a Closure body. Null is allowed.
-     *
+     * @param  Model|null  $model  Model passed to a Closure body. Null is allowed.
      * @return string The HTML body. Throws InvalidArgumentException when the resolved body is not a string or trims to empty.
      */
     public function markup(?Model $model): string
@@ -282,8 +350,7 @@ final class FormLayout
      *
      * Array children become lists of field names. String and layout children are unchanged.
      *
-     * @param list<string|array<mixed>|self> $children Children from build(), col(), tab(), or section(). An array child that is empty, associative, or not all strings throws InvalidArgumentException.
-     *
+     * @param  list<string|array<mixed>|self>  $children  Children from build(), col(), tab(), or section(). An array child that is empty, associative, or not all strings throws InvalidArgumentException.
      * @return list<string|list<string>|self> The normalized children.
      */
     private static function vertical(array $children): array
@@ -306,8 +373,7 @@ final class FormLayout
     /**
      * Require a non-empty list of field-name strings.
      *
-     * @param array<mixed> $fields Candidate inline row. Throws InvalidArgumentException when it is empty, is not a list, or contains a value that is not a string.
-     *
+     * @param  array<mixed>  $fields  Candidate inline row. Throws InvalidArgumentException when it is empty, is not a list, or contains a value that is not a string.
      * @return list<string> The field names, unchanged.
      */
     private static function names(array $fields): array
@@ -339,15 +405,14 @@ final class FormLayout
      * unused attributes. An empty column, or an empty build that is not the root, returns null. Any
      * other empty or non-empty build or column returns a new node of the same kind with no title.
      *
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name.
-     * @param array<string, true> $used Names already claimed. Newly claimed names are set to true on this array.
-     * @param bool $root True only for the node on which placed() started. True lets a build append unused attributes and keeps an empty root build.
-     *
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name.
+     * @param  array<string, true>  $used  Names already claimed. Newly claimed names are set to true on this array.
+     * @param  bool  $root  True only for the node on which placed() started. True lets a build append unused attributes and keeps an empty root build.
      * @return self|null The placed node, or null when this node collapsed to nothing.
      */
     private function placeWithin(array $available, array &$used, bool $root): ?self
     {
-        if ($this->kind === self::Html || $this->kind === self::Alert) {
+        if ($this->kind === self::Html || $this->kind === self::Alert || $this->kind === self::Attachment) {
             return $this;
         }
 
@@ -400,10 +465,9 @@ final class FormLayout
      * A run of tab children is placed and emitted as one tabs node. A non-tab child ends the current
      * run. Other children are placed with placeChild(), and null results are omitted.
      *
-     * @param list<string|list<string>|self> $children Normalized stacked children.
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name.
-     * @param array<string, true> $used Names already claimed. This array is updated as fields are claimed.
-     *
+     * @param  list<string|list<string>|self>  $children  Normalized stacked children.
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name.
+     * @param  array<string, true>  $used  Names already claimed. This array is updated as fields are claimed.
      * @return list<self> Placed nodes, with tab runs replaced by tabs nodes.
      */
     private function placeVertical(array $children, array $available, array &$used): array
@@ -448,9 +512,8 @@ final class FormLayout
     /**
      * Place a row's children and drop columns that place to nothing.
      *
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name.
-     * @param array<string, true> $used Names already claimed. This array is updated as fields are claimed.
-     *
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name.
+     * @param  array<string, true>  $used  Names already claimed. This array is updated as fields are claimed.
      * @return self|null A row of the surviving columns, or null when every column was dropped.
      */
     private function placeRow(array $available, array &$used): ?self
@@ -479,10 +542,9 @@ final class FormLayout
      * were claimed; non-strings in the list are skipped, and no claimed fields returns null. A nested
      * layout is placed with root false. Any other value returns null.
      *
-     * @param mixed $child One normalized child.
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name.
-     * @param array<string, true> $used Names already claimed. This array is updated when a field is claimed.
-     *
+     * @param  mixed  $child  One normalized child.
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name.
+     * @param  array<string, true>  $used  Names already claimed. This array is updated when a field is claimed.
      * @return self|null The placed field, row, or nested node, or null when nothing was claimed.
      */
     private function placeChild(mixed $child, array $available, array &$used): ?self
@@ -527,10 +589,9 @@ final class FormLayout
      * from the available map returns null and does not change the used map. Otherwise the name is
      * marked used.
      *
-     * @param string $name Field name from the layout.
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name.
-     * @param array<string, true> $used Names already claimed. The claimed name is set to true.
-     *
+     * @param  string  $name  Field name from the layout.
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name.
+     * @param  array<string, true>  $used  Names already claimed. The claimed name is set to true.
      * @return self|null A field node holding the attribute, or null when the name cannot be claimed.
      */
     private function claim(string $name, array $available, array &$used): ?self
@@ -549,9 +610,8 @@ final class FormLayout
     /**
      * Turn every still-unused attribute into a field node and mark it used.
      *
-     * @param array<string, EntityBlueprintAttribute> $available Attributes keyed by name, walked in array order.
-     * @param array<string, true> $used Names already claimed. Each appended name is set to true.
-     *
+     * @param  array<string, EntityBlueprintAttribute>  $available  Attributes keyed by name, walked in array order.
+     * @param  array<string, true>  $used  Names already claimed. Each appended name is set to true.
      * @return list<self> Field nodes for the attributes that were unused.
      */
     private function remaining(array $available, array &$used): array
@@ -576,8 +636,7 @@ final class FormLayout
      * A string is checked directly. An HtmlString is checked through toHtml(). A Closure is returned
      * without being called, so markup() checks it later.
      *
-     * @param string|HtmlString|Closure $content Body passed to html() or alert(). Throws InvalidArgumentException when a non-closure body trims to empty.
-     *
+     * @param  string|HtmlString|Closure  $content  Body passed to html() or alert(). Throws InvalidArgumentException when a non-closure body trims to empty.
      * @return string|HtmlString|Closure The same body.
      */
     private static function guard(string|HtmlString|Closure $content): string|HtmlString|Closure
@@ -593,8 +652,7 @@ final class FormLayout
     /**
      * Reject body text that trims to an empty string.
      *
-     * @param string $text Body text, including the raw HtmlString conversion.
-     *
+     * @param  string  $text  Body text, including the raw HtmlString conversion.
      * @return void Throws InvalidArgumentException when the trimmed text is empty.
      */
     private static function rejectBlank(string $text): void

@@ -2,8 +2,11 @@
 
 namespace Chikara;
 
+use Chikara\Attachments\AttachmentBoard;
 use Chikara\Entities\EntityBlueprintAttribute;
+use Chikara\Entities\FormLayout;
 use Chikara\Form\Field;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Read-only detail of one record.
@@ -34,6 +37,38 @@ abstract class EntityShow extends EntityContext
         }
 
         return $fields;
+    }
+
+    /**
+     * Read-only boards for the detail page.
+     *
+     * A layout contributes its attachment nodes. With no layout, every declared slot is shown.
+     * No draft is opened and no folder is created.
+     *
+     * @param  Model  $model  Row being shown.
+     * @return list<array<string, mixed>> Board payloads. Each one has the four flags set to false.
+     */
+    public function boards(Model $model): array
+    {
+        $layout = $this->layout();
+        $classes = [];
+
+        if ($layout instanceof FormLayout) {
+            $layout->bind($this->definition());
+            $classes = $layout->attachmentClasses();
+        }
+
+        if ($classes === [] && ! $layout instanceof FormLayout) {
+            $classes = $this->definition()->attachmentTypes();
+        }
+
+        $boards = [];
+
+        foreach ($classes as $class) {
+            $boards[] = AttachmentBoard::forShow(new $class, $model);
+        }
+
+        return $boards;
     }
 
     /**

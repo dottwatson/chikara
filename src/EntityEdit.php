@@ -39,15 +39,18 @@ abstract class EntityEdit extends EntityContext
      */
     public function buildForm(string $id): Form
     {
+        $model = $this->find($id);
+
         return new Form(
             operation: FormOperation::Update,
             action: route($this->routeName('update'), ['id' => $id]),
             method: 'PUT',
             attributes: $this->withRelationUrls($this->formAttributes($this->scheme())),
-            layout: $this->layout(),
-            model: $this->find($id),
+            layout: $this->boundLayout(),
+            model: $model,
             returns: $this->formReturns($id),
             view: $this->formView(),
+            attachmentDraft: $this->attachmentDraft('edit', $model),
         );
     }
 
@@ -78,7 +81,7 @@ abstract class EntityEdit extends EntityContext
             throw new HttpResponseException(Fragment::valid());
         }
 
-        $this->writeModel($model, $validated, $request);
+        $this->writeModel($model, $validated, $request, true);
 
         if (Fragment::requested($request)) {
             throw new HttpResponseException(Fragment::succeeded($request));
