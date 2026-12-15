@@ -14,6 +14,7 @@
         :export="$export ?? false"
         :actions="$actions ?? true"
         :colvis="$colvis ?? true"
+        :paging="$paging ?? 'bottom'"
         :scroll="$scroll ?? false"
         :responsive="$responsive ?? false"
         :compact="$compact ?? false"

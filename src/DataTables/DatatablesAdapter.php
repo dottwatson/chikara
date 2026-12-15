@@ -2,8 +2,8 @@
 
 namespace Chikara\DataTables;
 
+use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
-use Chikara\Actions\EntityAction;
 use Chikara\Chikara;
 use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\Column as EntityColumn;
@@ -43,7 +43,10 @@ use Yajra\DataTables\Html\Column;
  *
  * columns() registers the Yajra columns, filters, editors, and row actions. table() builds the
  * view payload, rows() and ajax() return the JSON rows, and saveCell() writes one inline cell.
- * forIndex() binds an entity index.
+ * forIndex() binds an entity index. availablePlugins() and availableSettings() list what this
+ * table accepts. plugins() from the Index, or from this adapter when the Index returns null,
+ * turns filters, columns, and export on or off. settings() overrides paging. Unknown names and
+ * keys are ignored.
  */
 class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
@@ -55,6 +58,39 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     public static function view(): string
     {
         return 'chikara::tables.datatables';
+    }
+
+    /**
+     * List the plugins this table can turn on or off.
+     *
+     * filters draws the fields under the headings and applies them on rows. columns shows the
+     * column chooser. export shows Copy, CSV, Excel, and Print. Each one starts on. The search box
+     * is not a plugin.
+     *
+     * @return array<string, bool> Plugin name and whether it starts on.
+     */
+    public static function availablePlugins(): array
+    {
+        return array_fill_keys(self::PLUGIN_NAMES, true);
+    }
+
+    /**
+     * List the settings this table reads, with the values it accepts.
+     *
+     * paging places the page buttons. bottom is the default, at the right of the row under the
+     * table. top moves them to the row just above the table. both keeps the lower ones and adds
+     * the upper ones. Vertical scrolling hides the buttons either way.
+     *
+     * @return array<string, array{default: string, values: list<string>}> Setting name, its default, and the accepted values.
+     */
+    public static function availableSettings(): array
+    {
+        return [
+            'paging' => [
+                'default' => 'bottom',
+                'values' => self::PAGING_PLACES,
+            ],
+        ];
     }
 
     /**
@@ -96,7 +132,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     private array $globalColumns = [];
 
-    private ?ActionGroup $actions = null;
+    private ?ActionGroup $headerGroup = null;
+
+    private ?ActionGroup $rowGroup = null;
 
     private ?string $screenCreate = null;
 
@@ -110,6 +148,22 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
     /** @var list<string>|null */
     private ?array $editSchemeNames = null;
+
+    /** @var list<string> */
+    private const PLUGIN_NAMES = ['filters', 'columns', 'export'];
+
+    /** @var list<string> */
+    private const PAGING_PLACES = ['bottom', 'top', 'both'];
+
+    private bool $pluginsResolved = false;
+
+    /** @var array<string, bool> */
+    private array $enabledPlugins = [];
+
+    private bool $settingsResolved = false;
+
+    /** @var array<string, mixed> */
+    private array $appliedSettings = [];
 
     /**
      * Build the Yajra columns for the list.
@@ -144,14 +198,19 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /**
      * Report whether the list may export.
      *
-     * When index() is not an EntityIndex, this returns true. Otherwise it returns that index's
-     * canExport() for the user from Auth::guard(Chikara::guardName()), or for null when that user is
-     * missing or is not an Authenticatable.
+     * Returns false when the export plugin is off. When index() is not an EntityIndex, this returns
+     * true. Otherwise it returns that index's canExport() for the user from
+     * Auth::guard(Chikara::guardName()), or for null when that user is missing or is not an
+     * Authenticatable.
      *
      * @return bool True when export stays available.
      */
     public function exports(): bool
     {
+        if (! $this->pluginEnabled('export')) {
+            return false;
+        }
+
         $index = $this->index();
 
         if (! $index instanceof EntityIndex) {
@@ -174,7 +233,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             return '';
         }
 
-        return $this->actionGroup()->renderHeader($this->access());
+        return $this->headerGroup()->render($this->access(), header: true);
     }
 
     /**
@@ -214,7 +273,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Store the screen URLs and forget the cached action group.
+     * Store the screen URLs and forget the cached action groups.
      *
      * @param  string|null  $create  Create URL, or null when create is absent.
      * @param  string|null  $show  Detail URL, or null when show is absent.
@@ -227,14 +286,16 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->screenShow = $show;
         $this->screenEdit = $edit;
         $this->screenDelete = $delete;
-        $this->actions = null;
+        $this->headerGroup = null;
+        $this->rowGroup = null;
     }
 
     /**
-     * Bind an entity index and clear the edit-scheme cache and the action group.
+     * Bind an entity index and clear the edit-scheme cache and the action groups.
      *
      * The stored scheme flag and names are reset before parent::forIndex() runs, so the next edit
-     * check reads the new index. The cached action group is dropped after that call.
+     * check reads the new index. Plugin and setting resolution, and the stored column filters, are
+     * cleared with them. The cached header and row groups are dropped after that call.
      *
      * @param  EntityContext  $index  Index passed to the parent binding.
      */
@@ -242,8 +303,161 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     {
         $this->editSchemeKnown = false;
         $this->editSchemeNames = null;
+        $this->pluginsResolved = false;
+        $this->enabledPlugins = [];
+        $this->settingsResolved = false;
+        $this->appliedSettings = [];
+        $this->columnFilters = [];
+        $this->columnFilterLogics = [];
         parent::forIndex($index);
-        $this->actions = null;
+        $this->headerGroup = null;
+        $this->rowGroup = null;
+    }
+
+    /**
+     * Report whether one known plugin is on.
+     *
+     * The result is cached until forIndex(). A null plugin list from the Index and from this
+     * adapter leaves every known plugin on. An array turns on only the known names it contains.
+     *
+     * @param  string  $name  One of filters, columns, or export.
+     * @return bool True when that plugin stays on.
+     */
+    private function pluginEnabled(string $name): bool
+    {
+        $this->resolvePlugins();
+
+        return $this->enabledPlugins[$name] ?? false;
+    }
+
+    /**
+     * Store which known plugins are on.
+     *
+     * @return void The cache is filled once. A later call does nothing until forIndex() clears it.
+     */
+    private function resolvePlugins(): void
+    {
+        if ($this->pluginsResolved) {
+            return;
+        }
+
+        $this->pluginsResolved = true;
+        $declared = $this->declaredPlugins();
+
+        foreach (self::PLUGIN_NAMES as $plugin) {
+            $this->enabledPlugins[$plugin] = $declared === null || in_array($plugin, $declared, true);
+        }
+    }
+
+    /**
+     * Read the plugin list that replaces the defaults.
+     *
+     * An Index array wins. A null Index list falls through to this adapter's plugins(). Null from
+     * both means the defaults stay on.
+     *
+     * @return list<string>|null The names to treat as the active set, or null to keep the defaults.
+     */
+    private function declaredPlugins(): ?array
+    {
+        $index = $this->index();
+
+        if ($index instanceof EntityIndex) {
+            $fromIndex = $index->plugins();
+
+            if (is_array($fromIndex)) {
+                return $this->pluginNames($fromIndex);
+            }
+        }
+
+        $fromAdapter = $this->plugins();
+
+        if (is_array($fromAdapter)) {
+            return $this->pluginNames($fromAdapter);
+        }
+
+        return null;
+    }
+
+    /**
+     * Keep the string names from a plugin list.
+     *
+     * @param  array<mixed>  $names  Values returned by plugins(). Non-strings and empty strings are dropped.
+     * @return list<string> The remaining names, including ones this adapter does not know.
+     */
+    private function pluginNames(array $names): array
+    {
+        $clean = [];
+
+        foreach ($names as $name) {
+            if (is_string($name) && $name !== '') {
+                $clean[] = $name;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Store the recognized setting overrides.
+     *
+     * Adapter settings() is applied first. Index settings() then replace the same keys. The cache
+     * lasts until forIndex().
+     *
+     * @return void The cache is filled once.
+     */
+    private function resolveSettings(): void
+    {
+        if ($this->settingsResolved) {
+            return;
+        }
+
+        $this->settingsResolved = true;
+        $this->appliedSettings = $this->acceptedSettings($this->settings());
+        $index = $this->index();
+
+        if ($index instanceof EntityIndex) {
+            $this->appliedSettings = array_replace(
+                $this->appliedSettings,
+                $this->acceptedSettings($index->settings()),
+            );
+        }
+    }
+
+    /**
+     * Keep the setting keys this adapter knows.
+     *
+     * A key is kept when availableSettings() lists it and the value is one of that setting's values.
+     * Every other key, and any other value, is dropped.
+     *
+     * @param  array<mixed>  $settings  Values returned by settings().
+     * @return array<string, mixed> The recognized keys.
+     */
+    private function acceptedSettings(array $settings): array
+    {
+        $accepted = [];
+
+        foreach (self::availableSettings() as $name => $setting) {
+            $value = $settings[$name] ?? null;
+
+            if (is_string($value) && in_array($value, $setting['values'], true)) {
+                $accepted[$name] = $value;
+            }
+        }
+
+        return $accepted;
+    }
+
+    /**
+     * Return where the page buttons sit.
+     *
+     * @return string bottom, top, or both. bottom is the default.
+     */
+    private function paging(): string
+    {
+        $this->resolveSettings();
+        $paging = $this->appliedSettings['paging'] ?? self::availableSettings()['paging']['default'];
+
+        return is_string($paging) ? $paging : self::availableSettings()['paging']['default'];
     }
 
     /**
@@ -321,11 +535,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * those URLs are stored. A bound entity passes the context URLs to bindScreen(). A non-empty
      * entity header replaces createUrl with null. Editors are resolved only when inlineUrl is set, and
      * that URL is cleared when an index is bound and no editor resolves. Filters are limited to names
-     * that also appear in the columns. editorAssets() runs only while an inline URL remains, and that
-     * call resolves the editors again.
+     * that also appear in the columns, and are empty when the filters plugin is off. colvis follows
+     * the columns plugin. paging is bottom, top, or both. editorAssets() runs only while an inline
+     * URL remains, and that call resolves the editors again.
      *
      * @param  Context  $context  Title, operation URLs, and header actions for this list.
-     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
+     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
      */
     public function table(Context $context): array
     {
@@ -363,6 +578,8 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
                 ->all(),
             'dataUrl' => $context->dataUrl,
             'export' => $this->exports(),
+            'colvis' => $this->pluginEnabled('columns'),
+            'paging' => $this->paging(),
             'headerActions' => $this->pageHeader($context),
             'createUrl' => $headerReplacesCreate ? null : $context->createUrl,
             'showUrl' => $context->showUrl,
@@ -567,7 +784,8 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * or permissions install an allowsColumn() callback. render is stored as given.
      * orderLogic is kept only when it is a Closure. editable other than false or null stores an editor
      * definition; false, null, or a missing key removes one. An array filter stores name, label, type,
-     * placeholder, and options, and keeps filter logic only when it is a Closure.
+     * placeholder, and options, and keeps filter logic only when it is a Closure. The filters plugin
+     * being off drops that column's filter instead.
      *
      * @param  string  $name  Column name passed to Column::make().
      * @param  array<string, mixed>|string  $options  Column options, or a string used as the label. Keys this method does not read are ignored. Defaults to an empty array, which leaves the Yajra defaults except for the search and alignment handling above.
@@ -659,7 +877,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             unset($this->columnEditors[$column->name]);
         }
 
-        if (isset($options['filter']) && is_array($options['filter'])) {
+        if (! $this->pluginEnabled('filters')) {
+            unset($this->columnFilters[$column->name], $this->columnFilterLogics[$column->name]);
+        } elseif (isset($options['filter']) && is_array($options['filter'])) {
             $this->columnFilters[$column->name] = [
                 'name' => $column->name,
                 'label' => (string) ($options['label'] ?? $column->title),
@@ -805,7 +1025,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * value. Those raw names are passed to rawColumns(). id is the model key. only() keeps each column
      * data key, the raw keys, and id. whitelist() keeps the names of columns that are searchable or
      * orderable. ColumnFilters::apply() then receives the stored filters, their closures, the visible
-     * names, and the global-search names among those columns. Stored order closures are applied last.
+     * names, and the global-search names among those columns. When the filters plugin is off, the
+     * filter map and the closures are empty, so a request cannot filter by column, and the global
+     * search names are still passed. Stored order closures are applied last.
      *
      * @param  EloquentDataTable  $dataTable  Table built from the list query.
      * @return EloquentDataTable The same table after those columns, filters, and orders are registered.
@@ -859,11 +1081,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             );
 
         $names = $columns->map(fn (Column $column): string => $column->name)->all();
+        $filtersEnabled = $this->pluginEnabled('filters');
 
         app(ColumnFilters::class)->apply(
             $prepared,
-            $this->columnFilters,
-            $this->columnFilterLogics,
+            $filtersEnabled ? $this->columnFilters : [],
+            $filtersEnabled ? $this->columnFilterLogics : [],
             $names,
             array_values(array_intersect(array_keys($this->globalColumns), $names)),
         );
@@ -1149,17 +1372,17 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /**
      * Append the actions column when the row has actions to render.
      *
-     * The list is returned unchanged when row actions are hidden or the action group has no row
-     * actions. Otherwise an actions column is added with the translated actions label, search, order,
+     * The list is returned unchanged when row actions are hidden or the row group has nothing left
+     * to show. Otherwise an actions column is added with the translated actions label, search, order,
      * export, and print turned off, and the chikara-actions classes. Its render closure returns the
-     * action group's row HTML for the model key.
+     * row group's HTML for the model key.
      *
      * @param  list<Column>  $columns  Columns already built.
      * @return list<Column> The same list, plus the actions column when one was added.
      */
     private function withActionColumn(array $columns): array
     {
-        if (! $this->showsRowActions() || $this->actionGroup()->rowActions($this->access()) === []) {
+        if (! $this->showsRowActions() || ! $this->rowGroup()->hasVisible($this->access())) {
             return $columns;
         }
 
@@ -1171,7 +1394,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'printable' => false,
             'addClass' => 'text-end text-nowrap chikara-actions',
             'render' => function (Model $row): HtmlString {
-                return new HtmlString($this->actionGroup()->renderRow(
+                return new HtmlString($this->rowGroup()->render(
                     $this->access(),
                     (string) $row->getKey(),
                 ));
@@ -1182,68 +1405,74 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Return the cached action group, filling the default screen actions on first use.
+     * Build the header actions once for this screen.
      *
-     * When an index is bound, fillDefaultActions() adds create, show, edit, and delete for the screen
-     * URLs that are set. Later calls return the same instance until bindScreen() or forIndex() clears
-     * it.
+     * Create is the only action added, and only when its URL is set and an index is bound. The
+     * index rowActions() method is not called here. A later call returns the same instance until
+     * the screen or the index changes.
      *
-     * @return ActionGroup The cached group.
+     * @return ActionGroup The cached header group.
      */
-    private function actionGroup(): ActionGroup
+    private function headerGroup(): ActionGroup
     {
-        if ($this->actions instanceof ActionGroup) {
-            return $this->actions;
+        if ($this->headerGroup instanceof ActionGroup) {
+            return $this->headerGroup;
         }
 
         $group = new ActionGroup;
 
-        if ($this->index() !== null) {
-            $this->fillDefaultActions($group);
+        if ($this->screenCreate !== null && $this->index() !== null) {
+            $group->add(Action::create($this->screenCreate, null));
         }
 
-        $this->actions = $group;
+        $this->headerGroup = $group;
 
         return $group;
     }
 
     /**
-     * Add the default header and row actions for the stored screen URLs.
+     * Build the row actions once for this screen.
      *
-     * Create is a header action when screenCreate is set. Show, edit, and delete are row actions when
-     * their URLs are set. Each action is built with null as its ability. Empty groups are not passed
-     * to header() or row().
+     * Show, edit, and delete are added when their URLs are set and an index is bound. Each URL
+     * may contain __ID__, replaced per row when the row is rendered. The index then receives the
+     * group through rowActions(), so it can change the layout or the list. A later call returns
+     * the same instance until the screen or the index changes.
      *
-     * @param  ActionGroup  $group  Group that receives the header and row actions.
+     * @return ActionGroup The cached row group.
      */
-    private function fillDefaultActions(ActionGroup $group): void
+    private function rowGroup(): ActionGroup
     {
-        $header = [];
-        $row = [];
-
-        if ($this->screenCreate !== null) {
-            $header[] = EntityAction::create($this->screenCreate, null);
+        if ($this->rowGroup instanceof ActionGroup) {
+            return $this->rowGroup;
         }
 
-        if ($this->screenShow !== null) {
-            $row[] = EntityAction::show($this->screenShow, null);
+        $group = new ActionGroup;
+
+        if ($this->index() !== null) {
+            $items = [];
+
+            if ($this->screenShow !== null) {
+                $items[] = Action::show($this->screenShow, null);
+            }
+
+            if ($this->screenEdit !== null) {
+                $items[] = Action::edit($this->screenEdit, null);
+            }
+
+            if ($this->screenDelete !== null) {
+                $items[] = Action::delete($this->screenDelete, null);
+            }
+
+            if ($items !== []) {
+                $group->add(...$items);
+            }
+
+            $this->index()->rowActions($group);
         }
 
-        if ($this->screenEdit !== null) {
-            $row[] = EntityAction::edit($this->screenEdit, null);
-        }
+        $this->rowGroup = $group;
 
-        if ($this->screenDelete !== null) {
-            $row[] = EntityAction::delete($this->screenDelete, null);
-        }
-
-        if ($header !== []) {
-            $group->header(...$header);
-        }
-
-        if ($row !== []) {
-            $group->row(...$row);
-        }
+        return $group;
     }
 
     /**

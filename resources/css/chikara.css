@@ -191,6 +191,55 @@
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
+.chikara-user-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+}
+
+.chikara-user-toggle:hover,
+.chikara-user-toggle:focus,
+.chikara-user-toggle.show {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.chikara-user-menu {
+    min-width: 12.5rem;
+}
+
+.chikara-user-identity {
+    padding: 0.35rem 1rem 0.45rem;
+    line-height: 1.25;
+}
+
+.chikara-user-name {
+    font-weight: 600;
+    color: var(--bs-body-color);
+}
+
+.chikara-user-email {
+    margin-top: 0.15rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.chikara-user form {
+    margin: 0;
+}
+
 .chikara-skin-choice {
     width: 8.75rem;
     max-width: 40vw;
@@ -664,4 +713,29 @@ body {
     .chikara-choices {
         grid-template-columns: repeat(var(--chikara-cols, 1), minmax(0, 1fr));
     }
+}
+
+/* A delete form is the group child, so the button inside joins the bar. d-inline would win otherwise. */
+.btn-group > form[data-chikara-delete] {
+    display: inline-flex !important;
+    position: relative;
+    flex: 1 1 auto;
+}
+
+.btn-group > form[data-chikara-delete] > .btn {
+    border-radius: 0;
+}
+
+.btn-group > form[data-chikara-delete]:not(:first-child) > .btn {
+    margin-left: calc(var(--bs-border-width) * -1);
+}
+
+.btn-group > form[data-chikara-delete]:first-child > .btn {
+    border-top-left-radius: var(--bs-border-radius);
+    border-bottom-left-radius: var(--bs-border-radius);
+}
+
+.btn-group > form[data-chikara-delete]:last-child > .btn {
+    border-top-right-radius: var(--bs-border-radius);
+    border-bottom-right-radius: var(--bs-border-radius);
 }

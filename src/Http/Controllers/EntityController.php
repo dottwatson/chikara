@@ -2,7 +2,7 @@
 
 namespace Chikara\Http\Controllers;
 
-use Chikara\Actions\EntityAction;
+use Chikara\Actions\Action;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screen;
 use Chikara\Http\Lists\Context;
@@ -128,10 +128,10 @@ abstract class EntityController
     /**
      * Build the list payload for a caller that already has header actions.
      *
-     * @param  EntityAction  ...$header  Header actions attached to the listing context.
+     * @param  Action  ...$header  Header actions attached to the listing context.
      * @return array<string, mixed> The engine table payload. Requires list.
      */
-    public function table(EntityAction ...$header): array
+    public function table(Action ...$header): array
     {
         $this->authorizeOperation('list');
 
@@ -178,7 +178,7 @@ abstract class EntityController
     /**
      * Header actions added to the list page. The default is none.
      *
-     * @return list<EntityAction> Actions passed to the listing context. Empty by default.
+     * @return list<Action> Actions passed to the listing context. Empty by default.
      */
     protected function headerActions(): array
     {

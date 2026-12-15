@@ -1,6 +1,6 @@
 {
-  "_calendar-CWlX9NAx.js": {
-    "file": "assets/calendar-CWlX9NAx.js",
+  "_calendar-BH6dunye.js": {
+    "file": "assets/calendar-BH6dunye.js",
     "name": "calendar"
   },
   "node_modules/@tabler/icons-webfont/dist/fonts/tabler-icons-filled.woff2": {
@@ -187,7 +187,7 @@
     "isEntry": true
   },
   "resources/css/chikara.css": {
-    "file": "assets/chikara-DwSHSv5N.css",
+    "file": "assets/chikara-I22E0JHZ.css",
     "name": "chikara",
     "names": [
       "chikara.css"
@@ -240,7 +240,7 @@
     ]
   },
   "resources/css/datatables.css": {
-    "file": "assets/datatables-W36pdnCx.css",
+    "file": "assets/datatables-Mstw3Ccb.css",
     "name": "datatables",
     "names": [
       "datatables.css"
@@ -546,24 +546,24 @@
     "isEntry": true
   },
   "resources/js/chikara.js": {
-    "file": "assets/chikara-CA3NUxz6.js",
+    "file": "assets/chikara-YJkYiqDL.js",
     "name": "chikara",
     "src": "resources/js/chikara.js",
     "isEntry": true,
     "imports": [
-      "_calendar-CWlX9NAx.js"
+      "_calendar-BH6dunye.js"
     ],
     "dynamicImports": [
       "node_modules/select2/dist/js/i18n/it.js"
     ]
   },
   "resources/js/datatables.js": {
-    "file": "assets/datatables-BHBxCiD6.js",
+    "file": "assets/datatables-BN31U4eE.js",
     "name": "datatables",
     "src": "resources/js/datatables.js",
     "isEntry": true,
     "imports": [
-      "_calendar-CWlX9NAx.js"
+      "_calendar-BH6dunye.js"
     ]
   }
 }

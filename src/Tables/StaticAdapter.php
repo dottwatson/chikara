@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Renders every row of a list in one HTML table.
  *
- * There is no Ajax, no column filter, no export, and no pagination. The query is capped by
+ * There is no Ajax, no column filter, no export, and no pagination. availablePlugins() and
+ * availableSettings() are empty. The query is capped by
  * TableLimit. Hidden columns are omitted. A cell with a render closure prints that result, and an
  * Htmlable result is marked raw so the view does not escape it. Other cells print the scalar
  * attribute or an empty string. Row links are included only when row actions are shown.
@@ -27,6 +28,26 @@ class StaticAdapter extends Adapter
     public static function view(): string
     {
         return 'chikara::tables.static';
+    }
+
+    /**
+     * List the plugins this table can turn on or off.
+     *
+     * @return array<string, bool> Empty. This table has no plugins.
+     */
+    public static function availablePlugins(): array
+    {
+        return [];
+    }
+
+    /**
+     * List the settings this table reads.
+     *
+     * @return array<string, array{default: string, values: list<string>}> Empty. This table has no settings.
+     */
+    public static function availableSettings(): array
+    {
+        return [];
     }
 
     /**

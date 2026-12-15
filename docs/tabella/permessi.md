@@ -80,7 +80,7 @@ Su una colonna in `Index::scheme()`, `see(?string $ability)` fissa l’ability d
 
 ## Export (UI)
 
-`DatatablesAdapter::exports()` con lista da `EntityIndex` chiama `Index::canExport($user)` (default `true`). Con `:export` sulla tabella compaiono Copia, CSV, Excel, Stampa.
+`DatatablesAdapter::exports()` con lista da `EntityIndex` chiama `Index::canExport($user)` (default `true`) solo se il plugin `export` è acceso. `plugins()` senza `export` nasconde Copia, CSV, Excel e Stampa a tutti. Con il plugin acceso e `:export` sulla tabella i quattro pulsanti compaiono per chi passa `canExport`.
 
 Non c’è un permesso export separato: chi passa `canList` riceve il JSON `rows` e può copiare i dati anche senza pulsanti export. `canExport` controlla solo la UI dei quattro pulsanti. Dettagli in [Export](export.md).
 

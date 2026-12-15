@@ -19,6 +19,7 @@ return [
     ],
     'logout' => 'Log out',
     'account' => 'My account',
+    'user_menu' => 'User menu',
     'name' => 'Name',
     'save' => 'Save',
     'save_back' => 'Save and back',

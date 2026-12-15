@@ -4,29 +4,40 @@
     'url',
     'method' => 'GET',
     'header' => false,
+    'menu' => false,
     'target' => null,
 ])
 
 @php
-    $icon = \Chikara\Actions\EntityAction::iconName($icon);
+    $icon = $icon === '' ? '' : \Chikara\Actions\Action::iconName($icon);
     $method = strtoupper($method);
-    $class = $header
-        ? 'btn btn-primary'
-        : ($method === 'DELETE' ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-outline-secondary');
+    $class = $menu
+        ? ($method === 'DELETE' ? 'dropdown-item text-danger' : 'dropdown-item')
+        : ($header
+            ? 'btn btn-primary'
+            : ($method === 'DELETE' ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-outline-secondary'));
 @endphp
 
 @if ($method === 'DELETE')
-    <form method="POST" action="{{ $url }}" data-chikara-delete class="d-inline">
+    <form method="POST" action="{{ $url }}" data-chikara-delete @unless ($menu) class="d-inline" @endunless>
         @csrf
         @method('DELETE')
         <button type="submit" class="{{ $class }}">
-            <i class="ti ti-{{ $icon }}" aria-hidden="true"></i>
-            {{ $label }}
+            @if ($icon !== '')
+                <i class="ti ti-{{ $icon }}" @if ($label !== '') aria-hidden="true" @endif></i>
+            @endif
+            @if ($label !== '')
+                {{ $label }}
+            @endif
         </button>
     </form>
 @else
     <a class="{{ $class }}" href="{{ $url }}" @if ($target) target="{{ $target }}" rel="noopener noreferrer" @endif>
-        <i class="ti ti-{{ $icon }}" aria-hidden="true"></i>
-        {{ $label }}
+        @if ($icon !== '')
+            <i class="ti ti-{{ $icon }}" @if ($label !== '') aria-hidden="true" @endif></i>
+        @endif
+        @if ($label !== '')
+            {{ $label }}
+        @endif
     </a>
 @endif

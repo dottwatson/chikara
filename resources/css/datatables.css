@@ -249,3 +249,44 @@ table.chikara-compact .chikara-compare-values input {
 .chikara-surface-body {
     min-height: 8rem;
 }
+
+/* The stock indicator is four dots at the vertical centre of the scroll box, easy to miss over the rows. */
+div.dt-container:has(table[data-chikara-table]) :is(div.dt-scroll, div.dt-layout-table > div) {
+    position: relative;
+}
+
+div.dt-container:has(table[data-chikara-table]) div.dt-processing {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    display: none;
+    background: color-mix(in srgb, var(--bs-body-bg) 72%, transparent);
+}
+
+div.dt-container:has(table[data-chikara-table]) div.dt-processing .chikara-processing {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.8rem;
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    box-shadow: var(--bs-box-shadow-sm);
+    white-space: nowrap;
+}
+
+div.dt-container:has(table[data-chikara-table]) div.dt-processing > div:last-child {
+    display: none;
+}

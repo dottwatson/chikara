@@ -1,13 +1,13 @@
 # Export
 
-Sopra la lista, DataTables mostra pulsanti in `topStart`. **Colonne** e **Azzera filtri** (se c’è almeno un filtro di colonna) ci sono sempre. **Copia**, **CSV**, **Excel** e **Stampa** compaiono solo se sulla tabella c’è `data-chikara-export="1"`.
+Sopra la lista, DataTables mostra pulsanti in `topStart`. **Colonne** c’è finché il plugin `columns` è acceso. **Azzera filtri** c’è se c’è almeno un filtro di colonna, quindi sparisce insieme al plugin `filters`. **Copia**, **CSV**, **Excel** e **Stampa** compaiono solo se sulla tabella c’è `data-chikara-export="1"`.
 
 `<x-chikara.table>` inoltra `:export` alla vista DataTables. Senza attributo non si imposta `data-chikara-export`. Con `:export="true"` l’attributo vale `1`.
 
 | Origine lista | Valore di `:export` |
 | --- | --- |
-| Lista da `EntityIndex` | `DatatablesAdapter::exports()` → `EntityIndex::canExport($user)` (default `true`). Sovrascrivere `canExport()` sull’`Index` dell’app per spegnere i pulsanti a utenti selezionati. |
-| Tabella scritta a mano su `DatatablesAdapter` (senza Index) | `exports()` resta `true` finché non si sovrascrive sull’adapter. |
+| Lista da `EntityIndex` | `DatatablesAdapter::exports()`. Il plugin `export` parte acceso. Se `plugins()` lo omette, i quattro pulsanti spariscono per tutti. Se resta acceso, vale `EntityIndex::canExport($user)` (default `true`): sovrascriverlo sull’`Index` spegne i pulsanti a utenti selezionati. |
+| Tabella scritta a mano su `DatatablesAdapter` (senza Index) | `exports()` resta `true` finché `plugins()` sull’adapter non omette `export`. |
 
 `EntityList` nasce da `EntityList::fromIndex(EntityIndex, AbilityChecker)`: l’adapter legato chiama `scheme` e `order` con `Listing`, `filters` con `Filters` e `query` sull’indice, poi espone colonne e filtri.
 

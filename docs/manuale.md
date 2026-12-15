@@ -321,7 +321,7 @@ Non sono rotte a sé: i metodi sotto li espongono i controller sopra. `EntityCon
 
 | Azione | Cosa fa |
 | --- | --- |
-| `table` | Autorizza `list`. Ritorna l'array della tabella. Le `EntityAction` passate come argomenti entrano nell'header, accanto a quelle dell'entity. |
+| `table` | Autorizza `list`. Ritorna l'array della tabella. Le `Action` passate come argomenti entrano nell'header, accanto a quelle dell'entity. |
 | `rows` | Autorizza `list`. Se il motore non implementa `Chikara\Http\Lists\ServesRows`, risponde 404. Altrimenti imposta `Chikara\Http\Lists\Context` sulla richiesta e ritorna `rows()`. |
 | `inlineRecord` | Autorizza `inline`. Se il motore non implementa `Chikara\Http\Lists\EditsCells`, risponde 404. Altrimenti `saveCell()` sul modello trovato con `find()`. Se la colonna ha un attributo nello `scheme()` di `Edit`, il salvataggio passa da `EntityEdit::writeAttribute()` (stesse regole e `writeModel()` del form); altrimenti serve una classe `InlineEditor` dichiarata sulla colonna: il pacchetto valida con il suo `validate()` e chiama `save()` dentro `DB::transaction`, senza hook `beforeSave` / `afterSave`. Una colonna senza attributo e senza `InlineEditor` risponde 404: il pacchetto non scrive valori non validati. |
 
@@ -333,7 +333,7 @@ Creazione, modifica, scheda e cancellazione non stanno su `EntityController`. Il
 
 `listingContext()` passa al motore il titolo plurale, `query()` e gli URL già filtrati dai permessi: rotte `create`, `show`, `edit`, `soft-delete` o `delete`, JSON `rows` e `inline`, con `__ID__` dove serve. Non passa colonne, filtri, classi o `responsivePriority`.
 
-`EntityController::index()` chiama `page()` sull'adapter, con le azioni di `headerActions()` nel contesto. DataTables rende `chikara::entity.index`. `blank()` apre il link in una nuova scheda.
+`EntityController::index()` chiama `page()` sull'adapter, con le azioni di `headerActions()` nel contesto. DataTables rende `chikara::entity.index`. `blank(true)` apre il link in una nuova scheda.
 
 Il form della pagina scrive `return_index`, `return_stay` e `return_create` solo quando le rotte `index`, `edit` e `create` sono registrate. Il menu Salva mostra «resta» e «nuovo» solo se il campo corrispondente c’è. Dopo `store` e `update` il valore di `after` sceglie `return_index`, `return_stay` o `return_create`; se quel campo manca, vale `return`. Il redirect va a quell’URL se appartiene all’host della richiesta. `__ID__` diventa la chiave del record salvato. `delete` e `soft-delete` usano `return` se c’è, altrimenti la pagina precedente sullo stesso host.
 
@@ -359,7 +359,7 @@ La lista si costruisce come descritto in `packages/chikara/docs/tabella/`. Ogni 
 
 | Aspetto | File | Cosa ci si trova |
 | --- | --- | --- |
-| Colonne e azioni | [tabella/colonne.md](tabella/colonne.md) | `EntityIndex` o `columns()`/`query()`, opzioni colonna, `EntityAction`, azioni predefinite dagli URL. |
+| Colonne e azioni | [tabella/colonne.md](tabella/colonne.md) | `EntityIndex` o `columns()`/`query()`, opzioni colonna, `Action`, azioni predefinite dagli URL. |
 | Permessi | [tabella/permessi.md](tabella/permessi.md) | Operazioni `EntityScreen` (`can*`), colonna, `see`, matita, export UI, menu. |
 | Filtri | [tabella/filtri.md](tabella/filtri.md) | `column(filter)` o `EntityIndex::filters()`, contenitore `options`, `logic`, `select`/`boolean` → `list`. |
 | Render e locale | [tabella/render.md](tabella/render.md) | Testo e HTML della cella, date e numeri nella lingua dell’utente. |
@@ -371,9 +371,43 @@ Colonne con `render`: una chiusura che restituisce `string` finisce escapata in 
 
 Il contratto lista sta in `Chikara\Http\Lists`: `Engine` (`page(Context)`), `ServesRows` (`rows(Request)`), `EditsCells` (`saveCell(Request, Model)`). L'astratto è `Chikara\Tables\Adapter`. Con `listing()` a `null`, `EntityController` chiama `Adapter::open($definition, config('chikara.table'))`, che a sua volta `forIndex()` con `EntityDefinition::getIndexDefinition()`. Il controller indice sovrascrive `tableAdapter()` per un'altra classe che estende `Adapter`. `Chikara\Tables\StaticAdapter` dichiara `chikara::tables.static` e stampa le righe in HTML senza Ajax, con `limit` al tetto `chikara.tables.max_length`: `rows()` e `inline()` rispondono 404. La pagina è sempre `chikara::entity.index`. Con `listing()` valorizzato, il controller risolve quella class-string con `app()` e non legge `chikara.table`.
 
-Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`, che implementa le tre interfacce. `EntityList::fromIndex()` invoca `scheme`, `order`, `filters` e `query` sull’`EntityIndex`; l’ordine colonne sta in `order()`, non in `scheme()`. `DatatablesAdapter::exports()` restituisce `true` con lista da adapter manuale; con `EntityIndex` chiama `canExport()` sull’indice (default `true`). Copia, CSV, Excel e Stampa dipendono da quel valore e da `:export` sulla tabella. Chi non passa `canList` non raggiunge la lista; l’export è solo UI client-side sullo stesso JSON `rows`: chi vede la lista può comunque copiare i dati (vedi [tabella/export.md](tabella/export.md)). Una tabella scritta a mano estende `DatatablesAdapter`, sovrascrive `columns()` e `query()`, e `Screen::listing()` punta a quella classe. Lo scaffolder scrive `Index extends EntityIndex` e collega `definition()` sulla screen.
+Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`, che implementa le tre interfacce. `EntityList::fromIndex()` invoca `scheme`, `order`, `filters` e `query` sull’`EntityIndex`; l’ordine colonne sta in `order()`, non in `scheme()`. `exports()` restituisce `true` con lista da adapter manuale quando il plugin `export` è acceso; con `EntityIndex` chiama `canExport()` sull’indice (default `true`) solo in quel caso. Copia, CSV, Excel e Stampa dipendono da quel valore e da `:export` sulla tabella. Chi non passa `canList` non raggiunge la lista; l’export è solo UI client-side sullo stesso JSON `rows`: chi vede la lista può comunque copiare i dati (vedi [tabella/export.md](tabella/export.md)). Una tabella scritta a mano estende `DatatablesAdapter`, sovrascrive `columns()` e `query()`, e `Screen::listing()` punta a quella classe. Lo scaffolder scrive `Index extends EntityIndex` e collega `definition()` sulla screen.
 
-Le azioni di riga predefinite (Scheda, Modifica, Elimina) e Crea in testata nascono in `DatatablesAdapter::fillDefaultActions()` dagli URL che `EntityController::listingContext()` imposta quando esistono le rotte e i permessi per create, show, update e delete (o soft-delete). Pulsanti aggiuntivi in testata arrivano da `headerActions()` sul controller indice (argomenti di `table()` / `index()`). La colonna Azioni manca se, dopo i permessi, non resta nessuna azione di riga.
+### Plugin e impostazioni
+
+`availablePlugins()` e `availableSettings()` stanno sull’adapter e sono l’elenco di ciò che un dev può accendere o sovrascrivere. `Chikara\Tables\Adapter` e `StaticAdapter` ritornano liste vuote: quella tabella non ha plugin né impostazioni, e un nome passato dall’indice si ignora. L’elenco di `DatatablesAdapter` è questo.
+
+`plugins()` sull’`Index`, oppure sull’adapter quando l’indice non ha il metodo o ritorna `null`, è l’elenco dei plugin accesi. `null` lascia i default. Un array accende solo i nomi di `availablePlugins()` che contiene, e spegne gli altri di quell’elenco. Un nome assente dall’elenco dell’adapter si ignora. L’array dell’indice sostituisce quello dell’adapter.
+
+| Plugin | Default | Acceso | Spento |
+| --- | --- | --- | --- |
+| `filters` | acceso | Campi sotto le intestazioni e Azzera filtri. La richiesta `rows` applica quei confronti. | Spariscono i campi e Azzera filtri. La richiesta `rows` non applica quei confronti, anche se il body li porta. Il campo Cerca resta. |
+| `columns` | acceso | Bottone Colonne. | La tabella porta `data-chikara-colvis="0"` e il bottone non c’è. |
+| `export` | acceso | Copia, CSV, Excel e Stampa, se `canExport($user)` è vero. Il default di `canExport()` è vero. | I quattro pulsanti spariscono per tutti, anche se `canExport()` è vero. |
+
+`settings()` è un override: si scrivono solo le chiavi da cambiare. `[]`, o il metodo assente, lascia i default, compresi quelli di `settings()` sull’adapter. Una chiave di `availableSettings()` sostituisce il default quando il valore è uno di quelli elencati. Un’altra chiave, o un valore fuori elenco, si ignora. Le chiavi dell’indice sostituiscono le stesse chiavi dell’adapter; una chiave che l’indice non scrive resta quella dell’adapter.
+
+| Setting | Default | Valori | Effetto |
+| --- | --- | --- | --- |
+| `paging` | `bottom` | `bottom`, `top`, `both` | `bottom`: paginatore in basso a destra. `top`: sulla riga subito sopra la tabella, a destra; in basso resta il conteggio. `both`: in basso e sulla riga sopra. Lunghezza pagina, bottoni e ricerca restano sulla riga più in alto. Con lo scorrimento verticale i bottoni di pagina restano nascosti: Scroller chiede le righe da solo. |
+
+```php
+public function plugins(): ?array
+{
+    return ['filters', 'export'];
+}
+
+public function settings(): array
+{
+    return [
+        'paging' => 'both',
+    ];
+}
+```
+
+Qui Colonne è spento e il paginatore sta sopra e sotto. `filters` e `export` restano accesi.
+
+Le azioni di riga predefinite (Scheda, Modifica, Elimina) e Crea in testata nascono in `DatatablesAdapter` dagli URL che `EntityController::listingContext()` imposta quando esistono le rotte e i permessi per create, show, update e delete (o soft-delete). Crea sta in un gruppo a parte, nel titolo. Scheda, Modifica ed Elimina stanno nel gruppo della colonna, con i nomi `show`, `edit` e `delete`. `Index::rowActions()` riceve quel gruppo e può cambiarne layout e contenuto con `layout()`, `add()`, `prepend()` e `remove()`. Un embed legato allo stesso indice riceve lo stesso gruppo; `Listing::actions(false)` nasconde la colonna. Pulsanti aggiuntivi in testata arrivano da `headerActions()` sul controller indice (argomenti di `table()` / `index()`). La colonna Azioni manca se, dopo i permessi, non resta nessuna azione di riga.
 
 La vista lista usa `<x-chikara.table>` con la classe adapter, colonne, filtri, URL dati, righe, URL show/edit/destroy, editor inline e `:export` (boolean). Il componente include `adapter::view()`. Se `renderHeader()` dell’adapter restituisce HTML, `createUrl` nel titolo è sostituito da quell’header.
 
@@ -618,7 +652,7 @@ Un figlio con `screen` e `action` apre la Screen. `index` chiama `canList()`, `c
 
 `chikara:entity create` e `chikara:entity edit` inseriscono in `config/menu/top.php` un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}`, in fondo al file, con Elenco se c’è la lista e Aggiungi se c’è la creazione. `chikara:entity remove` toglie quel blocco. Se la classe è citata fuori dai marcatori, il file non viene riscritto.
 
-`config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci registrate. Spegnere entrambe lascia il contenuto e una striscia con tema, account e uscita. Il login, da ospite, non mostra né l’una né l’altra.
+`config('chikara.topbar')` e `config('chikara.sidebar')` decidono se la barra si disegna. Manca la chiave, oppure vale `null`: la barra c’è. `false` la nasconde e lascia le voci registrate. Spegnere entrambe lascia il contenuto e una striscia con il tema e l’avatar utente. Il login, da ospite, non mostra né l’una né l’altra.
 
 `Chikara::topbarItems()`, `menuItems()` (alias della topbar) e `sidebarItems()` leggono `MenuRegistry`.
 
@@ -662,7 +696,7 @@ Le barre si vedono solo con un utente autenticato. Nella topbar una voce con fig
 
 Con topbar e sidebar insieme, il nome e il logo occupano la cella a sinistra della riga in alto, larga quanto la sidebar. Il menu della topbar parte dal bordo del contenuto. Se la sidebar è spenta, nome e logo tornano nella topbar. Se la topbar è spenta, stanno in cima alla sidebar.
 
-Da `lg` in su la sidebar è una colonna di 16rem. Il bottone in cima la comprime a 4.25rem con una transizione sulla larghezza: restano le icone, e la cella del logo si restringe con lei. La scelta resta in `localStorage` con chiave `chikara-sidebar-collapsed`. Compressa, il mouse o il focus su un’icona apre un riquadro con l’etichetta e, se la voce ha figli, il sottomenu. Sotto `lg` la compressione non si applica: la sidebar è un offcanvas e un bottone nella topbar la apre. Tema, account e uscita stanno nella topbar. Se la topbar è spenta e la sidebar è accesa, stanno in fondo alla sidebar.
+Da `lg` in su la sidebar è una colonna di 16rem. Il bottone in cima la comprime a 4.25rem con una transizione sulla larghezza: restano le icone, e la cella del logo si restringe con lei. La scelta resta in `localStorage` con chiave `chikara-sidebar-collapsed`. Compressa, il mouse o il focus su un’icona apre un riquadro con l’etichetta e, se la voce ha figli, il sottomenu. Sotto `lg` la compressione non si applica: la sidebar è un offcanvas e un bottone nella topbar la apre. Il tema e l’avatar utente stanno nella topbar. L’avatar mostra le iniziali del nome, o della email se il nome manca, e apre un menu con nome, email, account e uscita. Se la topbar è spenta e la sidebar è accesa, stanno in fondo alla sidebar e il menu si apre verso l’alto.
 
 ## Lista nel browser
 
@@ -673,7 +707,7 @@ Opzioni fisse:
 | Opzione | Valore |
 | --- | --- |
 | `serverSide` | `true` |
-| `processing` | `true` |
+| `processing` | `true`. Finché la richiesta delle righe non torna, un velo copre la tabella con lo spinner e la scritta Elaborazione (Processing se la lingua non è italiana). Vale per filtri, ricerca, ordinamento e cambio pagina. |
 | `stateSave` | `true` |
 | `stateDuration` | `0`, lo stato resta finché non si azzera |
 | `searchDelay` | `400` |
@@ -684,7 +718,7 @@ Opzioni fisse:
 
 Su `{slug}/rows`, `DatatablesAdapter` forza `search.regex` e `columns.*.search.regex` a `false`: regex dal client non si applicano. `length` passa da `Chikara\Support\TableLimit::page()` con tetto `chikara.tables.max_length`. Un errore SQL in `ajax()` risponde JSON con `error` uguale a `chikara::chikara.error.query`, righe vuote e il dettaglio sul canale di log `chikara`.
 
-Il layout è `topStart: pageLength` e poi `buttons`, `topEnd: search`, `bottomStart: info`, `bottomEnd: paging`. `pageLength` è il menu «Mostra _MENU_ elementi»: la scelta resta nello stato salvato della tabella.
+Il layout di partenza è `topStart: pageLength` e poi `buttons`, `topEnd: search`, `bottomStart: info`, `bottomEnd: paging`. `Index::settings()` con `paging` a `top` o `both` sposta o raddoppia il paginatore; lunghezza pagina, bottoni e ricerca restano sulla riga più in alto. `pageLength` è il menu «Mostra _MENU_ elementi»: la scelta resta nello stato salvato della tabella.
 
 Senza altre chiamate la lista è classica: si cambia pagina con i bottoni e le colonne scorrono in orizzontale. Se la vista `chikara::entity.index` riceve `scroll` a `true`, il componente tabella mette `data-chikara-scroll="1"`. Il controller dell’indice lo aggiunge sovrascrivendo `index()` e chiamando `->with('scroll', true)` sulla vista di `engine()->page()`. Allora il corpo scorre, `scrollY` parte da `40vh` e poi occupa lo spazio rimasto nella finestra (almeno 240px), `scrollCollapse` è attivo e i bottoni di pagina non compaiono. La paginazione resta accesa, perché Scroller la usa per chiedere le righe al server. Al ricarico la barra torna sulla riga salvata e quel blocco viene ridisegnato sull’altezza definitiva del corpo.
 
@@ -694,9 +728,9 @@ Con `responsive` a `true` (`data-chikara-responsive="1"`), le colonne che non en
 
 Lo stato salvato scrive `data.chikara = 6` e, se ci sono filtri, `data.chikaraFilters`. Al caricamento lo stato si tiene solo se quel valore è `6` e il numero di colonne salvate coincide con quelle della pagina. Uno stato di una versione precedente della tabella viene scartato.
 
-Copia, CSV, Excel e Stampa compaiono solo con `data-chikara-export="1"` (da `:export` sul componente, che segue `DatatablesAdapter::exports()`). Dettagli in [tabella/export.md](tabella/export.md). Colonne resta, salvo `data-chikara-colvis="0"` (`:colvis="false"` sul componente). Azzera filtri compare se `data-chikara-filters` non è vuoto: svuota confronti e tendine e ridisegna, senza toccare la ricerca globale né l’ordinamento. Con filtri attivi il bottone aggiunge il numero in un badge primario. La pagina può passare `filters` vuoto o senza alcune colonne: spariscono quei controlli, e con l’elenco vuoto sparisce anche Azzera filtri. Il JSON su `{slug}/rows` continua ad applicare un filtro se la richiesta lo porta.
+Copia, CSV, Excel e Stampa compaiono solo con `data-chikara-export="1"` (da `:export` sul componente, che segue `DatatablesAdapter::exports()`). Dettagli in [tabella/export.md](tabella/export.md). Colonne resta finché il plugin `columns` è acceso; spento, la tabella porta `data-chikara-colvis="0"`. Azzera filtri compare se `data-chikara-filters` non è vuoto: svuota confronti e tendine e ridisegna, senza toccare la ricerca globale né l’ordinamento. Con filtri attivi il bottone aggiunge il numero in un badge primario. La pagina può passare `filters` vuoto o senza alcune colonne: spariscono quei controlli, e con l’elenco vuoto sparisce anche Azzera filtri. Con il plugin `filters` acceso, il JSON su `{slug}/rows` applica un filtro se la richiesta lo porta. Con il plugin spento quei confronti non si applicano. La posizione del paginatore sta in `data-chikara-paging` (`bottom`, `top` o `both`).
 
-Lista con `EntityIndex` e `DatatablesAdapter`: la colonna Azioni e i pulsanti Tabler arrivano dal server quando `fillDefaultActions()` trova URL show, edit, destroy e permessi coerenti; Crea in testata segue `createUrl` nello stesso modo. Vedi [tabella/colonne.md](tabella/colonne.md).
+Lista con `EntityIndex` e `DatatablesAdapter`: la colonna Azioni e i pulsanti Tabler arrivano dal server quando ci sono URL show, edit, destroy e permessi coerenti; Crea in testata segue `createUrl` nello stesso modo. `Index::rowActions()` può cambiare layout e voci di quella colonna. Vedi [tabella/colonne.md](tabella/colonne.md).
 
 Lista **scritta a mano**: se la tabella non ha già una colonna con classe `chikara-actions` e almeno uno tra `data-chikara-show`, `data-chikara-edit` e `data-chikara-destroy` è impostato, il JS aggiunge in coda la colonna Azioni con etichette testuali. `data` è `id`, non è ordinabile né ricercabile, classi `text-end text-nowrap chikara-actions chikara-no-export chikara-no-print`. L’ordine è Scheda, Modifica, Elimina. Elimina è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. Il confirm usa `data-chikara-confirm` (`chikara::chikara.delete_confirm`).
 

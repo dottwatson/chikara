@@ -19,6 +19,7 @@ return [
     ],
     'logout' => 'Esci',
     'account' => 'Il mio account',
+    'user_menu' => 'Menu utente',
     'name' => 'Nome',
     'save' => 'Salva',
     'save_back' => 'Salva e torna',

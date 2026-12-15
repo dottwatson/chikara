@@ -7,6 +7,22 @@ Con `listing()` a `null` il controller passa `Definition::getIndexDefinition()` 
 | Da definizione | `EntityIndex` (di solito `Index` in `app/Entities/...`): `scheme(Listing)`, `order(Listing)`, `filters(Filters)` e `query(Builder)`. `EntityList::fromIndex()` invoca questi metodi e produce colonne, filtri e query. Le azioni di riga sono il default CRUD. |
 | Scritta a mano | Una sottoclasse adapter con `columns()` e `query()`, indicata da `Screen::listing()`. Filtri, render e azioni si dichiarano con `column()` come sotto. |
 
+`plugins()` e `settings()` sono opzionali sull’`Index` e sull’adapter. L’elenco di ciò che si può usare è `availablePlugins()` e `availableSettings()` sull’adapter. `Adapter` e `StaticAdapter` ritornano liste vuote. `DatatablesAdapter` elenca `filters`, `columns` ed `export`, tutti accesi di default, e `paging` con valori `bottom` (default), `top` e `both`. Il dettaglio, compresi gli effetti, sta nel manuale, sezione «Plugin e impostazioni». `null` da `plugins()` e `[]` da `settings()` lasciano quei default. Un array di `plugins()` accende solo i nomi elencati che contiene. `settings()` sovrascrive solo le chiavi elencate, con un valore tra quelli accettati. L’indice, quando ritorna un array, sostituisce l’elenco plugin dell’adapter; le chiavi di `settings()` che scrive sostituiscono le stesse chiavi dell’adapter.
+
+```php
+public function plugins(): ?array
+{
+    return ['filters', 'export'];
+}
+
+public function settings(): array
+{
+    return [
+        'paging' => 'both',
+    ];
+}
+```
+
 `columns()` può essere eseguito più volte nella stessa richiesta. Va scritto in modo da poter ripartire da zero: niente contatori, niente append su proprietà della classe.
 
 `query()` è la query della lista. Scheda, form e cancellazione usano la `query()` del controller, che è un altro metodo. Un vincolo che deve valere in entrambi i posti si scrive in entrambi, oppure si mette uno scope globale sul modello.
@@ -131,43 +147,75 @@ Il totale vive solo nella cella. Non si modifica dalla lista, e la lingua dell�
 
 ## Azioni
 
-Le azioni di riga e di intestazione di una lista da `EntityIndex` non si dichiarano sull'indice: l'adapter le ricava dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Il risultato è fisso: Crea nell'intestazione; Scheda, Modifica ed Elimina nella colonna Azioni.
+`DatatablesAdapter` ricava le azioni dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Crea sta nel titolo. Scheda, Modifica ed Elimina stanno nella colonna Azioni, con i nomi `show`, `edit` e `delete`.
 
-Le classi sono `Chikara\Actions\EntityAction`, `Chikara\Actions\LinkAction` (sempre GET) e `Chikara\Actions\ActionGroup` (le disegna in fila: `header()` per il titolo pagina, `row()` per la colonna; zero azioni visibili non stampa nulla).
+`Index::rowActions(ActionGroup $actions)` riceve quel gruppo di colonna già riempito. `layout()` cambia come si disegna. `add()` accoda, `prepend()` mette in cima, `remove('delete')` toglie Elimina. Il default non tocca il gruppo. Un embed legato allo stesso indice usa lo stesso metodo. `Listing::actions(false)` nasconde l'intera colonna e non chiama `rowActions`. `StaticAdapter` non usa questo gruppo: stampa gli URL show, edit e destroy nella sua vista.
+
+Le classi sono `Chikara\Actions\Action` e `Chikara\Actions\ActionGroup`. Il gruppo ha una sola lista: non distingue titolo e riga. Chi lo disegna sceglie lo stile. `add()` e `prepend()` accettano più argomenti, e ogni argomento è un'`Action` o un altro `ActionGroup`, nell'ordine passato. `actions()` ritorna la lista com'è memorizzata, prima del controllo permessi. `remove('nome')` cerca quel nome anche nei gruppi annidati; un nome assente non fa nulla. `remove($oggetto)` toglie l'azione o il gruppo restituito da `actions()`. Un nome ripetuto, un'azione già presente, o un gruppo che contiene se stesso sono rifiutati. Zero voci visibili non stampano nulla.
+
+`layout()` parte da `ActionLayout::Gap`: bottoni staccati, con spazio in mezzo. `Group` li unisce in una barra (`btn-group`). `Dropdown` li mette nel menu di un solo bottone, la cui etichetta è `label()` sul gruppo: senza etichetta, e con almeno una voce visibile, il render solleva `InvalidArgumentException`. Un gruppo `Dropdown` messo dentro un `Gap` o un `Group` è un bottone della barra che apre il menu, come Colonne. Un `Group` messo dentro un `Dropdown` è una barra nella voce di menu, e quella voce ha `text-center`. Un gruppo annidato segue lo stesso stile della pagina (intestazione o riga) in cui sta il gruppo esterno.
+
+```php
+public function rowActions(ActionGroup $actions): void
+{
+    $actions->layout(ActionLayout::Group);
+    $actions->remove('delete');
+    $actions->prepend(
+        (new Action)->name('copy')->label('Copia')->icon('copy')->url('/copia/__ID__'),
+    );
+    $actions->add(
+        (new ActionGroup)->layout(ActionLayout::Dropdown)->label('Altro')->add(
+            (new Action)->name('print')->label('Stampa')->icon('printer')->url('/stampa/__ID__'),
+        ),
+    );
+}
+```
+
+`copy` e `print` sono nomi distinti: lo stesso nome, anche dentro un gruppo annidato, è rifiutato.
 
 ### Icone
 
-Solo icone Tabler: in pagina `ti ti-{nome}`. Il nome accetta `plus`, `ti-plus` o `ti ti-plus`; il prefisso viene tolto. Stessa regola di `MenuItem::icon()`. Nome vuoto o con caratteri fuori da lettere, numeri e trattini solleva `InvalidArgumentException`.
+Solo icone Tabler: in pagina `ti ti-{nome}`. Il nome accetta `plus`, `ti-plus` o `ti ti-plus`; il prefisso viene tolto. Stessa regola di `MenuItem::icon()`. `icon('')` non mette l'icona. Un nome con caratteri fuori da lettere, numeri e trattini solleva `InvalidArgumentException`.
 
-### EntityAction
+### Action
 
-| Campo | Se manca | Effetto |
+Il costruttore non prende argomenti. Ogni campo si legge senza argomenti e si scrive passandone uno: la scrittura ritorna l'azione. Etichetta e icona possono mancare una alla volta: senza etichetta resta l'icona, senza icona resta il testo. Se al render mancano entrambe, o manca l'URL, si solleva `InvalidArgumentException`.
+
+| Campo | Lettura | Scrittura |
 | --- | --- | --- |
-| `label` | — | Obbligatorio. Vuoto solleva `InvalidArgumentException`. |
-| `icon` | — | Obbligatorio, validato come sopra. |
-| `url` | — | Obbligatorio. Vuoto solleva `InvalidArgumentException`. |
-| `method` | `GET` | Solo `GET` o `DELETE`. Altro valore solleva `InvalidArgumentException`. |
-| `ability` | `null` | `null` mostra l'azione a tutti. Stringa vuota solleva `InvalidArgumentException`. |
+| `label()` | testo, parte da `''` | `label('Giacenze')`. `label('')` lascia il bottone senza testo. |
+| `icon()` | nome Tabler, parte da `''` | `icon('download')`, validato come sopra. `icon('')` toglie l'icona. |
+| `url()` | destinazione, parte da `''` | `url('/stock')`. Vuoto solleva `InvalidArgumentException`. `__ID__` è sostituito con la chiave riga. |
+| `method()` | parte da `GET` | `method('DELETE')`. Solo `GET` o `DELETE`. |
+| `ability()` | parte da `null` | `ability('create-record')`. `null` mostra l'azione a tutti. Stringa vuota solleva `InvalidArgumentException`. `ability()` senza argomenti non la azzera. |
+| `blank()` | parte da `false` | `blank(true)` apre una nuova scheda. |
+| `name()` | parte da `null` | `name('print')`. È la chiave di `remove()`. `null` lascia l'azione senza nome: si toglie solo con l'oggetto di `actions()`. Stringa vuota solleva `InvalidArgumentException`. |
 
 Factory predefinite (etichette da `chikara::chikara`):
 
-| Factory | Icona | Metodo | Segnaposto URL |
-| --- | --- | --- | --- |
-| `create($url, $ability)` | `plus` | GET | nessuno |
-| `show($url, $ability)` | `eye` | GET | `__ID__` sostituito con la chiave riga |
-| `edit($url, $ability)` | `pencil` | GET | `__ID__` |
-| `delete($url, $ability)` | `trash` | DELETE | `__ID__` |
+| Factory | Nome | Icona | Metodo | Segnaposto URL |
+| --- | --- | --- | --- | --- |
+| `create($url, $ability)` | `create` | `plus` | GET | nessuno |
+| `show($url, $ability)` | `show` | `eye` | GET | `__ID__` sostituito con la chiave riga |
+| `edit($url, $ability)` | `edit` | `pencil` | GET | `__ID__` |
+| `delete($url, $ability)` | `delete` | `trash` | DELETE | `__ID__` |
 
 DELETE è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. GET è un link `<a>`. Il confirm in lista usa `data-chikara-confirm` sulla tabella.
 
 ### Pulsanti in intestazione
 
-Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `EntityAction` o `LinkAction`). Stanno accanto a Crea e non lo sostituiscono. `LinkAction::blank()` (o `EntityAction::blank()`) mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
+Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `Action`). Stanno accanto a Crea e non lo sostituiscono. `blank(true)` mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
 
 ```php
 protected function headerActions(): array
 {
-    return [(new LinkAction('Giacenze', 'download', route('reports.stock')))->blank()];
+    return [
+        (new Action)
+            ->label('Giacenze')
+            ->icon('download')
+            ->url(route('reports.stock'))
+            ->blank(true),
+    ];
 }
 ```
 
@@ -177,7 +225,7 @@ protected function headerActions(): array
 | nessuna azione di intestazione | — | nessun pulsante accanto al titolo |
 | almeno un'azione di riga visibile | presente | secondo le azioni header |
 
-La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. Cambiare le azioni di riga di una lista da `EntityIndex` non è previsto: chi serve un insieme diverso scrive la lista a mano.
+La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è.
 
 ### Tabella scritta a mano
 

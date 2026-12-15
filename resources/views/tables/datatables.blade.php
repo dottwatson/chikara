@@ -9,6 +9,7 @@
     data-chikara-url="{{ $url ?? '' }}"
     @if ($export ?? false) data-chikara-export="1" @endif
     @unless ($colvis ?? true) data-chikara-colvis="0" @endunless
+    data-chikara-paging="{{ $paging ?? 'bottom' }}"
     @if ($scroll ?? false) data-chikara-scroll="1" @endif
     @if ($responsive ?? false) data-chikara-responsive="1" @endif
     data-chikara-columns='@json($columns)'

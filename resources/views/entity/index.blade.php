@@ -31,6 +31,7 @@
                 :editor-assets="$editorAssets ?? ''"
                 :export="$export ?? false"
                 :colvis="$colvis ?? true"
+                :paging="$paging ?? 'bottom'"
                 :scroll="$scroll ?? false"
                 :responsive="$responsive ?? false"
                 :compact="$compact ?? false"

@@ -2,6 +2,7 @@
 
 namespace Chikara;
 
+use Chikara\Actions\ActionGroup;
 use Chikara\Entities\Filters;
 use Chikara\Entities\Listing;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -12,8 +13,12 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * It does not authorize entry to the list. scheme() declares the columns, order() the order,
  * filters() the column filters, and query() the starting query. The adapter reads those four
- * methods through EntityList. canExport() only decides whether the page shows Copy, CSV, Excel,
- * and Print. The export is the same rows JSON, so anyone who can see the list can copy the data.
+ * methods through EntityList. plugins() and settings() are optional. Null plugins and an empty
+ * settings array leave the table adapter's defaults. The adapter applies a name or a key only
+ * when it knows it. canExport() only decides whether the page shows Copy, CSV, Excel, and Print
+ * while the export plugin stays on. The export is the same rows JSON, so anyone who can see the
+ * list can copy the data. rowActions() receives the row-column group after show, edit, and delete
+ * are added, and may change its layout or its list. The default leaves that group as it arrived.
  */
 abstract class EntityIndex extends EntityContext
 {
@@ -55,4 +60,45 @@ abstract class EntityIndex extends EntityContext
     {
         return true;
     }
+
+    /**
+     * Name the table plugins that stay on.
+     *
+     * Null leaves the adapter defaults. An array is the set that stays on among the names that
+     * adapter knows, and it replaces the adapter's own plugins() list. A known name missing from
+     * the array is off. A name the adapter does not know is ignored.
+     *
+     * @return list<string>|null Null keeps the adapter defaults.
+     */
+    public function plugins(): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Override table settings the adapter recognizes.
+     *
+     * An empty array leaves every setting at the adapter default, including values from the
+     * adapter's own settings(). A key the adapter knows replaces that default. A key it does not
+     * know is ignored.
+     *
+     * @return array<string, mixed> Setting values keyed by name. The default is an empty array.
+     */
+    public function settings(): array
+    {
+        return [];
+    }
+
+    /**
+     * Adjust the actions shown in the row column.
+     *
+     * The group already holds show, edit, and delete when those screen URLs exist. Their names are
+     * show, edit, and delete. layout() changes how the column draws them. add() and prepend() append
+     * or insert actions and nested groups. remove() drops one by name, or by the same object
+     * actions() returned. The default leaves the group unchanged. An embed that binds this Index
+     * uses the same method. An embed with row actions turned off does not call it.
+     *
+     * @param  ActionGroup  $actions  Row-column group. The method may change its layout and its list.
+     */
+    public function rowActions(ActionGroup $actions): void {}
 }

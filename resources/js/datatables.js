@@ -15,6 +15,8 @@ import { calendarAltFormat, calendarLocale } from './calendar.js';
 
 window.JSZip = jszip;
 
+const processingMarkup = (label) => `<span class="chikara-processing"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>${label}</span></span>`;
+
 const languages = {
     it: {
         decimal: ',',
@@ -25,7 +27,7 @@ const languages = {
         infoFiltered: '(filtrati da _MAX_ elementi totali)',
         lengthMenu: 'Mostra _MENU_ elementi',
         loadingRecords: 'Caricamento...',
-        processing: 'Elaborazione...',
+        processing: processingMarkup('Elaborazione...'),
         search: 'Cerca:',
         zeroRecords: 'Nessun elemento corrispondente',
         paginate: { first: 'Inizio', previous: 'Precedente', next: 'Successivo', last: 'Fine' },
@@ -47,6 +49,7 @@ const languages = {
     },
     en: {
         search: 'Search:',
+        processing: processingMarkup('Processing...'),
         buttons: { copy: 'Copy', csv: 'CSV', excel: 'Excel', print: 'Print', colvis: 'Columns' },
     },
 };
@@ -474,6 +477,27 @@ $(window).on('i18n.dt', (event, settings) => {
     header.appendChild(row);
 });
 
+function chikaraTableLayout(paging, hidePaging) {
+    const controlsStart = ['pageLength', 'buttons'];
+
+    if (hidePaging || paging === 'bottom') {
+        return {
+            topStart: controlsStart,
+            topEnd: 'search',
+            bottomStart: 'info',
+            bottomEnd: hidePaging ? null : 'paging',
+        };
+    }
+
+    return {
+        top2Start: controlsStart,
+        top2End: 'search',
+        topEnd: 'paging',
+        bottomStart: 'info',
+        bottomEnd: paging === 'both' ? 'paging' : null,
+    };
+}
+
 function initChikaraTable(element) {
     if (element.dataset.chikaraReady === '1') {
         return;
@@ -565,6 +589,9 @@ function initChikaraTable(element) {
 
     const scroll = element.dataset.chikaraScroll === '1';
     const responsive = element.dataset.chikaraResponsive === '1';
+    const paging = element.dataset.chikaraPaging === 'top' || element.dataset.chikaraPaging === 'both'
+        ? element.dataset.chikaraPaging
+        : 'bottom';
 
     const table = new DataTable(element, {
         serverSide: true,
@@ -595,12 +622,7 @@ function initChikaraTable(element) {
             data.chikara = 6;
         },
         stateLoadParams: (_settings, data) => data.chikara === 6 && Array.isArray(data.columns) && data.columns.length === columns.length,
-        layout: {
-            topStart: ['pageLength', 'buttons'],
-            topEnd: 'search',
-            bottomStart: 'info',
-            bottomEnd: scroll && !responsive ? null : 'paging',
-        },
+        layout: chikaraTableLayout(paging, scroll && !responsive),
         preDrawCallback() {
             refreshChikaraFilterCount(new DataTable.Api(this));
         },

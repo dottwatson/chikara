@@ -19,7 +19,10 @@ use InvalidArgumentException;
  * open() builds an adapter for a definition and binds its Index. forIndex() replaces that Index
  * and clears the cached list and query. useBuilder() makes query() clone the given builder instead
  * of the Index query. limitColumns() restricts the displayed columns. useRowActions() forces row
- * actions on or off. An embed token in the request can constrain the query, the columns, and the
+ * actions on or off. plugins() and settings() are the optional overrides a subclass may return.
+ * availablePlugins() and availableSettings() list the names that subclass accepts. This class
+ * returns empty lists and does not know plugin names or setting keys. An embed token in the
+ * request can constrain the query, the columns, and the
  * actions, and can bind a different Index context. page() renders chikara::entity.index with the
  * table payload.
  */
@@ -109,6 +112,63 @@ abstract class Adapter implements Engine
     {
         $this->rowActionsSet = true;
         $this->rowActions = $actions;
+    }
+
+    /**
+     * Name the plugins this adapter should keep on.
+     *
+     * Null leaves the concrete adapter's defaults. An array is the set that stays on among the
+     * names that adapter knows. A known name missing from the array is off. A name it does not
+     * know is ignored. An Index plugins() array replaces this one. A null Index list falls
+     * through to this method.
+     *
+     * @return list<string>|null Null keeps the adapter defaults.
+     */
+    public function plugins(): ?array
+    {
+        return null;
+    }
+
+    /**
+     * Override settings the concrete adapter recognizes.
+     *
+     * An empty array leaves every setting at that adapter's default. A key it knows replaces the
+     * default. A key it does not know is ignored. Keys from an Index settings() replace these
+     * keys. Keys the Index omits stay as returned here.
+     *
+     * @return array<string, mixed> Setting values keyed by name. The default is an empty array.
+     */
+    public function settings(): array
+    {
+        return [];
+    }
+
+    /**
+     * List the plugins this adapter can turn on or off.
+     *
+     * The keys are the names plugins() may return. The boolean is the default: true starts on.
+     * A subclass replaces this list. The base list is empty, so a name is ignored until an adapter
+     * declares it.
+     *
+     * @return array<string, bool> Plugin name and whether it starts on.
+     */
+    public static function availablePlugins(): array
+    {
+        return [];
+    }
+
+    /**
+     * List the settings this adapter reads, with the values it accepts.
+     *
+     * Each key is a name settings() may return. default is the value used when that key is omitted.
+     * values are the only strings that replace it. A subclass replaces this list. The base list is
+     * empty, so a key is ignored until an adapter declares it.
+     *
+     * @return array<string, array{default: string, values: list<string>}> Setting name, its default, and the accepted values.
+     */
+    public static function availableSettings(): array
+    {
+        return [];
     }
 
     /**

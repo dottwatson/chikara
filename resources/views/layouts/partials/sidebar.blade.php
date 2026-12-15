@@ -98,7 +98,7 @@
         </ul>
         @unless ($chikaraTopbar)
             <div class="chikara-sidebar-tools">
-                @include('chikara::layouts.partials.tools')
+                @include('chikara::layouts.partials.tools', ['chikaraUserMenuUp' => true])
             </div>
         @endunless
     </div>

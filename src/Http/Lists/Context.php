@@ -2,7 +2,7 @@
 
 namespace Chikara\Http\Lists;
 
-use Chikara\Actions\EntityAction;
+use Chikara\Actions\Action;
 
 /**
  * The URLs and title a list page is rendered with.
@@ -13,7 +13,7 @@ use Chikara\Actions\EntityAction;
  */
 class Context
 {
-    /** @var list<EntityAction> */
+    /** @var list<Action> */
     public array $headerActions = [];
 
     /**
@@ -41,10 +41,10 @@ class Context
     /**
      * Return a copy that also carries these header actions.
      *
-     * @param  EntityAction  ...$actions  Actions appended to the copy's header list.
+     * @param  Action  ...$actions  Actions appended to the copy's header list.
      * @return self The cloned context. The original is left unchanged.
      */
-    public function withHeader(EntityAction ...$actions): self
+    public function withHeader(Action ...$actions): self
     {
         $context = clone $this;
         array_push($context->headerActions, ...$actions);

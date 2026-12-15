@@ -10,7 +10,7 @@ Se la chiave manca, l’intestazione è cliccabile.
 
 `orderable` a `false` toglie il clic. La colonna può restare nella ricerca, se `searchable` è `true`.
 
-La colonna Azioni, quando `rowActions()` non è vuoto (entity con azioni di riga, o tabella manuale con colonna `chikara-actions` o con URL show/edit/destroy), non si ordina, non entra nella ricerca, non si esporta e non si stampa.
+La colonna Azioni, quando è presente (entity con almeno un'azione di riga visibile, o tabella manuale con colonna `chikara-actions` o con URL show/edit/destroy), non si ordina, non entra nella ricerca, non si esporta e non si stampa.
 
 ## Colonna calcolata
 
