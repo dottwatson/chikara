@@ -21,6 +21,14 @@ class AdapterCatalogTest extends TestCase
                 'default' => 'bottom',
                 'values' => ['bottom', 'top', 'both'],
             ],
+            'scroll' => [
+                'default' => false,
+                'values' => [false, true],
+            ],
+            'compact' => [
+                'default' => false,
+                'values' => [false, true],
+            ],
         ], DatatablesAdapter::availableSettings());
     }
 

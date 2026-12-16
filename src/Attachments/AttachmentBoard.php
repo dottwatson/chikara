@@ -184,11 +184,14 @@ final class AttachmentBoard
     }
 
     /**
-     * Build a data URL for an image, from the draft thumbnail or the permanent file.
+     * Build a data URL for an image thumbnail.
+     *
+     * A draft uses the PNG written beside the temporary file. A stored file is scaled here, and
+     * only that PNG is embedded. The original bytes are not placed in the page.
      *
      * @param  array<string, mixed>  $item  Draft or stored entry.
      * @param  string|null  $draft  Draft id used to read a thumbnail. Null on the detail page.
-     * @return string|null Data URL, or null when the file is not an image or the bytes are missing.
+     * @return string|null Data URL, or null when the file is not an image or the thumbnail cannot be built.
      */
     private static function preview(array $item, ?string $draft): ?string
     {
@@ -218,13 +221,19 @@ final class AttachmentBoard
             return null;
         }
 
-        $bytes = Storage::disk((string) $row->disk)->get((string) $row->path);
-
-        if (! is_string($bytes)) {
+        try {
+            $absolute = Storage::disk((string) $row->disk)->path((string) $row->path);
+        } catch (\Throwable) {
             return null;
         }
 
-        return AttachmentThumbnail::dataUrl((string) $row->mime, $bytes);
+        $png = app(AttachmentThumbnail::class)->png($absolute);
+
+        if (! is_string($png)) {
+            return null;
+        }
+
+        return AttachmentThumbnail::dataUrl('image/png', $png);
     }
 
     /**

@@ -185,7 +185,19 @@ class AttachmentController
             return $this->error($outcome->message !== '' ? $outcome->message : __('chikara::chikara.attachment.rejected'));
         }
 
-        return $this->keep($draft, $attachment, $path, $token, $name, $mime);
+        $converted = $this->measuredMime($path);
+
+        if ($converted === null || ! in_array($converted, $attachment->mime(), true)) {
+            $this->discard($draft, $token);
+
+            return $this->error(__('chikara::chikara.attachment.mime'));
+        }
+
+        if ($converted !== $mime) {
+            $name = $this->nameForMime($name, $converted);
+        }
+
+        return $this->keep($draft, $attachment, $path, $token, $name, $converted);
     }
 
     /**
@@ -652,6 +664,39 @@ class AttachmentController
                 unlink($lockPath);
             }
         }
+    }
+
+    /**
+     * Replace the extension when process() changed the mime.
+     *
+     * The base name stays. A mime without a known extension keeps the original name.
+     *
+     * @param  string  $name  Original file name.
+     * @param  string  $mime  Mime measured after process().
+     */
+    private function nameForMime(string $name, string $mime): string
+    {
+        $extension = match ($mime) {
+            'image/png' => 'png',
+            'image/jpeg' => 'jpg',
+            'image/gif' => 'gif',
+            'image/webp' => 'webp',
+            'application/pdf' => 'pdf',
+            'text/plain' => 'txt',
+            default => null,
+        };
+
+        if ($extension === null) {
+            return $name;
+        }
+
+        $base = pathinfo($name, PATHINFO_FILENAME);
+
+        if (! is_string($base) || $base === '' || $base === '.' || $base === '..') {
+            $base = 'file';
+        }
+
+        return $base.'.'.$extension;
     }
 
     /**

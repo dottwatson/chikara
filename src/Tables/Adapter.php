@@ -161,10 +161,10 @@ abstract class Adapter implements Engine
      * List the settings this adapter reads, with the values it accepts.
      *
      * Each key is a name settings() may return. default is the value used when that key is omitted.
-     * values are the only strings that replace it. A subclass replaces this list. The base list is
+     * values are the only ones that replace it. A subclass replaces this list. The base list is
      * empty, so a key is ignored until an adapter declares it.
      *
-     * @return array<string, array{default: string, values: list<string>}> Setting name, its default, and the accepted values.
+     * @return array<string, array{default: mixed, values: list<mixed>}> Setting name, its default, and the accepted values.
      */
     public static function availableSettings(): array
     {

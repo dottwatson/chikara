@@ -32,9 +32,9 @@
                 :export="$export ?? false"
                 :colvis="$colvis ?? true"
                 :paging="$paging ?? 'bottom'"
-                :scroll="$scroll ?? false"
+                :scroll="$scroll ?? ($settings['scroll'] ?? false)"
                 :responsive="$responsive ?? false"
-                :compact="$compact ?? false"
+                :compact="$compact ?? ($settings['compact'] ?? false)"
             />
         </div>
     </div>

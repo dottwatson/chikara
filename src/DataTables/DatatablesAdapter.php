@@ -45,8 +45,8 @@ use Yajra\DataTables\Html\Column;
  * view payload, rows() and ajax() return the JSON rows, and saveCell() writes one inline cell.
  * forIndex() binds an entity index. availablePlugins() and availableSettings() list what this
  * table accepts. plugins() from the Index, or from this adapter when the Index returns null,
- * turns filters, columns, and export on or off. settings() overrides paging. Unknown names and
- * keys are ignored.
+ * turns filters, columns, and export on or off. settings() overrides paging, scroll, and compact.
+ * Unknown names and keys are ignored.
  */
 class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
@@ -79,9 +79,11 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      *
      * paging places the page buttons. bottom is the default, at the right of the row under the
      * table. top moves them to the row just above the table. both keeps the lower ones and adds
-     * the upper ones. Vertical scrolling hides the buttons either way.
+     * the upper ones. Vertical scrolling hides the buttons either way. scroll turns that vertical
+     * scroller on. compact tightens the cells. Both default to false, and only a boolean replaces
+     * that default. The page views read an explicit scroll or compact variable before these values.
      *
-     * @return array<string, array{default: string, values: list<string>}> Setting name, its default, and the accepted values.
+     * @return array<string, array{default: string|bool, values: list<string>|list<bool>}> Setting name, its default, and the accepted values.
      */
     public static function availableSettings(): array
     {
@@ -89,6 +91,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'paging' => [
                 'default' => 'bottom',
                 'values' => self::PAGING_PLACES,
+            ],
+            'scroll' => [
+                'default' => false,
+                'values' => [false, true],
+            ],
+            'compact' => [
+                'default' => false,
+                'values' => [false, true],
             ],
         ];
     }
@@ -439,7 +449,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         foreach (self::availableSettings() as $name => $setting) {
             $value = $settings[$name] ?? null;
 
-            if (is_string($value) && in_array($value, $setting['values'], true)) {
+            if (in_array($value, $setting['values'], true)) {
                 $accepted[$name] = $value;
             }
         }
@@ -458,6 +468,20 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $paging = $this->appliedSettings['paging'] ?? self::availableSettings()['paging']['default'];
 
         return is_string($paging) ? $paging : self::availableSettings()['paging']['default'];
+    }
+
+    /**
+     * Return one boolean setting after the recognized overrides are applied.
+     *
+     * @param  string  $name  A key of availableSettings() whose accepted values are booleans.
+     * @return bool True only when the resolved value is true. An omitted or rejected key uses the setting default.
+     */
+    private function booleanSetting(string $name): bool
+    {
+        $this->resolveSettings();
+        $value = $this->appliedSettings[$name] ?? self::availableSettings()[$name]['default'];
+
+        return $value === true;
     }
 
     /**
@@ -536,11 +560,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * entity header replaces createUrl with null. Editors are resolved only when inlineUrl is set, and
      * that URL is cleared when an index is bound and no editor resolves. Filters are limited to names
      * that also appear in the columns, and are empty when the filters plugin is off. colvis follows
-     * the columns plugin. paging is bottom, top, or both. editorAssets() runs only while an inline
-     * URL remains, and that call resolves the editors again.
+     * the columns plugin. paging is bottom, top, or both. settings carries scroll and compact for
+     * the page views, which prefer an explicit view variable of the same name. editorAssets() runs
+     * only while an inline URL remains, and that call resolves the editors again.
      *
      * @param  Context  $context  Title, operation URLs, and header actions for this list.
-     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
+     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, settings: array{scroll: bool, compact: bool}, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
      */
     public function table(Context $context): array
     {
@@ -580,6 +605,10 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'export' => $this->exports(),
             'colvis' => $this->pluginEnabled('columns'),
             'paging' => $this->paging(),
+            'settings' => [
+                'scroll' => $this->booleanSetting('scroll'),
+                'compact' => $this->booleanSetting('compact'),
+            ],
             'headerActions' => $this->pageHeader($context),
             'createUrl' => $headerReplacesCreate ? null : $context->createUrl,
             'showUrl' => $context->showUrl,

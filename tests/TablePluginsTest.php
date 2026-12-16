@@ -13,6 +13,7 @@ use Chikara\Tests\Fixtures\TablePlugins\NoteDefinition;
 use Chikara\Tests\Fixtures\TablePlugins\NoteIndex;
 use Chikara\Tests\Fixtures\TablePlugins\NoteTable;
 use Chikara\Tests\Fixtures\TablePlugins\PagingTable;
+use Chikara\Tests\Fixtures\TablePlugins\ScrollTable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\Request;
@@ -71,7 +72,10 @@ class TablePluginsTest extends TestCase
         $this->assertTrue($table['export']);
         $this->assertTrue($table['colvis']);
         $this->assertSame('bottom', $table['paging']);
+        $this->assertSame(['scroll' => false, 'compact' => false], $table['settings']);
         $this->assertStringContainsString('data-chikara-export="1"', $table['html']);
+        $this->assertStringNotContainsString('data-chikara-scroll="1"', $table['html']);
+        $this->assertStringNotContainsString('data-chikara-compact="1"', $table['html']);
         $this->assertStringNotContainsString('data-chikara-colvis="0"', $table['html']);
         $this->assertStringContainsString('data-chikara-paging="bottom"', $table['html']);
     }
@@ -194,6 +198,99 @@ class TablePluginsTest extends TestCase
         $table->forIndex(new NoteIndex(new NoteDefinition));
 
         $this->assertSame('both', $this->presented($table)['paging']);
+    }
+
+    public function test_scroll_and_compact_settings_mark_the_table(): void
+    {
+        NoteIndex::$plugins = null;
+        NoteIndex::$settings = [
+            'scroll' => true,
+            'compact' => true,
+        ];
+        $table = new NoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+
+        $presented = $this->presented($table);
+
+        $this->assertSame(['scroll' => true, 'compact' => true], $presented['settings']);
+        $this->assertStringContainsString('data-chikara-scroll="1"', $presented['html']);
+        $this->assertStringContainsString('data-chikara-compact="1"', $presented['html']);
+    }
+
+    public function test_a_rejected_scroll_or_compact_value_leaves_the_table_paged(): void
+    {
+        NoteIndex::$plugins = null;
+        NoteIndex::$settings = [
+            'scroll' => 1,
+            'compact' => 'true',
+        ];
+        $table = new NoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+
+        $presented = $this->presented($table);
+
+        $this->assertSame(['scroll' => false, 'compact' => false], $presented['settings']);
+        $this->assertStringNotContainsString('data-chikara-scroll="1"', $presented['html']);
+        $this->assertStringNotContainsString('data-chikara-compact="1"', $presented['html']);
+    }
+
+    public function test_view_options_hide_scroll_and_compact_when_settings_turn_them_on(): void
+    {
+        NoteIndex::$plugins = null;
+        NoteIndex::$settings = [
+            'scroll' => true,
+            'compact' => true,
+        ];
+        $table = new NoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $context = new Context('Note', null, null, null, null, '/rows', null);
+
+        $html = $table->page($context)->with([
+            'scroll' => false,
+            'compact' => false,
+        ])->render();
+
+        $this->assertStringNotContainsString('data-chikara-scroll="1"', $html);
+        $this->assertStringNotContainsString('data-chikara-compact="1"', $html);
+    }
+
+    public function test_view_options_show_scroll_and_compact_when_settings_leave_them_off(): void
+    {
+        NoteIndex::$plugins = null;
+        NoteIndex::$settings = [];
+        $table = new NoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $context = new Context('Note', null, null, null, null, '/rows', null);
+
+        $html = $table->page($context)->with([
+            'scroll' => true,
+            'compact' => true,
+        ])->render();
+
+        $this->assertStringContainsString('data-chikara-scroll="1"', $html);
+        $this->assertStringContainsString('data-chikara-compact="1"', $html);
+    }
+
+    public function test_index_scroll_and_compact_override_the_adapter_settings(): void
+    {
+        NoteIndex::$plugins = null;
+        NoteIndex::$settings = [];
+        $table = new ScrollTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+
+        $this->assertSame(['scroll' => true, 'compact' => false], $this->presented($table)['settings']);
+
+        NoteIndex::$settings = [
+            'scroll' => false,
+            'compact' => true,
+        ];
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+
+        $presented = $this->presented($table);
+
+        $this->assertSame(['scroll' => false, 'compact' => true], $presented['settings']);
+        $this->assertStringNotContainsString('data-chikara-scroll="1"', $presented['html']);
+        $this->assertStringContainsString('data-chikara-compact="1"', $presented['html']);
     }
 
     public function test_an_index_plugin_list_replaces_the_adapter_list(): void
@@ -470,5 +567,16 @@ class PagingTable extends NoteTable
     public function settings(): array
     {
         return ['paging' => 'top'];
+    }
+}
+
+class ScrollTable extends NoteTable
+{
+    public function settings(): array
+    {
+        return [
+            'scroll' => true,
+            'compact' => false,
+        ];
     }
 }

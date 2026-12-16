@@ -7,6 +7,7 @@ use Chikara\Attachments\AttachmentOutcome;
 use Chikara\Attachments\AttachmentRecord;
 use Chikara\Attachments\AttachmentReference;
 use Chikara\Attachments\AttachmentScheme;
+use Chikara\Attachments\AttachmentThumbnail;
 use Chikara\Attachments\DraftStore;
 use Chikara\Chikara;
 use Chikara\Entities\EntityBlueprint;
@@ -135,6 +136,17 @@ class AttachmentTransferTest extends TestCase
         $this->assertError($response);
         $this->assertSame('struttura non valida', $response->json('message'));
         $this->assertFalse(app(DraftStore::class)->hasDirectory($draft));
+    }
+
+    public function test_a_process_that_rewrites_the_file_stores_the_new_mime_and_extension(): void
+    {
+        NoteSheets::$rewrite = $this->png();
+        $draft = $this->open();
+
+        $body = $this->assertOkEntry($this->upload($draft, 'photo.txt', 'hello'));
+
+        $this->assertSame('image/png', $body['file']['mime']);
+        $this->assertSame('photo.png', $body['file']['name']);
     }
 
     public function test_a_declared_size_above_max_bytes_writes_nothing(): void
@@ -608,7 +620,7 @@ class AttachmentTransferTest extends TestCase
     public function test_show_forces_the_flags_off_and_does_not_open_a_draft(): void
     {
         $note = AttachmentNote::query()->create(['title' => 'Ada']);
-        $png = $this->png();
+        $png = $this->widePng();
         $image = $this->storeRow($note, 'pixel.png', $png, 'image/png');
         $text = $this->storeRow($note, 'note.txt', 'hello');
         $before = Storage::disk('local')->directories('draft');
@@ -644,7 +656,14 @@ class AttachmentTransferTest extends TestCase
         }
 
         $this->assertStringStartsWith('data:image/png;base64,', $byName['pixel.png']['preview']);
-        $this->assertSame($png, base64_decode(substr($byName['pixel.png']['preview'], strlen('data:image/png;base64,')), true));
+        $preview = base64_decode(substr($byName['pixel.png']['preview'], strlen('data:image/png;base64,')), true);
+        $this->assertIsString($preview);
+        $this->assertNotSame($png, $preview);
+        $thumb = imagecreatefromstring($preview);
+        $this->assertNotFalse($thumb);
+        $this->assertSame(AttachmentThumbnail::EDGE, imagesx($thumb));
+        $this->assertLessThanOrEqual(AttachmentThumbnail::EDGE, imagesy($thumb));
+        imagedestroy($thumb);
         $this->assertNull($byName['pixel.png']['icon']);
         $this->assertNull($byName['note.txt']['preview']);
         $this->assertSame('file', $byName['note.txt']['icon']);
@@ -1034,6 +1053,19 @@ class AttachmentTransferTest extends TestCase
         return [$row, $tag];
     }
 
+    private function widePng(): string
+    {
+        $image = imagecreatetruecolor(320, 20);
+        $this->assertNotFalse($image);
+        ob_start();
+        imagepng($image);
+        imagedestroy($image);
+        $bytes = ob_get_clean();
+        $this->assertIsString($bytes);
+
+        return $bytes;
+    }
+
     private function png(): string
     {
         $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', true);
@@ -1049,6 +1081,7 @@ class AttachmentTransferTest extends TestCase
         NoteSheets::$chunk = null;
         NoteSheets::$mime = ['text/plain', 'image/png', 'application/pdf'];
         NoteSheets::$reject = null;
+        NoteSheets::$rewrite = null;
         NoteSheets::$failStored = false;
         NoteSheets::$stored = [];
         NoteSheets::$deleting = [];
@@ -1098,6 +1131,8 @@ class NoteSheets extends EntityAttachment
 
     public static ?string $reject = null;
 
+    public static ?string $rewrite = null;
+
     public static bool $failStored = false;
 
     /** @var list<int> */
@@ -1145,6 +1180,10 @@ class NoteSheets extends EntityAttachment
     {
         if (is_string(self::$reject)) {
             return AttachmentOutcome::reject(self::$reject);
+        }
+
+        if (is_string(self::$rewrite) && file_put_contents($path, self::$rewrite) === false) {
+            return AttachmentOutcome::reject('rewrite');
         }
 
         return parent::process($path);

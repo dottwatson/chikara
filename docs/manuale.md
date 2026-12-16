@@ -108,7 +108,7 @@ La lista e il form non arrivano con l’installazione. Il progetto aggiunge mode
 
 ## Dipendenze
 
-`packages/chikara/composer.json` richiede `php` `^8.3`, `laravel/framework` `^13.0`, `yajra/laravel-datatables-oracle` `^13.0` e `yajra/laravel-datatables-html` `^13.0`. Non ha campo `version` né sezione `suggest`.
+`packages/chikara/composer.json` richiede `php` `^8.3`, `laravel/framework` `^13.0`, `dottwatson/cli-render-md` `^1.0`, `yajra/laravel-datatables-oracle` `^13.0` e `yajra/laravel-datatables-html` `^13.0`. Non ha campo `version` né sezione `suggest`. `chikara:man` usa `cli-render-md` per disegnare il capitolo nel terminale.
 
 `DatatablesAdapter` importa le classi Yajra: il motore predefinito funziona appena si installa il pacchetto. Un’altra classe che implementa solo `Chikara\Http\Lists\Engine` senza `DatatablesAdapter` non usa quei import. Il tetto righe per pagina è `config('chikara.tables.max_length')` (default `100`): vale per l’ajax DataTables e per `StaticAdapter`, indipendentemente dalla config di Yajra nel progetto.
 
@@ -400,6 +400,8 @@ Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`, che implementa 
 | Setting | Default | Valori | Effetto |
 | --- | --- | --- | --- |
 | `paging` | `bottom` | `bottom`, `top`, `both` | `bottom`: paginatore in basso a destra. `top`: sulla riga subito sopra la tabella, a destra; in basso resta il conteggio. `both`: in basso e sulla riga sopra. Lunghezza pagina, bottoni e ricerca restano sulla riga più in alto. Con lo scorrimento verticale i bottoni di pagina restano nascosti: Scroller chiede le righe da solo. |
+| `scroll` | `false` | `true`, `false` | `true`: il corpo scorre in verticale (`data-chikara-scroll="1"`). `false`: si cambia pagina con i bottoni. Un valore che non è booleano si ignora. |
+| `compact` | `false` | `true`, `false` | `true`: celle più strette (`data-chikara-compact="1"`, classi `table-sm` e `chikara-compact`). `false`: padding ordinario e filtro largo almeno 10rem. Un valore che non è booleano si ignora. |
 
 ```php
 public function plugins(): ?array
@@ -730,9 +732,11 @@ Su `{slug}/rows`, `DatatablesAdapter` forza `search.regex` e `columns.*.search.r
 
 Il layout di partenza è `topStart: pageLength` e poi `buttons`, `topEnd: search`, `bottomStart: info`, `bottomEnd: paging`. `Index::settings()` con `paging` a `top` o `both` sposta o raddoppia il paginatore; lunghezza pagina, bottoni e ricerca restano sulla riga più in alto. `pageLength` è il menu «Mostra _MENU_ elementi»: la scelta resta nello stato salvato della tabella.
 
-Senza altre chiamate la lista è classica: si cambia pagina con i bottoni e le colonne scorrono in orizzontale. Se la vista `chikara::entity.index` riceve `scroll` a `true`, il componente tabella mette `data-chikara-scroll="1"`. Il controller dell’indice lo aggiunge sovrascrivendo `index()` e chiamando `->with('scroll', true)` sulla vista di `engine()->page()`. Allora il corpo scorre, `scrollY` parte da `40vh` e poi occupa lo spazio rimasto nella finestra (almeno 240px), `scrollCollapse` è attivo e i bottoni di pagina non compaiono. La paginazione resta accesa, perché Scroller la usa per chiedere le righe al server. Al ricarico la barra torna sulla riga salvata e quel blocco viene ridisegnato sull’altezza definitiva del corpo.
+Senza altre chiamate la lista è classica: si cambia pagina con i bottoni e le colonne scorrono in orizzontale. `scroll` e `compact` si accendono da `Index::settings()`, o da `settings()` sull’adapter quando l’indice non scrive quella chiave. Le viste `chikara::entity.index` e `chikara::embed.listing` leggono prima la variabile di vista omonima, se la pagina l’ha passata, e altrimenti il booleano in `settings` del payload tabella. `->with('scroll', false)` sulla vista di `engine()->page()` copre quindi uno `scroll` a `true` dell’indice. Lo stesso vale per `compact`. `responsive` resta solo variabile di vista.
 
-Lo stesso array può portare `compact` a `true` (`data-chikara-compact="1"`, classi `table-sm` e `chikara-compact`). Il padding delle celle si riduce e il filtro non impone più i 10rem di larghezza minima: la colonna segue titolo, filtro e valore. Con `compact` a `false`, il filtro resta largo almeno 10rem.
+Con `scroll` risolto a `true` il componente tabella mette `data-chikara-scroll="1"`. Il corpo scorre, `scrollY` parte da `40vh` e poi occupa lo spazio rimasto nella finestra (almeno 240px), `scrollCollapse` è attivo e i bottoni di pagina non compaiono. La paginazione resta accesa, perché Scroller la usa per chiedere le righe al server. Al ricarico la barra torna sulla riga salvata e quel blocco viene ridisegnato sull’altezza definitiva del corpo.
+
+Con `compact` risolto a `true` la tabella porta `data-chikara-compact="1"` e le classi `table-sm` e `chikara-compact`. Il padding delle celle si riduce e il filtro non impone più i 10rem di larghezza minima: la colonna segue titolo, filtro e valore. Con `compact` a `false`, il filtro resta largo almeno 10rem.
 
 Con `responsive` a `true` (`data-chikara-responsive="1"`), le colonne che non entrano nella finestra si chiudono: resta il controllo per riaprirle nella riga figlia, e il filtro resta sotto l’intestazione delle colonne ancora visibili. `scrollX` in quel caso è spento. Se la stessa lista chiede anche lo scorrimento, vale il responsive e lo scorrimento resta spento.
 
@@ -1013,7 +1017,7 @@ Risposta sempre stream del file, non JSON. Entrambe le azioni usano `Storage::di
 
 ### `process()`, `stored()`, `deleting()`
 
-`process(string $path)` riceve il percorso assoluto del file temporaneo assemblato. Restituisce `AttachmentOutcome` (`keep` o `reject($message)`), mai `JsonResponse`. Default `AttachmentOutcome::keep()`: il file resta dove si trova; il pacchetto non chiama `getContent()` né `file_get_contents()` sull’allegato. `reject($message)` cancella il temporaneo e non aggiunge voce alla bozza. Uno slot che trasforma il file lo riscrive lui su quel percorso. Mime, `maxBytes` e assemblaggio sono già stati gestiti dall’endpoint prima di `process()`. L’endpoint traduce l’esito in JSON.
+`process(string $path)` riceve il percorso assoluto del file temporaneo assemblato. Restituisce `AttachmentOutcome` (`keep` o `reject($message)`), mai `JsonResponse`. Default `AttachmentOutcome::keep()`: il file resta dove si trova; il pacchetto non chiama `getContent()` né `file_get_contents()` sull’allegato. `reject($message)` cancella il temporaneo e non aggiunge voce alla bozza. Uno slot che trasforma il file lo riscrive lui su quel percorso. Mime, `maxBytes` e assemblaggio sono già stati controllati prima di `process()`. Dopo `keep()`, l’endpoint rimisura il mime sul file: se è cambiato e resta nell’elenco dello slot, il nome salvato prende l’estensione di quel mime (`image/webp` → `.webp`); se il mime nuovo non è ammesso, il temporaneo si cancella e non nasce nessuna voce. L’endpoint traduce l’esito in JSON.
 
 `stored()` è invocato solo dopo insert e copia del file permanente per una voce nuova (`source: draft` promote). Le righe già `stored` aggiornate (meta, position, non removed) non richiamano `stored()`.
 
@@ -1048,7 +1052,7 @@ Force delete o delete senza soft: se il modello è `entity()` di slot registrati
 
 Thumbnail bozza: solo per upload `image/*`, `AttachmentThumbnail::write` sul percorso del temporaneo assemblato (GD legge l’immagine intera dal file; non è stata ottimizzata). PNG accanto al temporaneo, lato lungo massimo 160 px (`AttachmentThumbnail::EDGE`); se GD manca o l’immagine non si legge, upload ok senza thumb e senza `preview` Ajax.
 
-In scheda, preview immagine dal byte del file permanente con mime della riga.
+In scheda e in modifica, la preview di un file già permanente è la stessa miniatura PNG da 160 px, costruita al momento dal file e poi rilasciata. In pagina entra solo quel PNG, non l’originale.
 
 `switchable`: layout scelto in browser, chiave `localStorage` `chikara-attachment-layout:{slot}`.
 
@@ -1170,7 +1174,7 @@ Questi pezzi sono assenti. Una schermata non li simula dentro il proprio control
 - azioni di massa, modal di create e update
 - FixedHeader, pdf
 
-`responsivePriority` su `column()` decide quali colonne restano visibili quando la tabella è `responsive`. La pagina `chikara::entity.index` legge le variabili di vista `scroll`, `responsive` e `compact` (tutte `false` se assenti) e le passa a `<x-chikara.table>`: per attivarle il controller dell’indice sovrascrive `index()` e chiama `->with('responsive', true)` sulla vista restituita da `engine()->page()`, oppure si sovrascrive la vista. Senza `responsive` il numero di priorità non cambia la pagina.
+`responsivePriority` su `column()` decide quali colonne restano visibili quando la tabella è `responsive`. `scroll` e `compact` arrivano da `settings()`; una variabile di vista omonima, se la pagina l’ha passata, vince su quel valore. `responsive` resta una variabile di vista (`false` se assente): per attivarla il controller dell’indice sovrascrive `index()` e chiama `->with('responsive', true)` sulla vista restituita da `engine()->page()`, oppure si sovrascrive la vista. Senza `responsive` il numero di priorità non cambia la pagina.
 
 ## Esempio: note
 

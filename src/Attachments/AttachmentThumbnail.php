@@ -22,6 +22,57 @@ final class AttachmentThumbnail
      */
     public function write(string $source, string $directory, string $basename): ?string
     {
+        $thumb = $this->scale($source);
+
+        if (! $thumb instanceof \GdImage) {
+            return null;
+        }
+
+        $name = $basename.'.thumb.png';
+        $written = imagepng($thumb, $directory.'/'.$name);
+        imagedestroy($thumb);
+
+        return $written ? $name : null;
+    }
+
+    /**
+     * Build the PNG thumbnail bytes of one image.
+     *
+     * The source is read, scaled, and released before the bytes are returned. The result is the
+     * preview, not the original file.
+     *
+     * @param  string  $source  Absolute path of the image.
+     * @return string|null PNG bytes, or null when GD cannot read the image.
+     */
+    public function png(string $source): ?string
+    {
+        $thumb = $this->scale($source);
+
+        if (! $thumb instanceof \GdImage) {
+            return null;
+        }
+
+        ob_start();
+        $written = imagepng($thumb);
+        $bytes = ob_get_clean();
+        imagedestroy($thumb);
+
+        if ($written !== true || ! is_string($bytes) || $bytes === '') {
+            return null;
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * Scale an image so its longest side is at most EDGE.
+     *
+     * The file bytes and the decoded source are released before the thumbnail is returned.
+     *
+     * @param  string  $source  Absolute path of the image.
+     */
+    private function scale(string $source): ?\GdImage
+    {
         if (! function_exists('imagecreatefromstring') || ! function_exists('imagecreatetruecolor') || ! function_exists('imagepng')) {
             return null;
         }
@@ -33,6 +84,7 @@ final class AttachmentThumbnail
         }
 
         $image = @imagecreatefromstring($bytes);
+        unset($bytes);
 
         if ($image === false) {
             return null;
@@ -67,13 +119,9 @@ final class AttachmentThumbnail
         }
 
         imagecopyresampled($thumb, $image, 0, 0, 0, 0, $targetWidth, $targetHeight, $width, $height);
-
-        $name = $basename.'.thumb.png';
-        $written = imagepng($thumb, $directory.'/'.$name);
         imagedestroy($image);
-        imagedestroy($thumb);
 
-        return $written ? $name : null;
+        return $thumb;
     }
 
     /**

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "28e048417ba89396d8bda8be0333b5ec",
+    "content-hash": "09f0b1c5b4967994180a9c27c42e6df3",
     "packages": [
         {
             "name": "brick/math",
@@ -428,6 +428,54 @@
                 }
             ],
             "time": "2026-10-01T06:59:29+00:00"
+        },
+        {
+            "name": "dottwatson/cli-render-md",
+            "version": "v1.0.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/dottwatson/cli-render-md.git",
+                "reference": "5e7e9eec341935e10ce68b8f853ccd969f81214e"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/dottwatson/cli-render-md/zipball/5e7e9eec341935e10ce68b8f853ccd969f81214e",
+                "reference": "5e7e9eec341935e10ce68b8f853ccd969f81214e",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.2"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Dottwatson\\CliRenderMd\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Mirko Temperini"
+                }
+            ],
+            "description": "Render Markdown in the terminal",
+            "homepage": "https://github.com/dottwatson/cli-render-md",
+            "keywords": [
+                "ansi",
+                "cli",
+                "console",
+                "markdown",
+                "php",
+                "terminal"
+            ],
+            "support": {
+                "issues": "https://github.com/dottwatson/cli-render-md/issues",
+                "source": "https://github.com/dottwatson/cli-render-md"
+            },
+            "time": "2026-12-16T11:55:40+00:00"
         },
         {
             "name": "dragonmantank/cron-expression",

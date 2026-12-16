@@ -4,17 +4,16 @@ namespace Chikara\Console;
 
 use Chikara\Docs\Manual;
 use Chikara\Docs\Topic;
+use Dottwatson\CliRenderMd\CliRenderMd;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-
-use function Termwind\parse;
-use function Termwind\renderUsing;
+use Symfony\Component\Console\Output\OutputInterface;
 
 /**
  * Artisan command chikara:man.
  *
- * Opens the manual index and stays in a loop. A topic number shows that topic through Termwind.
+ * Opens the manual index and stays in a loop. A topic number shows that topic through CliRenderMd.
  * The last number searches. Zero exits. An empty search cancels. A search shorter than the manual
  * minimum reports that at least two letters are required. A result number shows that topic and
  * returns to the index prompt.
@@ -162,7 +161,7 @@ class ManCommand extends Command
      * Render one topic body in the terminal.
      *
      * @param  string  $path  Topic path printed above the body.
-     * @param  string  $body  Markdown body passed through TerminalMarkdown and Termwind.
+     * @param  string  $body  Markdown body passed through CliRenderMd.
      */
     private function show(string $path, string $body): void
     {
@@ -170,12 +169,11 @@ class ManCommand extends Command
         $this->line('<fg=gray>docs/'.OutputFormatter::escape($path).'</>');
         $this->newLine();
 
-        renderUsing($this->output);
+        $rendered = (new CliRenderMd([
+            'enabled' => $this->output->isDecorated(),
+        ]))->parseText($body);
 
-        foreach (preg_split("/\R/u", parse((new TerminalMarkdown)->html($body))) ?: [] as $line) {
-            $this->line($line);
-        }
-
+        $this->output->write($rendered, false, OutputInterface::OUTPUT_RAW);
         $this->newLine();
     }
 
