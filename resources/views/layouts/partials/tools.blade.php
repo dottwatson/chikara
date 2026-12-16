@@ -4,7 +4,17 @@
         <option value="{{ $name }}">{{ ucfirst($name) }}</option>
     @endforeach
 </select>
-<button type="button" class="btn btn-sm chikara-tool" data-chikara-theme>{{ __('chikara::chikara.theme') }}</button>
+<div class="chikara-theme" role="group" aria-label="{{ __('chikara::chikara.theme') }}">
+    <button type="button" class="chikara-tool" data-chikara-theme="light" aria-pressed="false" aria-label="{{ __('chikara::chikara.theme_light') }}">
+        <i class="ti ti-sun" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="chikara-tool" data-chikara-theme="dark" aria-pressed="false" aria-label="{{ __('chikara::chikara.theme_dark') }}">
+        <i class="ti ti-moon" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="chikara-tool" data-chikara-theme="system" aria-pressed="false" aria-label="{{ __('chikara::chikara.theme_system') }}">
+        <i class="ti ti-device-desktop" aria-hidden="true"></i>
+    </button>
+</div>
 @php
     $chikaraUserMenuUp = (bool) ($chikaraUserMenuUp ?? false);
     $chikaraUser = auth(\Chikara\Chikara::guardName())->user();

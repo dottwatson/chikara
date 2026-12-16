@@ -83,11 +83,54 @@ document.querySelectorAll('[data-chikara-save]').forEach((group) => {
     });
 });
 
-document.querySelectorAll('[data-chikara-theme]').forEach((button) => {
+const themeModes = ['light', 'dark', 'system'];
+
+function themePreference() {
+    let saved = null;
+
+    try {
+        saved = localStorage.getItem('chikara-theme');
+    } catch {
+        saved = null;
+    }
+
+    if (themeModes.includes(saved)) {
+        return saved;
+    }
+
+    const configured = document.documentElement.dataset.defaultTheme || 'light';
+
+    return themeModes.includes(configured) ? configured : 'system';
+}
+
+function applyTheme(mode) {
+    const resolved = mode === 'light' || mode === 'dark'
+        ? mode
+        : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+    document.documentElement.setAttribute('data-bs-theme', resolved);
+    document.querySelectorAll('button[data-chikara-theme]').forEach((button) => {
+        button.setAttribute('aria-pressed', button.dataset.chikaraTheme === mode ? 'true' : 'false');
+    });
+}
+
+applyTheme(themePreference());
+
+document.querySelectorAll('button[data-chikara-theme]').forEach((button) => {
     button.addEventListener('click', () => {
-        const next = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-bs-theme', next);
-        localStorage.setItem('chikara-theme', next);
+        const mode = button.dataset.chikaraTheme;
+
+        if (!themeModes.includes(mode)) {
+            return;
+        }
+
+        try {
+            localStorage.setItem('chikara-theme', mode);
+        } catch {
+            // The theme still applies when storage is blocked.
+        }
+
+        applyTheme(mode);
     });
 });
 

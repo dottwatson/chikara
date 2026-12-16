@@ -54,9 +54,32 @@
             var storedSkin = localStorage.getItem('chikara-skin');
             window.chikaraApplySkin(storedSkin && map[storedSkin] ? storedSkin : fallback);
 
-            var storedTheme = localStorage.getItem('chikara-theme');
-            var theme = storedTheme || document.documentElement.dataset.defaultTheme || 'light';
-            document.documentElement.setAttribute('data-bs-theme', theme);
+            var themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+            function chikaraThemePreference() {
+                var saved = localStorage.getItem('chikara-theme');
+                if (saved === 'light' || saved === 'dark' || saved === 'system') {
+                    return saved;
+                }
+                var configured = document.documentElement.dataset.defaultTheme || 'light';
+                if (configured === 'light' || configured === 'dark' || configured === 'system') {
+                    return configured;
+                }
+                return 'system';
+            }
+
+            function chikaraApplyStoredTheme() {
+                var mode = chikaraThemePreference();
+                var resolved = mode === 'light' || mode === 'dark' ? mode : (themeMedia.matches ? 'dark' : 'light');
+                document.documentElement.setAttribute('data-bs-theme', resolved);
+            }
+
+            chikaraApplyStoredTheme();
+            themeMedia.addEventListener('change', function () {
+                if (chikaraThemePreference() === 'system') {
+                    document.documentElement.setAttribute('data-bs-theme', themeMedia.matches ? 'dark' : 'light');
+                }
+            });
             if (localStorage.getItem('chikara-sidebar-collapsed') === '1') {
                 document.documentElement.classList.add('chikara-sidebar-collapsed');
             }

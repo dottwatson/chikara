@@ -191,6 +191,32 @@
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
+.chikara-theme {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.15rem;
+}
+
+.chikara-theme .chikara-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border-radius: var(--bs-border-radius);
+    font-size: 1.1rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.chikara-theme .chikara-tool[aria-pressed='true'],
+[data-bs-theme='dark'] .chikara-theme .chikara-tool[aria-pressed='true'] {
+    color: inherit;
+    background: color-mix(in srgb, currentColor 28%, transparent);
+    border-color: currentColor;
+}
+
 .chikara-user-toggle {
     display: inline-flex;
     align-items: center;

@@ -25,6 +25,7 @@ return [
 
     /*
     | Starting theme, when the browser has not chosen one yet.
+    | light, dark, or system. system follows the operating system before the first paint.
     */
     'theme' => 'light',
 
