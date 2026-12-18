@@ -2,6 +2,7 @@
 
 namespace Chikara\Http\Controllers;
 
+use Chikara\Embed\Sign;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\EntityCreate;
 use Chikara\EntityDefinition;
@@ -37,8 +38,15 @@ class RelationController
         abort_unless(is_string($class), 404);
 
         $gate = app(OperationGate::class);
+        $allowed = $gate->allows($class, 'create') || $gate->allows($class, 'edit');
+        $sign = Sign::fromRequest($request);
 
-        abort_unless($gate->allows($class, 'create') || $gate->allows($class, 'edit'), 403);
+        if ($sign instanceof Sign) {
+            $sign->assertScreen($class);
+            $allowed = $allowed || $sign->passesPlus();
+        }
+
+        abort_unless($allowed, 403);
 
         $definition = $class::definition();
 

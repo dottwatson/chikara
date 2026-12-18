@@ -16,10 +16,11 @@ use JsonException;
  * _chikara_embed query value.
  *
  * The token carries the definition class, an optional column list, where clauses, whether row
- * actions are shown, the adapter class, an optional Index context class, and an expiry 24 hours
- * ahead. decrypt() rejects a bad, expired, or inconsistent token with 404. apply() adds each where
- * to the query. Column names are a bare identifier or a relation.column pair. Operators are =, !=,
- * <>, <, >, <=, >=, like, and not like.
+ * actions are shown, the adapter class, an optional Index context class, an optional allow list,
+ * and an expiry 24 hours ahead. decrypt() rejects a bad, expired, or inconsistent token with 404.
+ * A missing allow key is treated as no extra access. A malformed allow key is 404. apply() adds
+ * each where to the query. Column names are a bare identifier or a relation.column pair. Operators
+ * are =, !=, <>, <, >, <=, >=, like, and not like.
  */
 final class Constraint
 {
@@ -37,6 +38,7 @@ final class Constraint
      * @param  bool  $actions  True shows row actions.
      * @param  class-string<Adapter>  $adapter  Adapter that renders the list.
      * @param  class-string<EntityIndex>|null  $context  Index class to bind, or null to use the definition Index. Defaults to null.
+     * @param  array{permissions: list<string>, roles: list<string>}|null  $allow  Extra lists from allow(), or null when allow() was not called. Defaults to null.
      * @return void
      */
     public function __construct(
@@ -46,6 +48,7 @@ final class Constraint
         public bool $actions,
         public string $adapter,
         public ?string $context = null,
+        public ?array $allow = null,
     ) {}
 
     /**
@@ -62,6 +65,7 @@ final class Constraint
             'actions' => $this->actions,
             'adapter' => $this->adapter,
             'context' => $this->context,
+            'allow' => $this->allow,
             'exp' => now()->addHours(24)->getTimestamp(),
         ], JSON_THROW_ON_ERROR);
 
@@ -100,6 +104,7 @@ final class Constraint
         $columns = $payload['columns'] ?? null;
         $wheres = $payload['wheres'] ?? null;
         $context = array_key_exists('context', $payload) ? $payload['context'] : null;
+        $allow = array_key_exists('allow', $payload) ? $payload['allow'] : null;
 
         if (! is_string($definition) || ! is_a($definition, EntityDefinition::class, true)) {
             abort(404);
@@ -120,6 +125,7 @@ final class Constraint
         try {
             $normalized = self::wheres($wheres);
             $names = self::columns($columns);
+            $lists = Allow::fromToken($allow);
         } catch (InvalidArgumentException) {
             abort(404);
         }
@@ -128,7 +134,7 @@ final class Constraint
             abort(404);
         }
 
-        return new self($definition, $names, $normalized, $actions, $adapter, $context);
+        return new self($definition, $names, $normalized, $actions, $adapter, $context, $lists?->payload());
     }
 
     /**

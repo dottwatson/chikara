@@ -3,6 +3,9 @@
 namespace Chikara\Http\Controllers;
 
 use Chikara\Actions\Action;
+use Chikara\Embed\Allow;
+use Chikara\Embed\Constraint;
+use Chikara\Embed\Sign;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screen;
 use Chikara\Http\Lists\Context;
@@ -64,10 +67,19 @@ abstract class EntityController
     /**
      * Abort with 403 unless the Screen allows the operation.
      *
+     * Write operations (store, update, delete, softDelete) also accept a coherent form mark whose
+     * allow lists the current user passes. GET pages ignore that mark and stay on the Screen gate.
+     *
      * @param  string  $operation  Operation name passed to OperationGate, such as "list" or "update".
      */
     protected function authorizeOperation(string $operation): void
     {
+        if (in_array($operation, ['store', 'update', 'delete', 'softDelete'], true)) {
+            abort_unless($this->allowsWrite($operation), 403);
+
+            return;
+        }
+
         abort_unless($this->allows($operation), 403);
     }
 
@@ -91,6 +103,153 @@ abstract class EntityController
     protected function allows(string $operation): bool
     {
         return app(OperationGate::class)->allows($this->screen()::class, $operation);
+    }
+
+    /**
+     * Authorize the rows endpoint.
+     *
+     * Without a listing token, or with a token that carries no allow, the Screen list gate is
+     * required. A token with allow passes when that gate passes or the current user passes allow.
+     * A bad token is 404.
+     *
+     * @param  Request  $request  Rows request that may carry _chikara_embed.
+     */
+    private function authorizeRows(Request $request): void
+    {
+        $token = $this->listingToken($request);
+
+        if ($token === null) {
+            $this->authorizeOperation('list');
+
+            return;
+        }
+
+        $constraint = Constraint::decrypt($token);
+        $definition = $this->screen()::definition();
+
+        if (! is_string($definition) || $constraint->definition !== $definition) {
+            abort(404);
+        }
+
+        if ($constraint->allow === null) {
+            $this->authorizeOperation('list');
+
+            return;
+        }
+
+        $allow = Allow::fromToken($constraint->allow);
+
+        abort_unless($this->allows('list') || ($allow instanceof Allow && $allow->passes()), 403);
+    }
+
+    /**
+     * Authorize an inline cell save.
+     *
+     * Without a listing token the Screen inline gate is required. A token with allow passes when
+     * that gate passes or the current user passes allow. Embed listings still leave inlineUrl null.
+     *
+     * @param  Request  $request  Inline request that may carry _chikara_embed.
+     */
+    private function authorizeInline(Request $request): void
+    {
+        $token = $this->listingToken($request);
+
+        if ($token === null) {
+            $this->authorizeOperation('inline');
+
+            return;
+        }
+
+        $constraint = Constraint::decrypt($token);
+        $definition = $this->screen()::definition();
+
+        if (! is_string($definition) || $constraint->definition !== $definition) {
+            abort(404);
+        }
+
+        if ($constraint->allow === null) {
+            $this->authorizeOperation('inline');
+
+            return;
+        }
+
+        $allow = Allow::fromToken($constraint->allow);
+
+        abort_unless($this->allows('inline') || ($allow instanceof Allow && $allow->passes()), 403);
+    }
+
+    /**
+     * Decide a write operation, honoring a coherent form mark.
+     *
+     * @param  string  $operation  store, update, delete, or softDelete.
+     * @return bool True when the Screen allows the operation, or the mark carries allow that the current user passes.
+     */
+    private function allowsWrite(string $operation): bool
+    {
+        $sign = Sign::fromRequest();
+
+        if (! $sign instanceof Sign) {
+            return $this->allows($operation);
+        }
+
+        $definition = $this->screen()::definition();
+
+        if (! is_string($definition)) {
+            abort(404);
+        }
+
+        $sign->assertFits($definition, $this->signOperation($operation), $this->signId($operation));
+
+        return $this->allows($operation) || $sign->passesPlus();
+    }
+
+    /**
+     * Map a write gate operation to the form-mark operation.
+     *
+     * @param  string  $operation  store, update, delete, or softDelete.
+     * @return string create, update, or delete.
+     */
+    private function signOperation(string $operation): string
+    {
+        return match ($operation) {
+            'store' => 'create',
+            'update' => 'update',
+            default => 'delete',
+        };
+    }
+
+    /**
+     * Record id expected on the form mark for this write.
+     *
+     * @param  string  $operation  store, update, delete, or softDelete.
+     * @return string|null Null for store. The route id otherwise.
+     */
+    private function signId(string $operation): ?string
+    {
+        if ($operation === 'store') {
+            return null;
+        }
+
+        $id = request()->route('id');
+
+        return is_string($id) || is_int($id) ? (string) $id : null;
+    }
+
+    /**
+     * Read the listing token from the query or the body.
+     *
+     * @param  Request  $request  Current request.
+     * @return string|null The token, or null when the field is absent or empty.
+     */
+    private function listingToken(Request $request): ?string
+    {
+        $token = $request->query(Constraint::QUERY);
+
+        if (! is_string($token) || $token === '') {
+            $token = $request->input(Constraint::QUERY);
+        }
+
+        return is_string($token) && $token !== '' ? $token : null;
     }
 
     /**
@@ -146,7 +305,7 @@ abstract class EntityController
      */
     public function rows(Request $request): Responsable
     {
-        $this->authorizeOperation('list');
+        $this->authorizeRows($request);
 
         $listing = $this->engine();
 
@@ -166,7 +325,7 @@ abstract class EntityController
      */
     public function inlineRecord(Request $request, string $id): Responsable
     {
-        $this->authorizeOperation('inline');
+        $this->authorizeInline($request);
 
         $listing = $this->engine();
 

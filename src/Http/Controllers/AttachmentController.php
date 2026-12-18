@@ -7,6 +7,7 @@ use Chikara\Attachments\AttachmentIcon;
 use Chikara\Attachments\AttachmentRecord;
 use Chikara\Attachments\AttachmentThumbnail;
 use Chikara\Attachments\DraftStore;
+use Chikara\Embed\Sign;
 use Chikara\EntityAttachment;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screens;
@@ -878,8 +879,17 @@ class AttachmentController
         }
 
         $operation = $context['operation'] === 'edit' ? 'edit' : 'create';
+        $allowed = app(OperationGate::class)->allowsDefinition($definition, $operation);
+        $sign = Sign::fromRequest();
 
-        if (! app(OperationGate::class)->allowsDefinition($definition, $operation)) {
+        if ($sign instanceof Sign) {
+            $expected = $operation === 'edit' ? 'update' : 'create';
+            $id = $expected === 'create' ? null : (is_string($context['key']) || is_int($context['key']) ? (string) $context['key'] : null);
+            $sign->assertFits($definition, $expected, $id);
+            $allowed = $allowed || $sign->passesPlus();
+        }
+
+        if (! $allowed) {
             return [
                 'message' => __('chikara::chikara.attachment.forbidden'),
                 'status' => 403,

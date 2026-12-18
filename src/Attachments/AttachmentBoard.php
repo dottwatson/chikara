@@ -2,6 +2,7 @@
 
 namespace Chikara\Attachments;
 
+use Chikara\Embed\Sign;
 use Chikara\Entities\ColumnType;
 use Chikara\Entities\Form;
 use Chikara\EntityAttachment;
@@ -274,6 +275,6 @@ final class AttachmentBoard
             return null;
         }
 
-        return route($name, ['draft' => $draft, ...$parameters]);
+        return Sign::attach(route($name, ['draft' => $draft, ...$parameters]));
     }
 }

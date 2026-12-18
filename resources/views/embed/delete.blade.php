@@ -2,6 +2,9 @@
     @csrf
     @method('DELETE')
     <input type="hidden" name="_chikara_fragment" value="1">
+    @if (is_string($embed ?? null) && $embed !== '')
+        <input type="hidden" name="_chikara_embed" value="{{ $embed }}">
+    @endif
     @if (array_key_exists('refresh', $fragment))
         <input type="hidden" name="_chikara_refresh" value="{{ $fragment['refresh'] }}">
     @endif

@@ -22,10 +22,13 @@ use InvalidArgumentException;
  * instance. toHtml() authorizes list, applies the constraint to the adapter, and renders the
  * listing embed. fromToken() restores the same constraint from the encrypted token the rows
  * request carries. A new listing shows the Index columns, shows row actions, adds no where
- * clauses, and uses StaticAdapter.
+ * clauses, uses StaticAdapter, and has no allow(). allow() adds extra permissions or roles that
+ * pass in OR with the Screen list gate. The last allow() replaces the previous one.
  */
 final class Listing implements Htmlable
 {
+    private ?Allow $allow = null;
+
     /** @var list<string> */
     private array $columns = [];
 
@@ -48,8 +51,7 @@ final class Listing implements Htmlable
      * The constructor is private. Columns start empty and unset, where clauses start empty, row
      * actions start enabled, no Index context is bound, and the adapter is StaticAdapter.
      *
-     * @param class-string<EntityDefinition> $definition Definition class the list resolves from the container.
-     *
+     * @param  class-string<EntityDefinition>  $definition  Definition class the list resolves from the container.
      * @return void
      */
     private function __construct(private string $definition) {}
@@ -57,8 +59,7 @@ final class Listing implements Htmlable
     /**
      * Start a listing for one definition class.
      *
-     * @param class-string<EntityDefinition> $definition Class name. Throws InvalidArgumentException when it is not EntityDefinition or a subclass.
-     *
+     * @param  class-string<EntityDefinition>  $definition  Class name. Throws InvalidArgumentException when it is not EntityDefinition or a subclass.
      * @return self The new listing.
      */
     public static function of(string $definition): self
@@ -74,11 +75,10 @@ final class Listing implements Htmlable
      * Restore a listing from an encrypted embed token.
      *
      * Constraint::decrypt() aborts with 404 when the token is rejected. The adapter, row-action flag,
-     * where clauses, and Index context are copied from the constraint. When the constraint's column
-     * list is not null, those columns are stored and the column limit is marked set.
+     * where clauses, Index context, and allow lists are copied from the constraint. When the
+     * constraint's column list is not null, those columns are stored and the column limit is marked set.
      *
-     * @param string $token Encrypted constraint, normally the _chikara_embed query value.
-     *
+     * @param  string  $token  Encrypted constraint, normally the _chikara_embed query value.
      * @return self The restored listing.
      */
     public static function fromToken(string $token): self
@@ -89,6 +89,7 @@ final class Listing implements Htmlable
         $listing->actions = $constraint->actions;
         $listing->wheres = $constraint->wheres;
         $listing->contextClass = $constraint->context;
+        $listing->allow = Allow::fromToken($constraint->allow);
 
         if ($constraint->columns !== null) {
             $listing->columns = $constraint->columns;
@@ -99,13 +100,30 @@ final class Listing implements Htmlable
     }
 
     /**
+     * Accept extra permissions or roles in addition to the Screen list gate.
+     *
+     * The last call replaces the previous lists. A string becomes a one-item list. Permissions
+     * are OR, roles are OR, and the two sides together are OR. allow() without a usable name
+     * throws InvalidArgumentException. Names are not checked against the permission store.
+     *
+     * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
+     * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
+     * @return self This listing.
+     */
+    public function allow(string|array|null $permissions = null, string|array|null $roles = null): static
+    {
+        $this->allow = Allow::declare($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
      * Bind an Index class that belongs to this definition.
      *
      * The class is resolved with this definition so the ownership check can read it. The resolved
      * object must be an EntityIndex whose definition class is this listing's definition.
      *
-     * @param class-string<EntityIndex> $class Index class. Throws InvalidArgumentException when the class does not exist, is not a subclass of EntityIndex, or belongs to another definition.
-     *
+     * @param  class-string<EntityIndex>  $class  Index class. Throws InvalidArgumentException when the class does not exist, is not a subclass of EntityIndex, or belongs to another definition.
      * @return self This listing.
      */
     public function context(string $class): self
@@ -136,8 +154,7 @@ final class Listing implements Htmlable
      * An empty argument list throws InvalidArgumentException, as does a name
      * Constraint::assertColumn() rejects.
      *
-     * @param string ...$names Column names, in display order. At least one is required.
-     *
+     * @param  string  ...$names  Column names, in display order. At least one is required.
      * @return self This listing.
      */
     public function columns(string ...$names): self
@@ -164,10 +181,9 @@ final class Listing implements Htmlable
      * Constraint::wheres(), which throws InvalidArgumentException for an incomplete clause, an unsafe
      * column, or an operator other than =, !=, <>, <, >, <=, >=, like, and not like.
      *
-     * @param string $column Column name checked by the constraint normalizer.
-     * @param mixed $operator Comparison operator, or the value when only two arguments are passed.
-     * @param mixed $value Compared value. Defaults to null, which is the value only when the caller passes the third argument.
-     *
+     * @param  string  $column  Column name checked by the constraint normalizer.
+     * @param  mixed  $operator  Comparison operator, or the value when only two arguments are passed.
+     * @param  mixed  $value  Compared value. Defaults to null, which is the value only when the caller passes the third argument.
      * @return self This listing.
      */
     public function where(string $column, mixed $operator, mixed $value = null): self
@@ -192,8 +208,7 @@ final class Listing implements Htmlable
     /**
      * Turn row action links on or off.
      *
-     * @param bool $enabled True shows the show, edit, and destroy links when those operations are allowed. False omits them. Defaults to true.
-     *
+     * @param  bool  $enabled  True shows the show, edit, and destroy links when those operations are allowed. False omits them. Defaults to true.
      * @return self This listing.
      */
     public function actions(bool $enabled = true): self
@@ -206,8 +221,7 @@ final class Listing implements Htmlable
     /**
      * Select the adapter class that renders the list.
      *
-     * @param class-string<Adapter> $class Adapter class or subclass. Throws InvalidArgumentException when it is not an Adapter.
-     *
+     * @param  class-string<Adapter>  $class  Adapter class or subclass. Throws InvalidArgumentException when it is not an Adapter.
      * @return self This listing.
      */
     public function adapter(string $class): self
@@ -232,11 +246,11 @@ final class Listing implements Htmlable
      * enabled and the gate and route allow them. The rows URL is set only when the adapter implements
      * ServesRows. The view receives the token, the adapter class, and the adapter's table payload.
      *
-     * @return string HTML from chikara::embed.listing. OperationGate aborts with 403 when list is refused. A rows URL whose route is missing throws InvalidArgumentException.
+     * @return string HTML from chikara::embed.listing. Without allow(), OperationGate aborts with 403 when list is refused. With allow(), the list gate or the extra lists must pass. A rows URL whose route is missing throws InvalidArgumentException.
      */
     public function toHtml(): string
     {
-        app(OperationGate::class)->authorizeDefinition($this->definition, 'list');
+        $this->authorizeList();
 
         $definition = $this->definition();
         $adapter = Adapter::open($definition, $this->adapterClass);
@@ -266,6 +280,7 @@ final class Listing implements Htmlable
             actions: $this->actions,
             adapter: $this->adapterClass,
             context: $this->contextClass,
+            allow: $this->allow?->payload(),
         );
         $token = $constraint->token();
         $context = new Context(
@@ -296,6 +311,22 @@ final class Listing implements Htmlable
     }
 
     /**
+     * Abort with 403 unless the Screen list gate passes, or allow() was called and the current user passes it.
+     */
+    private function authorizeList(): void
+    {
+        $gate = app(OperationGate::class);
+
+        if ($this->allow === null) {
+            $gate->authorizeDefinition($this->definition, 'list');
+
+            return;
+        }
+
+        abort_unless($gate->allowsDefinition($this->definition, 'list') || $this->allow->passes(), 403);
+    }
+
+    /**
      * Resolve the stored definition class from the container.
      *
      * @return EntityDefinition The container instance of the definition class.
@@ -310,11 +341,10 @@ final class Listing implements Htmlable
     /**
      * Return one operation URL when the gate allows it and the route exists.
      *
-     * @param EntityDefinition $definition Definition whose slug builds the route name.
-     * @param string $action Route suffix passed to namedUrl(), such as show or edit.
-     * @param string $operation Gate operation passed to allowsDefinition(), such as show or edit.
-     * @param bool $id True asks for the URL with the __ID__ placeholder. False asks for the URL with no parameters.
-     *
+     * @param  EntityDefinition  $definition  Definition whose slug builds the route name.
+     * @param  string  $action  Route suffix passed to namedUrl(), such as show or edit.
+     * @param  string  $operation  Gate operation passed to allowsDefinition(), such as show or edit.
+     * @param  bool  $id  True asks for the URL with the __ID__ placeholder. False asks for the URL with no parameters.
      * @return string|null The URL, or null when the gate refuses the operation or the route is not registered.
      */
     private function operationUrl(EntityDefinition $definition, string $action, string $operation, bool $id): ?string
@@ -333,8 +363,7 @@ final class Listing implements Htmlable
      * returned if it exists. If that route is missing, or soft delete is not allowed, the delete route
      * is returned when the gate allows delete. Otherwise the result is null.
      *
-     * @param EntityDefinition $definition Definition whose soft-delete flag and slug are read.
-     *
+     * @param  EntityDefinition  $definition  Definition whose soft-delete flag and slug are read.
      * @return string|null The URL with the __ID__ placeholder, or null when no destroy route is allowed and registered.
      */
     private function destroyUrl(EntityDefinition $definition): ?string
@@ -359,10 +388,9 @@ final class Listing implements Htmlable
      *
      * The route name is chikara.{slug}.{action}. A missing route returns null instead of throwing.
      *
-     * @param EntityDefinition $definition Definition whose slug is the middle of the route name.
-     * @param string $action Route suffix, such as show, edit, delete, or soft-delete.
-     * @param bool $id True generates the route with the id placeholder __ID__. False generates it with no parameters.
-     *
+     * @param  EntityDefinition  $definition  Definition whose slug is the middle of the route name.
+     * @param  string  $action  Route suffix, such as show, edit, delete, or soft-delete.
+     * @param  bool  $id  True generates the route with the id placeholder __ID__. False generates it with no parameters.
      * @return string|null The URL, or null when the router does not have the name.
      */
     private function namedUrl(EntityDefinition $definition, string $action, bool $id): ?string
@@ -379,9 +407,8 @@ final class Listing implements Htmlable
     /**
      * Build the rows route URL that carries this listing's token.
      *
-     * @param EntityDefinition $definition Definition whose slug names the rows route.
-     * @param string $token Encrypted constraint placed in the _chikara_embed query parameter.
-     *
+     * @param  EntityDefinition  $definition  Definition whose slug names the rows route.
+     * @param  string  $token  Encrypted constraint placed in the _chikara_embed query parameter.
      * @return string The rows URL. Throws InvalidArgumentException when the rows route is not registered.
      */
     private function rowsUrl(EntityDefinition $definition, string $token): string
@@ -398,8 +425,7 @@ final class Listing implements Htmlable
     /**
      * Return the plural label of the screen registered for this definition.
      *
-     * @param EntityDefinition $definition Definition whose class is looked up in the screen map.
-     *
+     * @param  EntityDefinition  $definition  Definition whose class is looked up in the screen map.
      * @return string The screen plural, or an empty string when no screen is registered.
      */
     private function title(EntityDefinition $definition): string
@@ -412,8 +438,7 @@ final class Listing implements Htmlable
     /**
      * Return the definition slug used in route names.
      *
-     * @param EntityDefinition $definition Definition asked for its slug.
-     *
+     * @param  EntityDefinition  $definition  Definition asked for its slug.
      * @return string The slug.
      */
     private function slug(EntityDefinition $definition): string

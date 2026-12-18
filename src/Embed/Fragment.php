@@ -101,6 +101,14 @@ final class Fragment
             default => Form::delete($definition::class, (string) $id),
         };
 
+        $sign = Sign::fromRequest($request);
+
+        if ($sign instanceof Sign) {
+            $expected = $operation === 'create' ? 'create' : ($operation === 'update' ? 'update' : 'delete');
+            $sign->assertFits($definition::class, $expected, $operation === 'create' ? null : (string) $id);
+            $form->restoreAllow($sign->allow);
+        }
+
         if ($request->exists(self::REFRESH_FIELD)) {
             $form = $form->refresh((string) $request->input(self::REFRESH_FIELD));
         }

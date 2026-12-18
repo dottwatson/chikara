@@ -1,4 +1,4 @@
-@props(['form', 'cancelUrl' => null, 'fragment' => null])
+@props(['form', 'cancelUrl' => null, 'fragment' => null, 'embed' => null])
 
 @php
     $formId = $attributes->get('id');
@@ -8,6 +8,9 @@
     @csrf
     @if (is_string($form->attachmentDraft) && $form->attachmentDraft !== '')
         <input type="hidden" name="attachment_draft" value="{{ $form->attachmentDraft }}">
+    @endif
+    @if (is_string($embed) && $embed !== '')
+        <input type="hidden" name="_chikara_embed" value="{{ $embed }}">
     @endif
     @if (is_array($fragment))
         <input type="hidden" name="_chikara_fragment" value="1">
