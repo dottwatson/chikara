@@ -21,8 +21,12 @@
             </div>
         @endunless
         <ul class="chikara-sidebar-menu">
-            @foreach (\Chikara\Chikara::sidebarItems() as $item)
-                @if ($item->visible())
+            @foreach (\Chikara\Menu\MenuItem::present(\Chikara\Chikara::sidebarItems()) as $item)
+                @if ($item->isDivider())
+                    <li class="chikara-sidebar-divider" role="presentation">
+                        @include('chikara::layouts.partials.menu-divider', ['item' => $item, 'dropdown' => false])
+                    </li>
+                @else
                     <li class="chikara-sidebar-item">
                         @if ($item->children !== [])
                             <button
@@ -44,9 +48,11 @@
                                 <i class="ti ti-chevron-down chikara-sidebar-caret" aria-hidden="true"></i>
                             </button>
                             <ul class="chikara-sidebar-children collapse {{ $item->branchCurrent() ? 'show' : '' }}" id="chikara-side-{{ $loop->index }}">
-                                @foreach ($item->children as $child)
-                                    @if ($child->visible())
-                                        <li>
+                                @foreach (\Chikara\Menu\MenuItem::present($item->children) as $child)
+                                    <li @class(['chikara-sidebar-divider' => $child->isDivider()]) @if ($child->isDivider()) role="presentation" @endif>
+                                        @if ($child->isDivider())
+                                            @include('chikara::layouts.partials.menu-divider', ['item' => $child, 'dropdown' => false])
+                                        @else
                                             <a class="chikara-sidebar-link {{ $child->current() ? 'active' : '' }}" href="{{ $child->url() }}" @if ($child->current()) aria-current="page" @endif>
                                                 <span class="chikara-nav-icon" aria-hidden="true">
                                                     @if ($icon = $child->iconClass())
@@ -55,8 +61,8 @@
                                                 </span>
                                                 <span class="chikara-sidebar-label">{{ $child->label }}</span>
                                             </a>
-                                        </li>
-                                    @endif
+                                        @endif
+                                    </li>
                                 @endforeach
                             </ul>
                         @else
@@ -77,17 +83,19 @@
                             @else
                                 <div class="chikara-sidebar-flyout-title">{{ $item->label }}</div>
                                 <ul class="chikara-sidebar-children">
-                                    @foreach ($item->children as $child)
-                                        @if ($child->visible())
-                                            <li>
+                                    @foreach (\Chikara\Menu\MenuItem::present($item->children) as $child)
+                                        <li @class(['chikara-sidebar-divider' => $child->isDivider()]) @if ($child->isDivider()) role="presentation" @endif>
+                                            @if ($child->isDivider())
+                                                @include('chikara::layouts.partials.menu-divider', ['item' => $child, 'dropdown' => false])
+                                            @else
                                                 <a class="chikara-sidebar-link {{ $child->current() ? 'active' : '' }}" href="{{ $child->url() }}" @if ($child->current()) aria-current="page" @endif>
                                                     @if ($icon = $child->iconClass())
                                                         <i class="{{ $icon }} chikara-nav-icon" aria-hidden="true"></i>
                                                     @endif
                                                     <span>{{ $child->label }}</span>
                                                 </a>
-                                            </li>
-                                        @endif
+                                            @endif
+                                        </li>
                                     @endforeach
                                 </ul>
                             @endif

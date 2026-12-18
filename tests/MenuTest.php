@@ -107,6 +107,32 @@ class MenuTest extends TestCase
     }
 
     #[Test]
+    public function test_a_divider_stays_between_links_on_a_bar_and_inside_a_group(): void
+    {
+        Chikara::menu(function (Menu $menu): void {
+            $menu->divider('Prima', 'sidebar');
+            $menu->link('Pannello', '/pannello')->position('sidebar');
+            $menu->divider(null, 'sidebar');
+            $menu->group('Fornitori')->position('sidebar')
+                ->link('Elenco', '/elenco')
+                ->divider()
+                ->link('Bacheca', '/bacheca');
+        });
+
+        $shown = MenuItem::present(Chikara::sidebarItems());
+
+        $this->assertSame(['Pannello', '', 'Fornitori'], array_map(
+            fn (MenuItem $item): string => $item->label,
+            $shown,
+        ));
+        $this->assertTrue($shown[1]->isDivider());
+        $this->assertSame(['Elenco', '', 'Bacheca'], array_map(
+            fn (MenuItem $item): string => $item->label,
+            MenuItem::present($shown[2]->children),
+        ));
+    }
+
+    #[Test]
     public function test_flush_clears_the_menu(): void
     {
         Chikara::menu(function (Menu $menu): void {

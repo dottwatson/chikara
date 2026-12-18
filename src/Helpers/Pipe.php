@@ -3,8 +3,8 @@
 namespace Chikara\Helpers;
 
 use Closure;
-use Illuminate\Pipeline\Pipeline;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Pipeline;
 use ReflectionFunction;
 use Throwable;
 

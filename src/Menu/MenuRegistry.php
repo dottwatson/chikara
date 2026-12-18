@@ -10,9 +10,9 @@ use InvalidArgumentException;
  *
  * flush() drops every placement and clears the menu name recorded on each item. group() reuses a
  * group with the same label on the same bar. link() and external() add a top-level item that starts
- * on the top bar at order 0. topbarItems() and sidebarItems() return items whose placement is that
- * bar or "both", sorted by order and then by registration sequence. Children of each item are
- * sorted the same way.
+ * on the top bar at order 0. divider() adds a rule or a section title on one bar, also at order 0.
+ * topbarItems() and sidebarItems() return items whose placement is that bar or "both", sorted by
+ * order and then by registration sequence. Children of each item are sorted the same way.
  */
 final class MenuRegistry
 {
@@ -90,6 +90,17 @@ final class MenuRegistry
         }
 
         return $this->entry($label, $url);
+    }
+
+    /**
+     * Add a divider on one bar at order 0.
+     *
+     * @param  string|null  $caption  Section title, or null for a rule with no text. An empty string throws InvalidArgumentException from MenuItem::divider().
+     * @param  string  $position  "topbar", "sidebar", or "both". Any other value throws InvalidArgumentException.
+     */
+    public function divider(?string $caption, string $position): void
+    {
+        $this->place(MenuItem::divider($caption), MenuLink::named($position), 0);
     }
 
     /**

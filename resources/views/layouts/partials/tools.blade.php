@@ -1,3 +1,8 @@
+@if (\Chikara\Chikara::aiEnabled())
+    <button type="button" class="chikara-tool chikara-ai-open" data-bs-toggle="offcanvas" data-bs-target="#chikara-ai" aria-controls="chikara-ai" aria-label="{{ __('chikara::chikara.assistant.open') }}">
+        <i class="ti ti-sparkles" aria-hidden="true"></i>
+    </button>
+@endif
 <label class="visually-hidden" for="chikara-skin-choice">{{ __('chikara::chikara.skin') }}</label>
 <select id="chikara-skin-choice" class="chikara-skin-choice" data-chikara-skin>
     @foreach (\Chikara\Support\Skin::choices() as $name)

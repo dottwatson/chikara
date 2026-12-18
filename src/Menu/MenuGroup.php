@@ -2,10 +2,8 @@
 
 namespace Chikara\Menu;
 
-use Chikara\Chikara;
 use Chikara\Http\Entities\EntityScreen;
 use Closure;
-use Illuminate\Contracts\Auth\Authenticatable;
 use InvalidArgumentException;
 
 /**
@@ -14,8 +12,9 @@ use InvalidArgumentException;
  * icon(), position(), and order() change the group itself and return the group. permission() and
  * roles() constrain the group. list() and create() add a child whose URL is the Screen route and
  * whose visibility is canList() or canCreate() for the guard user, plus an optional permission and
- * role list. link() adds a child with a plain URL. Child order uses the given number, and children
- * that share it keep the order they were added.
+ * role list. link() adds a child with a plain URL. divider() adds a rule or a section title among
+ * the children. Child order uses the given number, and children that share it keep the order they
+ * were added. A divider uses the next child sequence and order 0.
  */
 final class MenuGroup
 {
@@ -157,6 +156,25 @@ final class MenuGroup
     }
 
     /**
+     * Add a divider among the children.
+     *
+     * Null is a plain rule. A string is the section title. An empty string throws InvalidArgumentException.
+     * The divider does not keep the group visible on its own.
+     *
+     * @param  string|null  $caption  Section title, or null for a rule with no text.
+     * @return self This group.
+     */
+    public function divider(?string $caption = null): self
+    {
+        $child = MenuItem::divider($caption);
+        $child->order = 0;
+        $child->sequence = $this->childSequence++;
+        $this->item->children[] = $child;
+
+        return $this;
+    }
+
+    /**
      * Add a child bound to one Screen route and one can*() check.
      *
      * @param  class-string<EntityScreen>  $screen  Screen class. A class that is not an EntityScreen throws.
@@ -176,16 +194,7 @@ final class MenuGroup
         }
 
         $child = MenuItem::make($label, fn () => route('chikara.'.$screen::slug().'.'.$route));
-        $child->when(function () use ($screen, $ability, $roles): bool {
-            $user = auth()->guard(Chikara::guardName())->user();
-            $authenticatable = $user instanceof Authenticatable ? $user : null;
-
-            if (! app($screen)->{$ability}($authenticatable)) {
-                return false;
-            }
-
-            return MenuAccess::anyRole($roles);
-        });
+        $child->when(fn (): bool => MenuAccess::allowsScreen($screen, $ability, $roles));
         $this->restrict($child, $permission, []);
         $this->decorate($child, $icon, $order);
         $this->item->children[] = $child;

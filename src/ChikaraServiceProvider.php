@@ -2,6 +2,7 @@
 
 namespace Chikara;
 
+use Chikara\Ai\GeneratedFile;
 use Chikara\Attachments\AttachmentLifecycle;
 use Chikara\Console\DoctorCommand;
 use Chikara\Console\EmbedCommand;
@@ -62,6 +63,22 @@ class ChikaraServiceProvider extends ServiceProvider
 
         $this->mergeConfigFrom(__DIR__.'/../config/chikara.php', 'chikara');
         $this->app->singleton(Manual::class, fn (): Manual => Manual::package());
+
+        $this->app->booted(function (): void {
+            $disk = 'filesystems.disks.'.GeneratedFile::DISK;
+
+            if (config($disk) !== null) {
+                return;
+            }
+
+            config([
+                $disk => [
+                    'driver' => 'local',
+                    'root' => storage_path('app/private/chikara-ai'),
+                    'throw' => true,
+                ],
+            ]);
+        });
     }
 
     /**

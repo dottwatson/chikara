@@ -2,6 +2,7 @@
 
 namespace Chikara\Menu;
 
+use Chikara\Http\Entities\EntityScreen;
 use InvalidArgumentException;
 
 /**
@@ -11,7 +12,11 @@ use InvalidArgumentException;
  * to the current registry. Two groups with the same label on the same bar share one entry: the
  * first supplies the icon, the permission, and the roles, and every element adds its children in
  * the order they appear. A screen child calls canList() for action index and canCreate() for action create.
- * permission and roles are required in addition to that gate. A link uses route or an http URL.
+ * permission and roles are required in addition to that gate. A link uses route, an http URL, or
+ * screen with action index or create. The screen form is accepted on a top-level entry and on a child.
+ * An entry whose only key is divider is a rule when the value is true, or a section title when the
+ * value is a non-empty string. It may sit at the top level or among children. Any other key, or
+ * any other value, throws InvalidArgumentException.
  */
 final class MenuLoader
 {
@@ -71,6 +76,12 @@ final class MenuLoader
                 throw new InvalidArgumentException('Una voce di menu non è un array.');
             }
 
+            if ($this->isDivider($item)) {
+                $registry->divider($this->caption($item), $bar);
+
+                continue;
+            }
+
             $label = $this->label($item);
             $children = $item['children'] ?? null;
 
@@ -121,6 +132,12 @@ final class MenuLoader
      */
     private function child(MenuGroup $group, array $item): void
     {
+        if ($this->isDivider($item)) {
+            $group->divider($this->caption($item));
+
+            return;
+        }
+
         $label = $this->label($item);
         $screen = $item['screen'] ?? null;
         $route = $item['route'] ?? null;
@@ -176,9 +193,20 @@ final class MenuLoader
      */
     private function link(MenuRegistry $registry, array $item, string $label, string $bar): void
     {
+        $screen = $item['screen'] ?? null;
         $route = $item['route'] ?? null;
         $url = $item['url'] ?? null;
         $addresses = (is_string($route) ? 1 : 0) + (is_string($url) ? 1 : 0);
+
+        if (is_string($screen)) {
+            if ($addresses > 0) {
+                throw new InvalidArgumentException("La voce [{$label}] non può avere una Screen e un indirizzo.");
+            }
+
+            $this->screenLink($registry, $item, $screen, $label, $bar);
+
+            return;
+        }
 
         if ($addresses !== 1) {
             throw new InvalidArgumentException("La voce [{$label}] non ha una destinazione.");
@@ -204,6 +232,49 @@ final class MenuLoader
     }
 
     /**
+     * Add one top-level link that opens a Screen route.
+     *
+     * index calls canList(). create calls canCreate(). permission and roles are required in
+     * addition to that gate. A class that is not an EntityScreen throws InvalidArgumentException.
+     *
+     * @param  MenuRegistry  $registry  Registry that stores the link.
+     * @param  array<string, mixed>  $item  Link definition.
+     * @param  class-string<EntityScreen>  $screen  Screen class.
+     * @param  string  $label  Link label.
+     * @param  string  $bar  "topbar" or "sidebar".
+     */
+    private function screenLink(MenuRegistry $registry, array $item, string $screen, string $label, string $bar): void
+    {
+        if (! is_a($screen, EntityScreen::class, true)) {
+            throw new InvalidArgumentException($screen.' non è una EntityScreen.');
+        }
+
+        $action = $item['action'] ?? null;
+
+        if ($action === 'index') {
+            $ability = 'canList';
+            $route = 'index';
+        } elseif ($action === 'create') {
+            $ability = 'canCreate';
+            $route = 'create';
+        } else {
+            throw new InvalidArgumentException("L'azione di [{$label}] è index o create.");
+        }
+
+        $roles = $this->roles($item, $label);
+        $link = $registry->link($label, fn (): string => route('chikara.'.$screen::slug().'.'.$route));
+        $link->position($bar);
+        $link->when(fn (): bool => MenuAccess::allowsScreen($screen, $ability, $roles));
+        $icon = $this->icon($item, $label);
+
+        if ($icon !== null) {
+            $link->icon($icon);
+        }
+
+        $link->permission($this->permission($item, $label));
+    }
+
+    /**
      * Reject a group that also names a route or a URL.
      *
      * @param  array<string, mixed>  $item  Group definition.
@@ -214,6 +285,47 @@ final class MenuLoader
         if (isset($item['route']) || isset($item['url']) || isset($item['screen'])) {
             throw new InvalidArgumentException("La voce [{$label}] non può avere figli e un indirizzo.");
         }
+    }
+
+    /**
+     * Report whether the entry is a divider.
+     *
+     * @param  array<string, mixed>  $item  Entry that may contain the divider key.
+     * @return bool True when the key is present. The value is checked by caption().
+     */
+    private function isDivider(array $item): bool
+    {
+        return array_key_exists('divider', $item);
+    }
+
+    /**
+     * Read the divider caption.
+     *
+     * The entry may contain only the divider key. true means a plain rule. A non-empty string is
+     * the section title. Any other value, or any other key, throws InvalidArgumentException.
+     *
+     * @param  array<string, mixed>  $item  Divider entry.
+     * @return string|null The trimmed title, or null for a plain rule.
+     */
+    private function caption(array $item): ?string
+    {
+        $extra = array_diff(array_keys($item), ['divider']);
+
+        if ($extra !== []) {
+            throw new InvalidArgumentException('Un divider non ha altre chiavi.');
+        }
+
+        $caption = $item['divider'];
+
+        if ($caption === true) {
+            return null;
+        }
+
+        if (! is_string($caption) || trim($caption) === '') {
+            throw new InvalidArgumentException('Il divider vuole true o un titolo.');
+        }
+
+        return trim($caption);
     }
 
     /**

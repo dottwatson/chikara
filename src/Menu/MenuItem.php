@@ -11,10 +11,14 @@ use InvalidArgumentException;
  *
  * The URL may be a string or a closure evaluated at render time. can() stores a named ability;
  * null means no extra ability. when() stores a callback that must return exactly true or the item
- * is hidden. visible() also hides an item with no URL and no visible child. current() is true when
- * the item URL path equals the current request path. branchCurrent() is true when this item or a
- * visible descendant is current. assign() records which menu name the item belongs to and rejects
- * a second, different name. release() clears that name. children() replaces the child list.
+ * is hidden. visible() also hides an item with no URL and no visible child. A divider is neither a
+ * link nor a group: divider() marks it, visible() keeps it as a candidate, and it does not keep a
+ * parent visible. present() is what the bars draw: it drops hidden items, then dividers that sit
+ * first, last, or against another divider. Of two adjacent dividers the later one stays, because
+ * it introduces the block that follows. current() is true when the item URL path equals the
+ * current request path. branchCurrent() is true when this item or a visible descendant is current.
+ * assign() records which menu name the item belongs to and rejects a second, different name.
+ * release() clears that name. children() replaces the child list.
  */
 class MenuItem
 {
@@ -28,6 +32,8 @@ class MenuItem
     private ?string $icon = null;
 
     private ?Closure $when = null;
+
+    private bool $divider = false;
 
     public int $order = 0;
 
@@ -55,6 +61,91 @@ class MenuItem
     public static function make(string $label, string|Closure|null $url = null): self
     {
         return new self($label, $url);
+    }
+
+    /**
+     * Build a divider.
+     *
+     * A null caption is a plain rule. A string is the section title, stored as the label.
+     * An empty or whitespace-only string throws InvalidArgumentException.
+     *
+     * @param  string|null  $caption  Section title, or null for a rule with no text.
+     * @return self The new divider.
+     */
+    public static function divider(?string $caption = null): self
+    {
+        if ($caption !== null) {
+            $caption = trim($caption);
+
+            if ($caption === '') {
+                throw new InvalidArgumentException('Il divider vuole true o un titolo.');
+            }
+        }
+
+        $item = new self($caption ?? '');
+        $item->divider = true;
+
+        return $item;
+    }
+
+    /**
+     * Report whether this item is a divider.
+     *
+     * @return bool True when divider() built this item.
+     */
+    public function isDivider(): bool
+    {
+        return $this->divider;
+    }
+
+    /**
+     * Keep the items a bar should draw.
+     *
+     * Hidden items drop out first. A divider then drops when it would be first, last, or next to
+     * another divider. Two adjacent dividers collapse to the later one.
+     *
+     * @param  list<self>  $items  Items in menu order.
+     * @return list<self> The items to render, still in menu order.
+     */
+    public static function present(array $items): array
+    {
+        $visible = [];
+
+        foreach ($items as $item) {
+            if ($item->visible()) {
+                $visible[] = $item;
+            }
+        }
+
+        $shown = [];
+
+        foreach ($visible as $item) {
+            if (! $item->divider) {
+                $shown[] = $item;
+
+                continue;
+            }
+
+            if ($shown === []) {
+                continue;
+            }
+
+            $previous = $shown[array_key_last($shown)];
+
+            if ($previous->divider) {
+                $shown[array_key_last($shown)] = $item;
+
+                continue;
+            }
+
+            $shown[] = $item;
+        }
+
+        while ($shown !== [] && $shown[array_key_last($shown)]->divider) {
+            array_pop($shown);
+        }
+
+        return $shown;
     }
 
     /**
@@ -157,10 +248,14 @@ class MenuItem
     /**
      * Decide whether this item is shown.
      *
-     * @return bool False when the when() callback does not return true, when the ability is denied, when a leaf has no URL, or when a parent has no visible child.
+     * @return bool True for a divider. False when the when() callback does not return true, when the ability is denied, when a leaf has no URL, or when a parent has no visible child that is not a divider.
      */
     public function visible(): bool
     {
+        if ($this->divider) {
+            return true;
+        }
+
         if ($this->when !== null && ($this->when)() !== true) {
             return false;
         }
@@ -174,6 +269,10 @@ class MenuItem
         }
 
         foreach ($this->children as $child) {
+            if ($child->divider) {
+                continue;
+            }
+
             if ($child->visible()) {
                 return true;
             }

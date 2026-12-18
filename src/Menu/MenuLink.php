@@ -2,13 +2,15 @@
 
 namespace Chikara\Menu;
 
+use Closure;
 use InvalidArgumentException;
 
 /**
  * A single top-level menu entry and the placement that positions it.
  *
  * icon(), position(), and order() change that entry and return the link. permission() and roles()
- * constrain it. named() is the shared check that a position is topbar, sidebar, or both.
+ * constrain it. when() stores one visibility callback and replaces a callback stored earlier,
+ * including the one roles() writes. named() is the shared check that a position is topbar, sidebar, or both.
  */
 final class MenuLink
 {
@@ -90,6 +92,19 @@ final class MenuLink
         if ($roles !== []) {
             $this->item->when(fn (): bool => MenuAccess::anyRole($roles));
         }
+
+        return $this;
+    }
+
+    /**
+     * Store an extra visibility callback on the entry.
+     *
+     * @param  Closure  $callback  Called with no arguments from MenuItem::visible(). The entry stays visible only when the return value is exactly true. This replaces a callback already stored, including one written by roles().
+     * @return self This link.
+     */
+    public function when(Closure $callback): self
+    {
+        $this->item->when($callback);
 
         return $this;
     }

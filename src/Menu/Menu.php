@@ -8,7 +8,8 @@ use Closure;
  * The object handed to the closure passed to Chikara::menu().
  *
  * Every call is forwarded to MenuRegistry. group() starts a labelled group. link() adds an
- * internal entry. external() adds an http or https entry.
+ * internal entry. external() adds an http or https entry. divider() adds a rule or a section
+ * title on one bar.
  */
 final class Menu
 {
@@ -56,5 +57,19 @@ final class Menu
     public function external(string $label, string $url): MenuLink
     {
         return $this->registry->external($label, $url);
+    }
+
+    /**
+     * Add a divider on one bar.
+     *
+     * Null is a plain rule. A string is the section title. An empty string throws InvalidArgumentException.
+     * The divider starts on the top bar.
+     *
+     * @param  string|null  $caption  Section title, or null for a rule with no text.
+     * @param  string  $position  "topbar", "sidebar", or "both". Any other value throws InvalidArgumentException.
+     */
+    public function divider(?string $caption = null, string $position = 'topbar'): void
+    {
+        $this->registry->divider($caption, $position);
     }
 }

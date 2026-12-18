@@ -5,6 +5,7 @@ namespace Chikara;
 use Chikara\Console\EntityRoutes;
 use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Controllers\AccountController;
+use Chikara\Http\Controllers\AssistantController;
 use Chikara\Http\Controllers\AttachmentController;
 use Chikara\Http\Controllers\DashboardController;
 use Chikara\Http\Controllers\PasswordController;
@@ -79,6 +80,16 @@ class Chikara
     }
 
     /**
+     * Read whether the assistant is on.
+     *
+     * @return bool True only when chikara.ai.enabled is truthy. False hides the button and skips the assistant routes.
+     */
+    public static function aiEnabled(): bool
+    {
+        return (bool) config('chikara.ai.enabled');
+    }
+
+    /**
      * Return the top-bar items.
      *
      * @return list<MenuItem> The same list topbarItems() returns.
@@ -129,7 +140,7 @@ class Chikara
      */
     public static function packageRouteNames(): array
     {
-        return [
+        $names = [
             'chikara.login',
             'chikara.login.store',
             'chikara.logout',
@@ -148,6 +159,16 @@ class Chikara
             'chikara.attachments.download',
             'chikara.attachments.file',
         ];
+
+        if (self::aiEnabled()) {
+            $names[] = 'chikara.ai.conversations.index';
+            $names[] = 'chikara.ai.conversations.show';
+            $names[] = 'chikara.ai.conversations.destroy';
+            $names[] = 'chikara.ai.messages.store';
+            $names[] = 'chikara.ai.files.download';
+        }
+
+        return $names;
     }
 
     /**
@@ -155,7 +176,8 @@ class Chikara
      *
      * The outer group uses the web middleware, SetLocale, chikara.middleware, the configured prefix,
      * and a numeric constraint on {id}. Login and password sit in the guest group. Logout, dashboard,
-     * account, relation search, and $resources sit in the authenticated group. Entity routes from
+     * account, relation search, the assistant when chikara.ai.enabled is on, and $resources sit in
+     * the authenticated group. Entity routes from
      * the directory are registered in that same group, after the package routes and after
      * $resources. Laravel's reset-password notification is then pointed at the panel reset route.
      *
@@ -206,6 +228,23 @@ class Chikara
                     Route::get('attachments/files/{attachment}', [AttachmentController::class, 'file'])
                         ->name('chikara.attachments.file')
                         ->whereNumber('attachment');
+
+                    if (self::aiEnabled()) {
+                        Route::get('ai/conversations', [AssistantController::class, 'index'])
+                            ->name('chikara.ai.conversations.index');
+                        Route::get('ai/conversations/{conversation}', [AssistantController::class, 'show'])
+                            ->name('chikara.ai.conversations.show')
+                            ->whereUuid('conversation');
+                        Route::delete('ai/conversations/{conversation}', [AssistantController::class, 'destroy'])
+                            ->name('chikara.ai.conversations.destroy')
+                            ->whereUuid('conversation');
+                        Route::post('ai/messages', [AssistantController::class, 'store'])
+                            ->middleware('throttle:30,1')
+                            ->name('chikara.ai.messages.store');
+                        Route::get('ai/files/{file}', [AssistantController::class, 'download'])
+                            ->name('chikara.ai.files.download')
+                            ->whereUuid('file');
+                    }
 
                     if ($resources !== null) {
                         $resources();

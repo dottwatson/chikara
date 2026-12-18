@@ -138,6 +138,9 @@
                 </div>
             </div>
         </div>
+        @if (\Chikara\Chikara::aiEnabled())
+            @include('chikara::layouts.partials.assistant')
+        @endif
     @else
         <main class="container py-4">
             @if (session('status'))
