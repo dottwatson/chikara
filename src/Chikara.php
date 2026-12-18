@@ -3,6 +3,7 @@
 namespace Chikara;
 
 use Chikara\Console\EntityRoutes;
+use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Controllers\AccountController;
 use Chikara\Http\Controllers\AssistantController;
@@ -12,6 +13,7 @@ use Chikara\Http\Controllers\PasswordController;
 use Chikara\Http\Controllers\RelationController;
 use Chikara\Http\Controllers\SessionController;
 use Chikara\Http\Middleware\Authenticate;
+use Chikara\Http\Middleware\AuthorizeAssistant;
 use Chikara\Http\Middleware\RedirectIfAuthenticated;
 use Chikara\Http\Middleware\SetLocale;
 use Chikara\Logging\Channel;
@@ -87,6 +89,44 @@ class Chikara
     public static function aiEnabled(): bool
     {
         return (bool) config('chikara.ai.enabled');
+    }
+
+    /**
+     * Read the optional assistant permission name.
+     *
+     * @return string|null Ability checked with AbilityChecker. Null when any signed-in user may use the assistant.
+     */
+    public static function aiPermission(): ?string
+    {
+        $permission = config('chikara.ai.permission');
+
+        if (! is_string($permission)) {
+            return null;
+        }
+
+        $permission = trim($permission);
+
+        return $permission === '' ? null : $permission;
+    }
+
+    /**
+     * Read whether the current user may see and call the assistant.
+     *
+     * @return bool True when the assistant is on and the optional permission is open or granted.
+     */
+    public static function aiAllowed(): bool
+    {
+        if (! self::aiEnabled()) {
+            return false;
+        }
+
+        $permission = self::aiPermission();
+
+        if ($permission === null) {
+            return true;
+        }
+
+        return app(AbilityChecker::class)->allows($permission);
     }
 
     /**
@@ -230,20 +270,22 @@ class Chikara
                         ->whereNumber('attachment');
 
                     if (self::aiEnabled()) {
-                        Route::get('ai/conversations', [AssistantController::class, 'index'])
-                            ->name('chikara.ai.conversations.index');
-                        Route::get('ai/conversations/{conversation}', [AssistantController::class, 'show'])
-                            ->name('chikara.ai.conversations.show')
-                            ->whereUuid('conversation');
-                        Route::delete('ai/conversations/{conversation}', [AssistantController::class, 'destroy'])
-                            ->name('chikara.ai.conversations.destroy')
-                            ->whereUuid('conversation');
-                        Route::post('ai/messages', [AssistantController::class, 'store'])
-                            ->middleware('throttle:30,1')
-                            ->name('chikara.ai.messages.store');
-                        Route::get('ai/files/{file}', [AssistantController::class, 'download'])
-                            ->name('chikara.ai.files.download')
-                            ->whereUuid('file');
+                        Route::middleware(AuthorizeAssistant::class)->group(function (): void {
+                            Route::get('ai/conversations', [AssistantController::class, 'index'])
+                                ->name('chikara.ai.conversations.index');
+                            Route::get('ai/conversations/{conversation}', [AssistantController::class, 'show'])
+                                ->name('chikara.ai.conversations.show')
+                                ->whereUuid('conversation');
+                            Route::delete('ai/conversations/{conversation}', [AssistantController::class, 'destroy'])
+                                ->name('chikara.ai.conversations.destroy')
+                                ->whereUuid('conversation');
+                            Route::post('ai/messages', [AssistantController::class, 'store'])
+                                ->middleware('throttle:30,1')
+                                ->name('chikara.ai.messages.store');
+                            Route::get('ai/files/{file}', [AssistantController::class, 'download'])
+                                ->name('chikara.ai.files.download')
+                                ->whereUuid('file');
+                        });
                     }
 
                     if ($resources !== null) {

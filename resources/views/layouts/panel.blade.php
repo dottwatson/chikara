@@ -138,7 +138,7 @@
                 </div>
             </div>
         </div>
-        @if (\Chikara\Chikara::aiEnabled())
+        @if (\Chikara\Chikara::aiAllowed())
             @include('chikara::layouts.partials.assistant')
         @endif
     @else

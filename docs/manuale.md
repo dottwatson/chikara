@@ -156,10 +156,11 @@ Le view si pubblicano con `php artisan vendor:publish --tag=chikara-views` (opzi
 | `attachments.disk` | `public` | Disco Laravel che riceve il file permanente quando la sottoclasse di `EntityAttachment` non sovrascrive `disk()`. Stringa vuota o chiave assente: stesso effetto di `public`. La bozza Ajax resta sempre sul disco `local`, indipendente da questa chiave. |
 | `attachments.chunk` | `1048576` | Pezzo in byte quando lo slot non sovrascrive `chunkBytes()` (`null`). Default 1 MiB se la chiave manca o non è un intero ≥ 1 (stringa solo cifre accettata). Il valore effettivo in upload è `EntityAttachment::chunk()`, che può ridurlo rispetto a `upload_max_filesize` e `post_max_size`. Copiabile in `config/chikara.php` dell’app. |
 | `ai.enabled` | `false` (env `CHIKARA_AI_ENABLED`, letto solo in `config/chikara.php` con `filter_var(..., FILTER_VALIDATE_BOOLEAN)`) | `true`: pulsante assistente in barra strumenti, offcanvas nel layout autenticato, rotte `chikara.ai.*` nel gruppo autenticato. `false` o assente: nessun pulsante, rotte non registrate (404 su quei path). |
+| `ai.permission` | `null` (env `CHIKARA_AI_PERMISSION`) | Ability controllata con `AbilityChecker`. Vuota o assente: ogni utente autenticato usa l’assistente. Valorizzata: pulsante, offcanvas e rotte solo se `AbilityChecker` concede l’ability; altrimenti UI nascosta e rotte 403. Superadmin (`chikara.superadmin_roles`) passa. In questa applicazione `App\Providers\AppServiceProvider` imposta `assistant`. |
 | `ai.profile` | `null` (env `CHIKARA_AI_PROFILE`) | Classe che implementa `Chikara\Ai\Contracts\Profile`. Vuota: `Chikara\Ai\DefaultProfile`, che legge `ai.instructions`. Una classe che non implementa il contratto solleva `InvalidArgumentException`. In questa applicazione `App\Providers\AppServiceProvider` imposta `App\Ai\AssistantProfile`. |
 | `ai.instructions` | stringa da env `CHIKARA_AI_INSTRUCTIONS` con default nel file di config del pacchetto | System prompt di `DefaultProfile`. Stringa vuota o non stringa: fallback breve in codice. Con un profile impostato, il system prompt è `Profile::instructions()` e questa chiave non viene letta. |
 
-`Chikara::aiEnabled()` restituisce `(bool) config('chikara.ai.enabled')`. Stesso criterio usato da layout, rotte e `Chikara::packageRouteNames()`.
+`Chikara::aiEnabled()` restituisce `(bool) config('chikara.ai.enabled')`. Stesso criterio usato da rotte e `Chikara::packageRouteNames()`. `Chikara::aiAllowed()` è vero solo se l’assistente è acceso e, se `chikara.ai.permission` è valorizzato, l’utente corrente passa `AbilityChecker`. Layout e middleware `AuthorizeAssistant` usano `aiAllowed()`.
 
 Il direttorio è un file PHP committato, una voce per slug. La presenza della chiave è l'esistenza dell'entità. `Screens::map()` legge quel file e non scorre le cartelle: se il file manca, la lettura solleva `InvalidArgumentException`. `php artisan chikara:refresh` ricostruisce il file dalle classi `Screen` che `Screens::discover()` trova nei percorsi di `config('chikara.screens')` e dalle classi operazione e controller sul disco; non legge `routes/chikara.php`. `chikara:entity edit` legge la voce dello slug e la riscrive; `chikara:entity remove` la toglie. Nessuno dei due comandi è agganciato a `optimize`.
 
@@ -234,7 +235,7 @@ Autenticato (`Authenticate::middleware()`):
 | `GET attachments/{draft}/items/{item}` | `AttachmentController@download` | `chikara.attachments.download` |
 | `GET attachments/files/{attachment}` | `AttachmentController@file` | `chikara.attachments.file` |
 
-Con `chikara.ai.enabled` vero, nel gruppo autenticato si aggiungono le rotte dell’assistente (tabella nella sezione [Assistente AI](#assistente-ai)). Con l’assistente spento non si registrano: stesso path, 404. I quattro nomi `chikara.ai.*` entrano in `Chikara::packageRouteNames()` solo quando sono registrati; `chikara:doctor` li controlla in quel caso.
+Con `chikara.ai.enabled` vero, nel gruppo autenticato si aggiungono le rotte dell’assistente (tabella nella sezione [Assistente AI](#assistente-ai)), dietro `AuthorizeAssistant`. Con l’assistente spento non si registrano: stesso path, 404. Con permesso configurato e utente senza ability: 403. I quattro nomi `chikara.ai.*` entrano in `Chikara::packageRouteNames()` solo quando sono registrati; `chikara:doctor` li controlla in quel caso.
 
 Il segmento `{attachment}` sulla rotta file è vincolato numerico (`whereNumber('attachment')`). Il segmento `{draft}` non è `{id}`: il vincolo `whereNumber('id')` del gruppo non lo tocca. `{item}` è l’id locale della voce nel JSON della bozza (uuid per upload nuovi, id derivato per righe già permanenti).
 
@@ -801,14 +802,14 @@ Le stringhe del pannello stanno in `packages/chikara/lang/it/chikara.php` e `lan
 
 ## Assistente AI
 
-Assistente conversazionale nella shell del pannello, per l’utente Laravel già autenticato sul guard di Chikara (`config('chikara.auth.guard')` o default). Non è una schermata entity: nessun permesso Spatie dedicato oltre l’accesso al pannello.
+Assistente conversazionale nella shell del pannello, per l’utente Laravel già autenticato sul guard di Chikara (`config('chikara.auth.guard')` o default). Non è una schermata entity. Se `chikara.ai.permission` è valorizzato, serve quella ability; altrimenti basta l’accesso al pannello.
 
 ### Abilitazione nel progetto
 
 1. `composer require dottwatson/chikara` porta già `laravel/ai` come dipendenza transitiva del pacchetto.
 2. Pubblicare gli artefatti di `laravel/ai` nell’applicazione che consuma il pacchetto, non nel repository del pacchetto: `php artisan vendor:publish --provider="Laravel\Ai\AiServiceProvider"` copia la migrazione delle conversazioni (nome con timestamp, per esempio `create_agent_conversations_table`), `config/ai.php` e gli stub in `stubs/`. Poi `php artisan migrate`.
 3. L’agente usa `config('chikara.ai.provider')`, default `deepseek` (`CHIKARA_AI_PROVIDER`). La chiave sta in `config/ai.php` sulla voce `providers.deepseek.key`, letta da `DEEPSEEK_API_KEY`. Senza chiave valida lo stream del modello fallisce; il manuale non fissa un valore di esempio. `CHIKARA_AI_MODEL` vuoto lascia il modello di testo predefinito del provider (`deepseek-flash`).
-4. In `.env` dell’applicazione: `CHIKARA_AI_ENABLED=true` (o `1`) per accendere l’UI e le rotte. Il system prompt, le skill e i tool aggiuntivi stanno in una classe `Chikara\Ai\Contracts\Profile`. Senza classe vale `CHIKARA_AI_INSTRUCTIONS`, o il default in `config/chikara.php` del pacchetto. Questa applicazione usa `App\Ai\AssistantProfile`, agganciata in `AppServiceProvider`.
+4. In `.env` dell’applicazione: `CHIKARA_AI_ENABLED=true` (o `1`) per accendere l’UI e le rotte. Il system prompt, le skill e i tool aggiuntivi stanno in una classe `Chikara\Ai\Contracts\Profile`. Senza classe vale `CHIKARA_AI_INSTRUCTIONS`, o il default in `config/chikara.php` del pacchetto. Questa applicazione usa `App\Ai\AssistantProfile`, agganciata in `AppServiceProvider`. Il permesso `assistant` è impostato lì come `chikara.ai.permission`.
 
 `chikara:install` non pubblica migrazioni né config di `laravel/ai` e non imposta `CHIKARA_AI_ENABLED`. Resta spento finché l’app non completa i passi sopra.
 
@@ -820,7 +821,7 @@ Con l’assistente spento: nessun pulsante in `layouts/partials/tools.blade.php`
 
 ### Rotte
 
-Solo se `Chikara::aiEnabled()` è vero, prefisso `config('chikara.prefix')`, gruppo autenticato, controller `Chikara\Http\Controllers\AssistantController`:
+Solo se `Chikara::aiEnabled()` è vero, prefisso `config('chikara.prefix')`, gruppo autenticato, middleware `AuthorizeAssistant`, controller `Chikara\Http\Controllers\AssistantController`:
 
 | Metodo e path | Azione | Nome | Note |
 | --- | --- | --- | --- |
@@ -830,12 +831,12 @@ Solo se `Chikara::aiEnabled()` è vero, prefisso `config('chikara.prefix')`, gru
 | `POST ai/messages` | `store` | `chikara.ai.messages.store` | Body JSON o multipart: `message` (max 8000, obbligatorio se non ci sono file), `conversation` UUID opzionale, `attachments[]` fino a 4 file (immagini, csv, xlsx). Continua o crea; stream SSE. Middleware `throttle:30,1`. |
 | `GET ai/files/{file}` | `download` | `chikara.ai.files.download` | `{file}` è UUID (`whereUuid`). Scarica il CSV, Excel o PDF creato per l’utente autenticato. File assente o di un altro utente: 404. |
 
-Ospite o sessione scaduta: `401` JSON sulle rotte ajax, come il resto del pannello. Conversazione di un altro utente o id inesistente dopo il controllo proprietà: `404`.
+Ospite o sessione scaduta: `401` JSON sulle rotte ajax, come il resto del pannello. Utente autenticato senza `chikara.ai.permission`: `403`. Conversazione di un altro utente o id inesistente dopo il controllo proprietà: `404`.
 
 ### Interfaccia
 
-- **Pulsante:** in `layouts/partials/tools.blade.php`, solo con `Chikara::aiEnabled()`. Icona Tabler `ti-sparkles`, classe `chikara-ai-open`, `data-bs-toggle="offcanvas"` verso `#chikara-ai`, etichetta da `chikara::chikara.assistant.open`. Compare nella topbar, nella sidebar (strumenti in basso) o nella barra strumenti quando topbar e sidebar sono spente.
-- **Offcanvas:** vista `layouts/partials/assistant.blade.php`, inclusa da `layouts/panel.blade.php` solo per utenti autenticati e con AI accesa. Bootstrap 5 `offcanvas-end`, id `chikara-ai`, larghezza `--bs-offcanvas-width: 80vw` su `.chikara-ai-panel`. Layout a due colonne: elenco conversazioni (16rem) e thread con messaggi più form.
+- **Pulsante:** in `layouts/partials/tools.blade.php`, solo con `Chikara::aiAllowed()`. Icona Tabler `ti-sparkles`, classe `chikara-ai-open`, `data-bs-toggle="offcanvas"` verso `#chikara-ai`, etichetta da `chikara::chikara.assistant.open`. Compare nella topbar, nella sidebar (strumenti in basso) o nella barra strumenti quando topbar e sidebar sono spente.
+- **Offcanvas:** vista `layouts/partials/assistant.blade.php`, inclusa da `layouts/panel.blade.php` solo per utenti autenticati e con `Chikara::aiAllowed()`. Bootstrap 5 `offcanvas-end`, id `chikara-ai`, larghezza `--bs-offcanvas-width: 80vw` su `.chikara-ai-panel`. Layout a due colonne: elenco conversazioni (16rem) e thread con messaggi più form.
 - **Comportamento JS** (`mountChikaraAssistant` in `chikara.js`): all’apertura dell’offcanvas carica l’elenco; «Nuova conversazione» azzera il thread senza id; click sul titolo fa GET show; «×» chiede conferma (`assistant.delete_confirm`) e DELETE; invio fa POST multipart (testo, oppure solo allegati) con `Accept: text/event-stream`. Sotto il testo c’è una riga di strumenti: graffetta, ping e invio. Invio nel testo manda il messaggio; Maiusc+Invio va a capo. Il ping chiede al modello se la risposta precedente si è persa. La graffetta e l’incolla di un’immagine dagli appunti aggiungono un chip con rimozione; un’immagine ha l’anteprima. Ogni bolla ha un bordo, data e ora. Dopo lo stream, se c’erano allegati, la bolla utente viene riletta dal messaggio salvato, così la tabella compare in chat. Ogni bolla ha un pulsante che copia il testo originale di quel messaggio. «Scarica conversazione» salva l’intera conversazione visibile in un file Markdown, con un titolo per ogni interlocutore. Il client legge eventi SSE `data: {json}`; su `RUN_STARTED` con `threadId` stringa aggiorna l’id conversazione; su `TEXT_MESSAGE_CONTENT` concatena `delta` e ridisegna la bolla; su `TOOL_CALL_RESULT` se il contenuto ha un URL non già presente nel markdown lo aggiunge; su `RUN_ERROR` mostra errore. Il testo del messaggio, in stream e nello storico, passa da `assistant-markdown.js`: Markdown GFM (`marked`) e poi DOMPurify. L’HTML grezzo del modello viene mostrato come testo. Un link il cui path contiene `/ai/files/` riceve l’attributo `download` (il nome, se presente e sicuro, arriva dalla query `name` dell’URL restituito dal tool). Gli altri link `http` e `https` aprono un nuovo tab con `rel="noopener noreferrer"`. CSRF da meta `csrf-token`. Dopo lo stream ricarica l’elenco. In chat il nome utente viene da `data-user-name` (attributo `name` del modello) e l’assistente da `chikara::chikara.assistant.name`.
 
 Nessuna pagina full-screen: tutto resta nel layout del pannello.

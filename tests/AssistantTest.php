@@ -12,6 +12,7 @@ use Chikara\Tests\Fixtures\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -88,6 +89,39 @@ class AssistantTest extends TestCase
         Chikara::routes();
 
         $this->json($method, $uri)->assertNotFound();
+    }
+
+    public function test_the_assistant_is_hidden_and_routes_return_403_without_the_permission(): void
+    {
+        $this->enableAssistant();
+        config(['chikara.ai.permission' => 'assistant']);
+
+        $html = $this->actingAs($this->user('Ada', 'ada@example.com'))->get('/admin')->assertOk()->getContent();
+        $this->assertIsString($html);
+
+        $this->assertStringNotContainsString('chikara-ai-open', $html);
+        $this->assertStringNotContainsString('chikara-ai-panel', $html);
+
+        $this->actingAs($this->user('Bea', 'bea@example.com'))
+            ->getJson('/admin/ai/conversations')
+            ->assertForbidden();
+    }
+
+    public function test_the_assistant_is_visible_when_the_user_has_the_permission(): void
+    {
+        $this->enableAssistant();
+        config(['chikara.ai.permission' => 'assistant']);
+        Gate::define('assistant', fn (): bool => true);
+
+        $html = $this->actingAs($this->user('Ada', 'ada@example.com'))->get('/admin')->assertOk()->getContent();
+        $this->assertIsString($html);
+
+        $this->assertStringContainsString('chikara-ai-open', $html);
+        $this->assertStringContainsString('chikara-ai-panel', $html);
+
+        $this->actingAs($this->user('Bea', 'bea@example.com'))
+            ->getJson('/admin/ai/conversations')
+            ->assertOk();
     }
 
     public function test_the_assistant_button_is_visible_when_ai_is_enabled(): void

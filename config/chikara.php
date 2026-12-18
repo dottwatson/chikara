@@ -109,12 +109,14 @@ return [
     | profile is a class that implements Chikara\Ai\Contracts\Profile. Empty uses DefaultProfile,
     | whose system prompt is instructions. provider is a name from config/ai.php.
     | The key for deepseek is DEEPSEEK_API_KEY. model empty uses that provider's default text model.
+    | permission is an ability name checked with AbilityChecker. Empty lets every signed-in user in.
     */
     'ai' => [
         'enabled' => filter_var(env('CHIKARA_AI_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'provider' => env('CHIKARA_AI_PROVIDER', 'deepseek'),
         'model' => env('CHIKARA_AI_MODEL'),
         'profile' => env('CHIKARA_AI_PROFILE'),
+        'permission' => env('CHIKARA_AI_PERMISSION'),
         'instructions' => env('CHIKARA_AI_INSTRUCTIONS', 'You are a helpful assistant inside an administration panel. Answer in the language used by the person you are talking with. Use only this conversation. Do not claim to look up records or change application data. Spreadsheets the user attaches arrive as text tables in the message. Images arrive as attachments. Do not invent cells past a truncation note. When the user asks for a CSV, Excel, or PDF file, call GenerateFile and paste the returned download URL in the reply exactly as given.'),
     ],
 

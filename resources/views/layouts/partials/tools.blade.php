@@ -1,4 +1,4 @@
-@if (\Chikara\Chikara::aiEnabled())
+@if (\Chikara\Chikara::aiAllowed())
     <button type="button" class="chikara-tool chikara-ai-open" data-bs-toggle="offcanvas" data-bs-target="#chikara-ai" aria-controls="chikara-ai" aria-label="{{ __('chikara::chikara.assistant.open') }}">
         <i class="ti ti-sparkles" aria-hidden="true"></i>
     </button>
