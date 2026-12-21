@@ -851,7 +851,7 @@ class EntityCommand extends Command
             return self::FAILURE;
         }
 
-        $plan = $this->removalPlan($class);
+        $plan = $this->removalPlan($class, $slug);
         $this->reportRemoval($slug, $class, $recorded, $plan);
 
         if (! $this->input->isInteractive()) {
@@ -868,7 +868,7 @@ class EntityCommand extends Command
 
         app(EntitiesDescriptor::class)->forget($slug);
 
-        foreach ([...$plan['files'], $plan['model'], ...$plan['controllerFiles']] as $path) {
+        foreach ([...$plan['files'], $plan['model'], ...$plan['controllerFiles'], ...$plan['views']] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }
@@ -878,6 +878,12 @@ class EntityCommand extends Command
             if (is_dir($path)) {
                 File::deleteDirectory($path);
             }
+        }
+
+        $viewDirectory = resource_path('views/'.$slug);
+
+        if (is_dir($viewDirectory) && $this->directoryIsEmpty($viewDirectory)) {
+            rmdir($viewDirectory);
         }
 
         $controllerDirectory = app_path('Http/Controllers/Entities/'.$class);
@@ -896,20 +902,26 @@ class EntityCommand extends Command
      * List the paths a removal considers.
      *
      * @param  string  $class  Entity class basename.
-     * @return array{files: list<string>, directories: list<string>, controllerFiles: list<string>, model: string}
+     * @return array{files: list<string>, directories: list<string>, controllerFiles: list<string>, views: list<string>, model: string}
      */
-    private function removalPlan(string $class): array
+    private function removalPlan(string $class, string $slug): array
     {
         $controllers = [];
+        $views = [];
 
         foreach (['Index', 'Create', 'Edit', 'Delete', 'Show'] as $name) {
             $controllers[] = app_path('Http/Controllers/Entities/'.$class.'/'.$class.$name.'Controller.php');
+        }
+
+        foreach (['index', 'create', 'edit', 'show'] as $operation) {
+            $views[] = resource_path('views/'.$slug.'/'.$operation.'.blade.php');
         }
 
         return [
             'files' => [app_path('Entities/'.$class.'Entity.php')],
             'directories' => [app_path('Entities/'.$class)],
             'controllerFiles' => $controllers,
+            'views' => $views,
             'model' => app_path('Models/'.$class.'.php'),
         ];
     }
@@ -920,13 +932,13 @@ class EntityCommand extends Command
      * @param  string  $slug  Entity slug.
      * @param  string  $class  Entity class basename.
      * @param  array<string, mixed>  $recorded  Directory entry.
-     * @param  array{files: list<string>, directories: list<string>, controllerFiles: list<string>, model: string}  $plan  Paths from removalPlan().
+     * @param  array{files: list<string>, directories: list<string>, controllerFiles: list<string>, views: list<string>, model: string}  $plan  Paths from removalPlan().
      */
     private function reportRemoval(string $slug, string $class, array $recorded, array $plan): void
     {
         $this->components->info('Preview');
 
-        foreach ([...$plan['files'], ...$plan['directories'], ...$plan['controllerFiles'], $plan['model']] as $path) {
+        foreach ([...$plan['files'], ...$plan['directories'], ...$plan['controllerFiles'], ...$plan['views'], $plan['model']] as $path) {
             if (is_file($path) || is_dir($path)) {
                 $this->components->twoColumnDetail('File', $this->relative($path));
             }

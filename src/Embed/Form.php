@@ -25,13 +25,18 @@ use InvalidArgumentException;
  * authorizes the operation and renders the matching embed view. show has no refresh().
  * allowAny(), allowAll(), allowUntil(), and isSuperadmin() add an extra Allowable check in OR
  * with the Screen gate. Create, update, and delete put a signed mark on the form so later writes
- * can honor that declaration.
+ * can honor that declaration. forScreen() renders the same operation as the Screen page: no mark,
+ * no fragment, and show includes the attachment boards.
  */
 final class Form implements Htmlable
 {
     private ?string $refresh = null;
 
     private ?Allow $allow = null;
+
+    private bool $screen = false;
+
+    private ?\Chikara\Entities\Form $entityForm = null;
 
     /**
      * Store the operation, the definition class, and the optional record id.
@@ -199,6 +204,73 @@ final class Form implements Htmlable
     }
 
     /**
+     * Render this operation as the Screen page body.
+     *
+     * The signed mark, the fragment fields, and any extra allow declaration are left off. Create
+     * and update post to the Screen store and update routes and then redirect. Show prints the
+     * read-only fields and the attachment boards. Delete stays an embed: the Screen has no delete
+     * page.
+     *
+     * @return self This embed.
+     */
+    public function forScreen(): self
+    {
+        if ($this->operation === 'delete') {
+            throw new BadMethodCallException('Il delete non ha forScreen().');
+        }
+
+        $this->screen = true;
+        $this->allow = null;
+        $this->refresh = null;
+
+        return $this;
+    }
+
+    /**
+     * Return the HTML id of the Screen form.
+     *
+     * Heading save buttons use this id in the form attribute. Show and delete have no form id.
+     *
+     * @return string The id written on the rendered form.
+     */
+    public function id(): string
+    {
+        $form = $this->entityForm();
+
+        return 'chikara-form-'.substr(sha1($form->action.'|'.$form->method), 0, 8);
+    }
+
+    /**
+     * Return the URLs the Screen form can send the user back to.
+     *
+     * @return array<string, string> Present keys among index, stay, and create.
+     */
+    public function returns(): array
+    {
+        return $this->entityForm()->returns;
+    }
+
+    /**
+     * Return the row loaded for update or show.
+     *
+     * Create has no row. The same model instance is reused when the form is rendered.
+     *
+     * @return Model|null The loaded row, or null on create.
+     */
+    public function record(): ?Model
+    {
+        if ($this->operation === 'create' || $this->operation === 'delete') {
+            return null;
+        }
+
+        if ($this->operation === 'show') {
+            return $this->find($this->definition());
+        }
+
+        return $this->entityForm()->model;
+    }
+
+    /**
      * Restore the extra declaration from a verified form mark.
      *
      * @param  Allow|null  $allow  Lists from the mark, or null to leave allow absent.
@@ -216,9 +288,9 @@ final class Form implements Htmlable
      *
      * The gate operation is edit when this embed is an update, and the stored operation otherwise.
      * Without an extra declaration, OperationGate aborts with 403 when the operation is refused. With a declaration,
-     * the operation gate or the stored Allowable check must pass. create and update render the form embed,
-     * delete renders the delete embed, and show renders the show embed. Any other stored operation
-     * throws InvalidArgumentException.
+     * the operation gate or the stored Allowable check must pass. create and update render the Screen form
+     * after forScreen(), otherwise the form embed. delete renders the delete embed, and show renders the
+     * show embed. Any other stored operation throws InvalidArgumentException.
      *
      * @return string Rendered HTML.
      */
@@ -229,8 +301,7 @@ final class Form implements Htmlable
         $definition = $this->definition();
 
         return match ($this->operation) {
-            'create' => $this->renderForm($this->createContext($definition)->buildForm()),
-            'update' => $this->renderForm($this->updateContext($definition)->buildForm((string) $this->id)),
+            'create', 'update' => $this->renderForm($this->entityForm()),
             'delete' => $this->renderDelete($definition),
             'show' => $this->renderShow($definition),
             default => throw new InvalidArgumentException('Operazione sconosciuta.'),
@@ -351,10 +422,18 @@ final class Form implements Htmlable
      * Render the form embed view.
      *
      * @param  \Chikara\Entities\Form  $form  Form built by the create or edit context.
-     * @return string HTML from chikara::embed.form, including the fragment metadata.
+     * @return string HTML from chikara::embed.screen-form on a Screen page, otherwise chikara::embed.form with the fragment metadata.
      */
     private function renderForm(\Chikara\Entities\Form $form): string
     {
+        if ($this->screen) {
+            return view('chikara::embed.screen-form', [
+                'form' => $form,
+                'id' => $this->id(),
+                'cancelUrl' => $form->returns['index'] ?? null,
+            ])->render();
+        }
+
         $sign = $this->sign();
         $this->bindRelationUrls($form, $sign);
         Sign::hold($sign);
@@ -414,10 +493,37 @@ final class Form implements Htmlable
      */
     private function renderShow(EntityDefinition $definition): string
     {
+        $model = $this->find($definition);
+        $show = $this->showContext($definition);
+
         return view('chikara::embed.show', [
-            'model' => $this->find($definition),
-            'fields' => $this->showContext($definition)->fields(),
+            'model' => $model,
+            'fields' => $show->fields(),
+            'boards' => $this->screen ? $show->boards($model) : [],
+            'screen' => $this->screen,
         ])->render();
+    }
+
+    /**
+     * Build the create or update form once and reuse it.
+     *
+     * @return \Chikara\Entities\Form The form built by the create or edit context.
+     */
+    private function entityForm(): \Chikara\Entities\Form
+    {
+        if ($this->entityForm instanceof \Chikara\Entities\Form) {
+            return $this->entityForm;
+        }
+
+        $definition = $this->definition();
+
+        $this->entityForm = match ($this->operation) {
+            'create' => $this->createContext($definition)->buildForm(),
+            'update' => $this->updateContext($definition)->buildForm((string) $this->id),
+            default => throw new BadMethodCallException('Questa operazione non ha un form.'),
+        };
+
+        return $this->entityForm;
     }
 
     /**

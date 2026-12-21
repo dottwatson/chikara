@@ -19,19 +19,19 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Illuminate\View\View;
 use UnexpectedValueException;
 
 /**
  * HTTP shared by every screen. The application controller names its Screen through entity().
  *
- * index(), table(), and rows() authorize list and delegate to the list engine. inlineRecord()
- * authorizes inline and, when the engine implements EditsCells, saves the cell. listingContext()
- * includes a URL only when that operation is allowed and the route exists, so the button is absent
- * without the permission. The in-list pencil requires inline and the inline route. Destroy points
- * at soft-delete when that is allowed and the model uses SoftDeletes, otherwise at delete. Create,
- * edit, show, and delete pages are not here: the application controllers call authorizeOperation()
- * and use the definition context.
+ * table() and rows() authorize list and delegate to the list engine. Application index controllers
+ * write index() and Listing::of()->adapter()->forScreen() themselves.
+ * inlineRecord() authorizes inline and, when the engine implements EditsCells, saves the cell.
+ * listingContext() includes a URL only when that operation is allowed and the route exists, so the
+ * button is absent without the permission. The in-list pencil requires inline and the inline route.
+ * Destroy points at soft-delete when that is allowed and the model uses SoftDeletes, otherwise at
+ * delete. Create, edit, show, and delete pages are not here: the application controllers call
+ * authorizeOperation() and use the definition context.
  */
 abstract class EntityController
 {
@@ -265,20 +265,6 @@ abstract class EntityController
         }
 
         return is_string($token) && $token !== '' ? $token : null;
-    }
-
-    /**
-     * Render the list page.
-     *
-     * @return View|Responsable The engine page, with the listing context and the header actions. Requires list.
-     */
-    public function index(): View|Responsable
-    {
-        $this->authorizeOperation('list');
-
-        return $this->engine()->page(
-            $this->listingContext()->withHeader(...$this->headerActions()),
-        );
     }
 
     /**

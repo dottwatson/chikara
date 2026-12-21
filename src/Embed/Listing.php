@@ -25,11 +25,14 @@ use InvalidArgumentException;
  * request carries. A new listing shows the Index columns, shows row actions, adds no where
  * clauses, uses StaticAdapter, and has no extra declaration. allowAny(), allowAll(), allowUntil(),
  * and isSuperadmin() add an extra Allowable check in OR with the Screen list gate. The last of
- * those calls replaces the previous declaration.
+ * those calls replaces the previous declaration. forScreen() binds the Screen list context: the
+ * rows URL has no token, inline follows that context, and create stays on the page heading.
  */
 final class Listing implements Htmlable
 {
     private ?Allow $allow = null;
+
+    private ?Context $pageContext = null;
 
     /** @var list<string> */
     private array $columns = [];
@@ -285,6 +288,25 @@ final class Listing implements Htmlable
     }
 
     /**
+     * Render this list as the Screen index table.
+     *
+     * The stored context supplies show, edit, destroy, rows, and inline URLs. Create stays off the
+     * table: the page heading owns $actions. Rows are requested without an embed token, so the
+     * Screen list gate applies and the URL does not expire. Extra allow declarations are ignored
+     * in this mode.
+     *
+     * @param  Context  $context  Title and operation URLs from EntityController::listingContext().
+     * @return self This listing.
+     */
+    public function forScreen(Context $context): self
+    {
+        $this->pageContext = $context;
+        $this->allow = null;
+
+        return $this;
+    }
+
+    /**
      * Authorize list and render the listing embed.
      *
      * The adapter is opened for the definition. A bound Index context replaces the adapter's Index.
@@ -321,6 +343,23 @@ final class Listing implements Htmlable
         }
 
         $adapter->useRowActions($this->actions);
+
+        if ($this->pageContext instanceof Context) {
+            $context = clone $this->pageContext;
+            $context->createUrl = null;
+
+            if (! $this->actions) {
+                $context->showUrl = null;
+                $context->editUrl = null;
+                $context->destroyUrl = null;
+            }
+
+            return view('chikara::embed.listing', [
+                'token' => '',
+                'adapter' => $this->adapterClass,
+                ...$adapter->table($context),
+            ])->render();
+        }
 
         $constraint = new Constraint(
             definition: $this->definition,

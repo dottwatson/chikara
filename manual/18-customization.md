@@ -137,7 +137,7 @@ protected function tableAdapter(): string
 }
 ```
 
-Leave `Screen::listing()` at `null`. `tableAdapter()` is ignored when `listing()` names an engine.
+Leave `Screen::listing()` at `null`. The generated `index()` passes `$this->tableAdapter()` to the listing embed, and `rows()` / `inline` use the same adapter. `tableAdapter()` is ignored when `listing()` names an engine.
 
 ### Application CSS on panel pages
 

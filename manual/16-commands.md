@@ -23,9 +23,9 @@ php artisan chikara:entity remove articles
 | Operation | Slug argument | Effect |
 | --- | --- | --- |
 | `list` | forbidden | Table of slug, model, operations |
-| `create` | forbidden | Asks for table, name, slug, list, operations. Writes missing files |
+| `create` | forbidden | Asks for table, name, slug, list, operations. Writes missing files, including `resources/views/{slug}` |
 | `edit` | required | Changes list and operations. Does not ask for table, name, slug. Does not rewrite existing files |
-| `remove` | required | Removes generated files, directory entry, menu block, after confirmation |
+| `remove` | required | Removes generated files, operation views, directory entry, menu block, after confirmation |
 
 Slug: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Reserved: `login`, `password`, `account`.
 

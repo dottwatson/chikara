@@ -728,7 +728,50 @@ PHP);
             $files[app_path('Entities/'.$this->class.'/Show.php')] = $this->showClass();
         }
 
-        return array_merge($files, $this->endpoints());
+        return array_merge($files, $this->endpoints(), $this->views());
+    }
+
+    /**
+     * Build the application Blade views for the selected operations.
+     *
+     * The list writes {slug}/index. Create writes create, update writes edit, and show writes show.
+     * Each file is a clone of the package page, ready for the developer to edit. Existing files are
+     * left to the command: this method only returns the source.
+     *
+     * @return array<string, string> Absolute view path keys and Blade source values.
+     */
+    public function views(): array
+    {
+        $files = [];
+
+        if ($this->list) {
+            $files[$this->viewPath('index')] = $this->stub('views/index.blade.php', []);
+        }
+
+        if ($this->has('create')) {
+            $files[$this->viewPath('create')] = $this->stub('views/form.blade.php', []);
+        }
+
+        if ($this->has('update')) {
+            $files[$this->viewPath('edit')] = $this->stub('views/form.blade.php', []);
+        }
+
+        if ($this->has('show')) {
+            $files[$this->viewPath('show')] = $this->stub('views/show.blade.php', []);
+        }
+
+        return $files;
+    }
+
+    /**
+     * Return the application path of one operation view.
+     *
+     * @param  string  $operation  View suffix: index, create, edit, or show.
+     * @return string Absolute path under resources/views/{slug}/{operation}.blade.php.
+     */
+    public function viewPath(string $operation): string
+    {
+        return resource_path('views/'.$this->slug.'/'.$operation.'.blade.php');
     }
 
     /**
@@ -748,6 +791,10 @@ PHP);
             $paths[] = app_path('Http/Controllers/Entities/'.$this->class.'/'.$this->class.$name.'Controller.php');
         }
 
+        foreach (['index', 'create', 'edit', 'show'] as $operation) {
+            $paths[] = $this->viewPath($operation);
+        }
+
         return $paths;
     }
 
@@ -757,7 +804,7 @@ PHP);
      * Each controller imports the entity class and EntityController. Create, Edit, Delete, and Show
      * also import the Definition. Fully qualified Illuminate names inside the invoke source are added
      * to the imports and shortened to their class basename. The imports are made unique and sorted.
-     * Index has an empty invoke body. The result fills entities/operation.controller.stub.
+     * Index writes index(). The result fills entities/operation.controller.stub.
      *
      * @return array<string, string> Absolute controller path keys and PHP source values.
      */
@@ -771,8 +818,16 @@ PHP);
                 'Chikara\\Http\\Controllers\\EntityController',
             ];
 
-            if (in_array($name, ['Create', 'Edit', 'Delete', 'Show'], true)) {
+            if (in_array($name, ['Index', 'Create', 'Edit', 'Delete', 'Show'], true)) {
                 $imports[] = "{$this->namespace}\\Entities\\{$this->class}\\Definition";
+            }
+
+            if ($name === 'Index') {
+                $imports[] = 'Chikara\\Embed\\Listing';
+            }
+
+            if (in_array($name, ['Create', 'Edit', 'Show'], true)) {
+                $imports[] = 'Chikara\\Embed\\Form';
             }
 
             $invoke = (string) preg_replace_callback(
@@ -838,40 +893,83 @@ PHP);
     /**
      * Return the controller method source inserted for one operation name.
      *
-     * Index returns an empty string. Create returns the create and store methods. Edit returns edit
+     * Index returns index(). Create returns the create and store methods. Edit returns edit
      * and update when update is selected, and inline when inline is selected. Delete returns the delete method, and also a softDelete method
      * that calls archive() when soft deletes are enabled. Show returns the show method. Any other name
      * returns an empty handle method. Those declarations are text for the generated controller, not
      * methods of this class.
      *
      * @param  string  $name  Suffix from endpointNames(), or any other string that falls through to the empty handle method.
-     * @return string Method source, or an empty string for Index.
+     * @return string Method source, or an empty string for an unknown name that falls through.
      */
     private function endpointInvoke(string $name): string
     {
         $softDelete = $this->softDeletes
             ? "\n\n    public function softDelete(Definition \$definition, \\Illuminate\\Http\\Request \$request, string \$id): \\Illuminate\\Http\\RedirectResponse\n    {\n        \$this->authorizeOperation('softDelete');\n\n        return \$definition->getDeleteDefinition()->archive(\$request, \$id);\n    }"
             : '';
+        $indexView = $this->slug.'.index';
+        $createView = $this->slug.'.create';
+        $editView = $this->slug.'.edit';
+        $showView = $this->slug.'.show';
 
         return match ($name) {
-            'Index' => '',
-            'Create' => <<<'PHP'
-    public function create(Definition $definition): \Illuminate\View\View
+            'Index' => <<<PHP
+    public function index(): \\Illuminate\\View\\View
     {
-        $this->authorizeOperation('create');
+        \$this->authorizeOperation('list');
 
-        return view('chikara::entity.page', [
-            'title' => __('chikara::chikara.create').' '.$this->screen()->singular(),
-            'cancelUrl' => route($this->routeName('index')),
-            'form' => $definition->getCreateDefinition()->buildForm(),
+        \$context = \$this->listingContext()->withHeader(...\$this->headerActions());
+        \$createUrl = \$context->createUrl;
+        \$context->createUrl = null;
+
+        \$listing = Listing::of(Definition::class)
+            ->adapter(\$this->tableAdapter())
+            ->forScreen(\$context);
+
+        \$actions = '';
+
+        foreach (\$this->headerActions() as \$headerAction) {
+            \$actions .= \$headerAction->render(header: true);
+        }
+
+        if (is_string(\$createUrl) && \$createUrl !== '') {
+            \$actions .= '<a class="btn btn-primary" href="'.e(\$createUrl).'">'.e(__('chikara::chikara.create')).'</a>';
+        }
+
+        return view('{$indexView}', [
+            'title' => \$this->screen()->plural(),
+            'listing' => \$listing,
+            'actions' => \$actions,
         ]);
     }
 
-    public function store(Definition $definition, \Illuminate\Http\Request $request): \Illuminate\Http\RedirectResponse
+PHP,
+            'Create' => <<<PHP
+    public function create(): \\Illuminate\\View\\View
     {
-        $this->authorizeOperation('store');
+        \$this->authorizeOperation('create');
 
-        return $definition->getCreateDefinition()->persist($request);
+        \$form = Form::create(Definition::class)->forScreen();
+        \$cancelUrl = route(\$this->routeName('index'));
+
+        \$actions = view('chikara::form.actions', [
+            'formId' => \$form->id(),
+            'cancelUrl' => \$cancelUrl,
+            'saveChoices' => array_keys(\$form->returns()),
+        ])->render();
+
+        return view('{$createView}', [
+            'title' => __('chikara::chikara.create').' '.\$this->screen()->singular(),
+            'form' => \$form,
+            'actions' => \$actions,
+        ]);
+    }
+
+    public function store(Definition \$definition, \\Illuminate\\Http\\Request \$request): \\Illuminate\\Http\\RedirectResponse
+    {
+        \$this->authorizeOperation('store');
+
+        return \$definition->getCreateDefinition()->persist(\$request);
     }
 
 PHP,
@@ -885,20 +983,19 @@ PHP,
     }{$softDelete}
 
 PHP,
-            'Show' => <<<'PHP'
-    public function show(Definition $definition, string $id): \Illuminate\View\View
+            'Show' => <<<PHP
+    public function show(string \$id): \\Illuminate\\View\\View
     {
-        $this->authorizeOperation('show');
+        \$this->authorizeOperation('show');
 
-        $model = $this->find($id);
+        \$show = Form::show(Definition::class, \$id)->forScreen();
+        \$editUrl = \$this->permitted('edit') ? \$this->screenUrl('edit', \$id) : null;
 
-        return view('chikara::entity.show', [
-            'title' => $this->screen()->singular(),
-            'model' => $model,
-            'fields' => $definition->getShowDefinition()->fields(),
-            'boards' => $definition->getShowDefinition()->boards($model),
-            'editUrl' => $this->permitted('edit') ? $this->screenUrl('edit', $id) : null,
-            'backUrl' => (string) $this->screenUrl('index'),
+        return view('{$showView}', [
+            'title' => \$this->screen()->singular(),
+            'show' => \$show,
+            'actions' => \$editUrl === null ? '' : '<a class="btn btn-primary" href="'.e(\$editUrl).'">'.e(__('chikara::chikara.edit')).'</a>',
+            'backUrl' => (string) \$this->screenUrl('index'),
         ]);
     }
 
@@ -920,23 +1017,33 @@ PHP,
         $methods = [];
 
         if ($this->has('update')) {
-            $methods[] = <<<'PHP'
-    public function edit(Definition $definition, string $id): \Illuminate\View\View
+            $editView = $this->slug.'.edit';
+            $methods[] = <<<PHP
+    public function edit(string \$id): \\Illuminate\\View\\View
     {
-        $this->authorizeOperation('edit');
+        \$this->authorizeOperation('edit');
 
-        return view('chikara::entity.page', [
-            'title' => __('chikara::chikara.edit').' '.$this->screen()->singular(),
-            'cancelUrl' => route($this->routeName('index')),
-            'form' => $definition->getEditDefinition()->buildForm($id),
+        \$form = Form::update(Definition::class, \$id)->forScreen();
+        \$cancelUrl = route(\$this->routeName('index'));
+
+        \$actions = view('chikara::form.actions', [
+            'formId' => \$form->id(),
+            'cancelUrl' => \$cancelUrl,
+            'saveChoices' => array_keys(\$form->returns()),
+        ])->render();
+
+        return view('{$editView}', [
+            'title' => __('chikara::chikara.edit').' '.\$this->screen()->singular(),
+            'form' => \$form,
+            'actions' => \$actions,
         ]);
     }
 
-    public function update(Definition $definition, \Illuminate\Http\Request $request, string $id): \Illuminate\Http\RedirectResponse
+    public function update(Definition \$definition, \\Illuminate\\Http\\Request \$request, string \$id): \\Illuminate\\Http\\RedirectResponse
     {
-        $this->authorizeOperation('update');
+        \$this->authorizeOperation('update');
 
-        return $definition->getEditDefinition()->persist($request, $id);
+        return \$definition->getEditDefinition()->persist(\$request, \$id);
     }
 PHP;
         }
@@ -1177,8 +1284,9 @@ PHP;
     /**
      * Insert this entity's menu block into a top-bar config file.
      *
-     * The block is inserted immediately before the last line whose trimmed text is ];. Throws
-     * RuntimeException when that line is missing.
+     * The block is inserted immediately before the last line whose trimmed text is ];. A file whose
+     * only content is a one-line empty return array is expanded first. Throws RuntimeException when
+     * that closing line is missing.
      *
      * @param  string  $source  Current contents of config/menu/top.php.
      * @return string Source with the menu block inserted.
@@ -1199,6 +1307,12 @@ PHP;
 
                 break;
             }
+        }
+
+        if ($close === null && preg_match('/^<\?php\s*return\s*\[\s*\]\s*;\s*$/', trim($source)) === 1) {
+            $source = "<?php\n\nreturn [\n];\n";
+            $lines = ['<?php', '', 'return [', '];', ''];
+            $close = 3;
         }
 
         if ($close === null) {

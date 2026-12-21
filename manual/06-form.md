@@ -49,7 +49,7 @@ class Create extends EntityCreate
 }
 ```
 
-`Edit` has the same shape. `buildForm($id)` loads the record.
+`Edit` has the same shape. The Screen edit controller builds the page form with `Form::update(Definition::class, $id)->forScreen()`. `buildForm($id)` still loads the record for embeds and for `persist()`.
 
 ## Field types
 

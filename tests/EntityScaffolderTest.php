@@ -61,6 +61,48 @@ class EntityScaffolderTest extends TestCase
         $this->assertStringNotContainsString('->editor(false)', $source);
     }
 
+    public function test_generated_index_controller_returns_the_slug_view_with_the_listing(): void
+    {
+        $source = $this->scaffolder()->endpoints()[app_path('Http/Controllers/Entities/Widget/WidgetIndexController.php')];
+
+        $this->assertStringContainsString('widgets.index', $source);
+        $this->assertStringContainsString('Listing::of(Definition::class)', $source);
+        $this->assertStringContainsString('forScreen($context)', $source);
+        $this->assertStringContainsString('$this->tableAdapter()', $source);
+    }
+
+    public function test_generated_views_print_the_listing_and_the_form(): void
+    {
+        $views = $this->scaffolder()->views();
+
+        $this->assertArrayHasKey(resource_path('views/widgets/index.blade.php'), $views);
+        $this->assertArrayHasKey(resource_path('views/widgets/create.blade.php'), $views);
+        $this->assertArrayHasKey(resource_path('views/widgets/edit.blade.php'), $views);
+        $this->assertArrayNotHasKey(resource_path('views/widgets/show.blade.php'), $views);
+        $this->assertStringContainsString('$listing', $views[resource_path('views/widgets/index.blade.php')]);
+        $this->assertStringContainsString('$actions', $views[resource_path('views/widgets/index.blade.php')]);
+        $this->assertStringContainsString('$form', $views[resource_path('views/widgets/create.blade.php')]);
+        $this->assertStringContainsString('$actions', $views[resource_path('views/widgets/create.blade.php')]);
+    }
+
+    public function test_generated_create_controller_builds_the_screen_form_embed(): void
+    {
+        $source = $this->scaffolder()->endpoints()[app_path('Http/Controllers/Entities/Widget/WidgetCreateController.php')];
+
+        $this->assertStringContainsString('Form::create(Definition::class)->forScreen()', $source);
+        $this->assertStringContainsString('widgets.create', $source);
+        $this->assertStringContainsString('chikara::form.actions', $source);
+    }
+
+    public function test_patch_menu_inserts_into_a_one_line_empty_array(): void
+    {
+        $patched = $this->scaffolder()->patchMenu("<?php\n\nreturn [];\n");
+
+        $this->assertStringContainsString('// @chikara:menu-begin widgets', $patched);
+        $this->assertStringContainsString('WidgetEntity::class', $patched);
+        $this->assertStringContainsString("];\n", $patched);
+    }
+
     public function test_index_does_not_replace_a_foreign_key_filter(): void
     {
         $source = $this->scaffolder()->indexClass();

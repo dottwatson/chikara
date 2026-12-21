@@ -340,11 +340,11 @@ I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chi
 
 | File | Ruolo |
 | --- | --- |
-| `{Classe}IndexController` | `index()` e `rows()` di `EntityController`: `page()` e ajax dell’adapter. |
-| `{Classe}CreateController` | `create()`: `chikara::entity.page` con `getCreateDefinition()->buildForm()`. `store()`: `persist($request)`. |
-| `{Classe}EditController` | `edit()`: autorizza `edit`, form da `getEditDefinition()->buildForm($id)`. `update()`: autorizza `update`, `persist($request, $id)`. `inline()`: autorizza `inline`, `inlineRecord()`. La classe `Edit` c’è se c’è la scheda oppure la cella. |
+| `{Classe}IndexController` | `index()`: `Listing::of(...)->adapter($this->tableAdapter())->forScreen($context)`, `$actions` e la vista `{slug}.index`. `rows()` resta su `EntityController`. |
+| `{Classe}CreateController` | `create()`: `Form::create(...)->forScreen()`, `$actions` e la vista `{slug}.create`. `store()`: `persist($request)`. |
+| `{Classe}EditController` | `edit()`: autorizza `edit`, `Form::update(...)->forScreen()`, `$actions` e la vista `{slug}.edit`. `update()`: autorizza `update`, `persist($request, $id)`. `inline()`: autorizza `inline`, `inlineRecord()`. La classe `Edit` c’è se c’è la scheda oppure la cella. |
 | `{Classe}DeleteController` | `delete()` e, se previsto, `softDelete()`. |
-| `{Classe}ShowController` | `show()`: `chikara::entity.show` con `getShowDefinition()->fields()`. |
+| `{Classe}ShowController` | `show()`: `Form::show(...)->forScreen()`, `$actions` e la vista `{slug}.show`. |
 
 | Metodo di `Screen` / `EntityScreen` | Ruolo |
 | --- | --- |
@@ -384,7 +384,7 @@ Creazione, modifica, scheda e cancellazione non stanno su `EntityController`. Il
 
 `listingContext()` passa al motore il titolo plurale, `query()` e gli URL già filtrati dai permessi: rotte `create`, `show`, `edit`, `soft-delete` o `delete`, JSON `rows` e `inline`, con `__ID__` dove serve. Non passa colonne, filtri, classi o `responsivePriority`.
 
-`EntityController::index()` chiama `page()` sull'adapter, con le azioni di `headerActions()` nel contesto. DataTables rende `chikara::entity.index`. `blank(true)` apre il link in una nuova scheda.
+Il controller indice scrive `index()`, costruisce `$listing` con `Listing::of(...)->adapter($this->tableAdapter())->forScreen($context)` e `$actions` con i bottoni di heading, poi rende `resources/views/{slug}/index.blade.php`. `blank(true)` apre il link in una nuova scheda.
 
 Il form della pagina scrive `return_index`, `return_stay` e `return_create` solo quando le rotte `index`, `edit` e `create` sono registrate. Il menu Salva mostra «resta» e «nuovo» solo se il campo corrispondente c’è. Dopo `store` e `update` il valore di `after` sceglie `return_index`, `return_stay` o `return_create`; se quel campo manca, vale `return`. Il redirect va a quell’URL se appartiene all’host della richiesta. `__ID__` diventa la chiave del record salvato. `delete` e `soft-delete` usano `return` se c’è, altrimenti la pagina precedente sullo stesso host.
 
@@ -420,7 +420,7 @@ La lista si costruisce come descritto in `packages/chikara/docs/tabella/`. Ogni 
 
 Colonne con `render`: una chiusura che restituisce `string` finisce escapata in cella (`e()`); HTML grezzo solo con `Illuminate\Contracts\Support\Htmlable` (per esempio `HtmlString`). `StaticAdapter` applica la stessa distinzione nel markup HTML.
 
-Il contratto lista sta in `Chikara\Http\Lists`: `Engine` (`page(Context)`), `ServesRows` (`rows(Request)`), `EditsCells` (`saveCell(Request, Model)`). L'astratto è `Chikara\Tables\Adapter`. Con `listing()` a `null`, `EntityController` chiama `Adapter::open($definition, config('chikara.table'))`, che a sua volta `forIndex()` con `EntityDefinition::getIndexDefinition()`. Il controller indice sovrascrive `tableAdapter()` per un'altra classe che estende `Adapter`. `Chikara\Tables\StaticAdapter` dichiara `chikara::tables.static` e stampa le righe in HTML senza Ajax, con `limit` al tetto `chikara.tables.max_length`: `rows()` e `inline()` rispondono 404. La pagina è sempre `chikara::entity.index`. Con `listing()` valorizzato, il controller risolve quella class-string con `app()` e non legge `chikara.table`.
+Il contratto lista sta in `Chikara\Http\Lists`: `Engine` (`page(Context)`), `ServesRows` (`rows(Request)`), `EditsCells` (`saveCell(Request, Model)`). L'astratto è `Chikara\Tables\Adapter`. Con `listing()` a `null`, `EntityController` chiama `Adapter::open($definition, config('chikara.table'))`, che a sua volta `forIndex()` con `EntityDefinition::getIndexDefinition()`. Il controller indice sovrascrive `tableAdapter()` per un'altra classe che estende `Adapter`. `Chikara\Tables\StaticAdapter` dichiara `chikara::tables.static` e stampa le righe in HTML senza Ajax, con `limit` al tetto `chikara.tables.max_length`: `rows()` e `inline()` rispondono 404. La pagina Screen rende la vista `{slug}.index` con l'embed lista. `Adapter::page()` resta per un motore `listing()` scritto a mano e rende `chikara::entity.index`. Con `listing()` valorizzato, il controller risolve quella class-string con `app()` e non legge `chikara.table`.
 
 Il motore predefinito è `Chikara\DataTables\DatatablesAdapter`, che implementa le tre interfacce. `EntityList::fromIndex()` invoca `scheme`, `order`, `filters` e `query` sull’`EntityIndex`; l’ordine colonne sta in `order()`, non in `scheme()`. `exports()` restituisce `true` con lista da adapter manuale quando il plugin `export` è acceso; con `EntityIndex` chiama `canExport()` sull’indice (default `true`) solo in quel caso. Copia, CSV, Excel e Stampa dipendono da quel valore e da `:export` sulla tabella. Chi non passa `canList` non raggiunge la lista; l’export è solo UI client-side sullo stesso JSON `rows`: chi vede la lista può comunque copiare i dati (vedi [tabella/export.md](tabella/export.md)). Una tabella scritta a mano estende `DatatablesAdapter`, sovrascrive `columns()` e `query()`, e `Screen::listing()` punta a quella classe. Lo scaffolder scrive `Index extends EntityIndex` e collega `definition()` sulla screen.
 
@@ -484,7 +484,7 @@ Con almeno un filtro attivo — testo nel campo Cerca, confronto sotto intestazi
 
 `Chikara\Entities\Form` costruisce creazione e modifica quando la schermata usa `EntityCreate` / `EntityEdit`. Il costruttore accetta, in ordine: `operation` (`FormOperation`), `action`, `method`, `attributes` (gli stessi `EntityBlueprintAttribute` di `scheme()`), `layout` (`?FormLayout` (`Chikara\Entities\FormLayout`), default `null`), `model` (`?Model`, default `null`), `returns` (`array`, default `[]`) e `view` (`string`, default `chikara::form`). `EntityCreate::buildForm()` passa `attributes` da `scheme()`.
 
-Le pagine create e edit disegnano gli attributi di `EntityCreate::scheme()` / `EntityEdit::scheme()` dentro `chikara::entity.page`. La scheda usa `EntityShow::fields()`, che crea `Chikara\Form\Field` in sola lettura dagli attributi di `Show::scheme()` (la scheda può delegare a `getCreateDefinition()->scheme()`). `EntityContext::layout()` su Create e Edit restituisce `?FormLayout` e dispone i nomi in crea e modifica. `persist()` valida solo le regole degli attributi `manageable` dello `scheme()`, non una Form Request generata dal comando entity.
+Le pagine create e edit disegnano gli attributi di `EntityCreate::scheme()` / `EntityEdit::scheme()` con `Form::create(...)->forScreen()` / `Form::update(...)->forScreen()` nella vista `{slug}.create` / `{slug}.edit`. La scheda usa `Form::show(...)->forScreen()` e `EntityShow::fields()`, che crea `Chikara\Form\Field` in sola lettura dagli attributi di `Show::scheme()` (la scheda può delegare a `getCreateDefinition()->scheme()`). `EntityContext::layout()` su Create e Edit restituisce `?FormLayout` e dispone i nomi in crea e modifica. `persist()` valida solo le regole degli attributi `manageable` dello `scheme()`, non una Form Request generata dal comando entity.
 
 Il form include la vista di `AttributeField::view()`: `chikara::form.fields.{tipo}`, con `{tipo}` uguale al nome passato a `field()`. Il file nel pacchetto è `form/fields/{tipo}.blade.php`. L’override Laravel è `resources/views/vendor/chikara/form/fields/{tipo}.blade.php` e sostituisce solo quel tipo. Un tipo nuovo è `field('nome')` più la blade `form/fields/nome.blade.php`; la vista può chiamare gli stessi metodi di `AttributeField` delle viste incluse. `field('stars')` senza classe dedicata risolve `chikara::form.fields.stars`. Se il file non c’è, la pagina fallisce per vista mancante. `AttributeField` non classifica i tipi: non esistono `CHOICE_TYPES`, `RELATION_TYPES`, `isChoice()`, `isRelation()`, `guardConfiguration()` né `options()`. Il type è solo il nome della blade; le sei voci sotto sono file Blade del pacchetto, non classi di comportamento nel PHP.
 
@@ -529,7 +529,7 @@ Un attributo non nullable e senza default è obbligatorio in HTML salvo override
 
 `Chikara\Form\Field` serve solo alla scheda (sola lettura, con `display()`). Il form di crea e modifica non passa da quella lista: `persist()` valida gli attributi `manageable` di `scheme()`.
 
-Il layout riguarda solo la disposizione in crea e modifica. `EntityContext::layout()` è opzionale e ritorna `?FormLayout` (`Chikara\Entities\FormLayout`); il default sul contesto è `null`. `Form::$layout` ha lo stesso tipo. `chikara::entity.page` include la vista del form (`chikara::form`), che renderizza l’albero da `Chikara\Entities\Form::tree()`. I campi disposti sono gli attributi passati a `buildForm()`.
+Il layout riguarda solo la disposizione in crea e modifica. `EntityContext::layout()` è opzionale e ritorna `?FormLayout` (`Chikara\Entities\FormLayout`); il default sul contesto è `null`. `Form::$layout` ha lo stesso tipo. L'embed Screen del form include la vista del form (`chikara::form`), che renderizza l’albero da `Chikara\Entities\Form::tree()`. I campi disposti sono gli attributi passati a `buildForm()`.
 
 Il layout non è più una stringa con newline, `;`, `&` e `,`: si costruisce con metodi statici di `FormLayout`, ciascuno con argomenti variadici `string|array|self` e ritorno `self`. Un nodo è un argomento valido di `build`, `tab`, `col`, `row` e `section`; l’annidamento non ha tetto.
 

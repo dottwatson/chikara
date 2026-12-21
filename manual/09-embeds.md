@@ -4,7 +4,7 @@ An embed prints a list or a form **outside** the full page: custom view, control
 
 `Listing` and `Form` implement `Htmlable`: in Blade print them with `{{ $listing }}` or `{!! $form !!}` / `{{ $form }}`.
 
-Use an embed when the list or the form must sit inside another page (a category detail, a modal, a dashboard widget). Use the full screen routes when the operator works on the resource as its own page.
+Use an embed when the list or the form must sit inside another page (a category detail, a modal, a dashboard widget). The Screen pages print the same embeds in `forScreen()` mode: the index uses `Listing::of(...)->adapter(...)->forScreen($context)`, create and edit use `Form::create(...)->forScreen()` and `Form::update(...)->forScreen()`, and show uses `Form::show(...)->forScreen()`. Screen mode keeps inline on the list, sends `rows` without a token, leaves Create and Save on the page `$actions`, and puts no `_chikara_embed` mark on the form.
 
 ## Create the embed class
 
@@ -95,6 +95,10 @@ Form::show(Definition::class, $id);
 | `update($definition, $id)` | Edit form. The gate is `edit` |
 | `delete($definition, $id)` | Confirm and permanent delete (`remove()`) |
 | `show($definition, $id)` | Read-only. No form |
+| `forScreen()` | Screen page body. No mark, no fragment. On `delete`: error |
+| `id()` | HTML id of the create or update form, used by the heading save buttons |
+| `returns()` | Return URLs of the create or update form |
+| `record()` | Loaded row on update or show. Null on create |
 | `refresh($selector = '')` | After success in a fragment, CSS selector to refresh. Empty string: reload the current page. On `show`: error. A newline in the selector: error |
 | `allow($permissions, $roles)` | Same rules as the list, in addition to the operation gate |
 

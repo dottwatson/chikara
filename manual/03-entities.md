@@ -60,13 +60,15 @@ php artisan chikara:entity remove articles
 
 | If the operation is on | Path |
 | --- | --- |
-| List | `app/Entities/{Class}/Index.php` and `{Class}IndexController` |
+| List | `app/Entities/{Class}/Index.php`, `{Class}IndexController`, and `resources/views/{slug}/index.blade.php` |
 | Create **or** Show | `app/Entities/{Class}/Create.php` |
-| Create | `{Class}CreateController` |
+| Create | `{Class}CreateController` and `resources/views/{slug}/create.blade.php` |
 | Edit **or** inline | `app/Entities/{Class}/Edit.php` |
-| Edit | `{Class}EditController` |
-| Show | `app/Entities/{Class}/Show.php` and `{Class}ShowController` |
+| Edit | `{Class}EditController` and `resources/views/{slug}/edit.blade.php` |
+| Show | `app/Entities/{Class}/Show.php`, `{Class}ShowController`, and `resources/views/{slug}/show.blade.php` |
 | Delete | `app/Entities/{Class}/Delete.php` and `{Class}DeleteController` |
+
+The index controller writes `index()`, builds `$listing` with `Listing::of(...)->adapter($this->tableAdapter())->forScreen($context)` and `$actions` with the create button, and returns the slug view. Create and edit build `$form` with `Form::create(...)->forScreen()` or `Form::update(...)->forScreen()`, and `$actions` with the save buttons. Show builds `$show` with `Form::show(...)->forScreen()`. Those Blade files print those variables: edit them to change one entity. `chikara:entity` does not rewrite a view that already exists. `remove` deletes the four operation views and leaves other files in that folder.
 
 Operation classes live in the **same namespace** as the definition. `Definition` resolves `Index`, `Create`, `Edit`, `Show`, and `Delete` by name.
 
@@ -188,9 +190,9 @@ protected function entity(): string
 | Controller | Job |
 | --- | --- |
 | Index | `index()` and `rows()`; optional `tableAdapter()`, `headerActions()` |
-| Create | form from `Create::buildForm()`, save with `persist()` |
-| Edit | form from `Edit::buildForm($id)`, `persist()`, `inline()` |
-| Show | fields from `Show::fields()` |
+| Create | `Form::create(...)->forScreen()`, save with `persist()` |
+| Edit | `Form::update(...)->forScreen()`, `persist()`, `inline()` |
+| Show | `Form::show(...)->forScreen()` |
 | Delete | `remove()` and, when available, `archive()` |
 
 Overridable methods on the index controller:

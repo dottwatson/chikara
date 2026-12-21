@@ -1,6 +1,6 @@
 # List
 
-The list is declared in `Index`, which extends `Chikara\EntityIndex`.
+The list is declared in `Index`, which extends `Chikara\EntityIndex`. The index controller builds `$listing` as `Listing::of(Definition::class)->adapter(...)->forScreen($context)`: that embed uses the Screen context, inline when the gate allows it, and `rows` without an embed token. Heading buttons are `$actions`.
 
 ```php
 <?php

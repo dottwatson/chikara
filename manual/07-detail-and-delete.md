@@ -45,7 +45,7 @@ public function scheme(): array
 | `layout()` | `null` | Choose which attachment boards appear, and in which order |
 | `boards($model)` | boards from the layout, or every slot when `layout()` is `null` | Custom board list |
 
-The page prints label and value. Field layout (`FormLayout` rows, tabs, sections) is not used for the values.
+The Screen show controller prints `$show` from `Form::show(Definition::class, $id)->forScreen()`. That embed prints label and value, then the attachment boards. Field layout (`FormLayout` rows, tabs, sections) is not used for the values.
 
 `fields()` keeps only attributes with `onForm`. An `id` with `form(false)` does not appear unless you override `fields()`.
 
