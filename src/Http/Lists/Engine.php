@@ -6,26 +6,26 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\View\View;
 
 /**
- * A list engine. page() returns the view and table() returns the data that view consumes.
+ * A list engine. page() returns the table body and table() returns the data that body consumes.
  *
  * DatatablesAdapter and StaticAdapter implement it. Screen::listing() may point at a hand-written
- * engine instead of the definition Index.
+ * engine instead of the definition Index. The Screen page heading stays on the application view.
  */
 interface Engine
 {
     /**
      * Build the data the list view renders.
      *
-     * @param  Context  $context  Title and URLs for this list page. Header actions may already be attached.
+     * @param  Context  $context  Title and row URLs for this list. Header actions stay off this payload.
      * @return array<string, mixed> The payload the list view reads. The keys depend on the engine.
      */
     public function table(Context $context): array;
 
     /**
-     * Render the list page.
+     * Render the list table.
      *
-     * @param  Context  $context  Title and URLs for this list page.
-     * @return View|Responsable The list page response.
+     * @param  Context  $context  Title and row URLs for this list.
+     * @return View|Responsable The table body. The Screen page wraps it.
      */
     public function page(Context $context): View|Responsable;
 }

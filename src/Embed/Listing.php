@@ -313,7 +313,7 @@ final class Listing implements Htmlable
      * Each where clause is added to the adapter query, and that query is given back to the adapter. A
      * set column list limits the columns. Row actions are forced to the stored flag. The same choices
      * are sealed into a constraint token. The table context uses the screen plural as its title.
-     * create and inline URLs are null. Show, edit, and destroy URLs are set only when row actions are
+     * inline URL is null. Show, edit, and destroy URLs are set only when row actions are
      * enabled and the gate and route allow them. The rows URL is set only when the adapter implements
      * ServesRows. The view receives the token, the adapter class, and the adapter's table payload.
      *
@@ -346,7 +346,6 @@ final class Listing implements Htmlable
 
         if ($this->pageContext instanceof Context) {
             $context = clone $this->pageContext;
-            $context->createUrl = null;
 
             if (! $this->actions) {
                 $context->showUrl = null;
@@ -373,7 +372,6 @@ final class Listing implements Htmlable
         $token = $constraint->token();
         $context = new Context(
             title: $this->title($definition),
-            createUrl: null,
             showUrl: $this->actions ? $this->operationUrl($definition, 'show', 'show', true) : null,
             editUrl: $this->actions ? $this->operationUrl($definition, 'edit', 'edit', true) : null,
             destroyUrl: $this->actions ? $this->destroyUrl($definition) : null,

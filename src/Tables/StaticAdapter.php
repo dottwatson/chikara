@@ -53,8 +53,8 @@ class StaticAdapter extends Adapter
     /**
      * Build the static table payload.
      *
-     * @param  Context  $context  Title, create URL, header actions, and row URLs.
-     * @return array<string, mixed> title, createUrl, headerActions, actions, columns, and rows. Each row has cells plus show, edit, and destroy URLs.
+     * @param  Context  $context  Title and row URLs.
+     * @return array<string, mixed> title, actions, columns, and rows. Each row has cells plus show, edit, and destroy URLs.
      */
     public function table(Context $context): array
     {
@@ -66,8 +66,6 @@ class StaticAdapter extends Adapter
 
         return [
             'title' => $context->title,
-            'createUrl' => $context->createUrl,
-            'headerActions' => $this->header($context),
             'actions' => $actions,
             'columns' => array_map(fn (array $column): array => [
                 'name' => $column['name'],
@@ -149,22 +147,5 @@ class StaticAdapter extends Adapter
         }
 
         return str_replace('__ID__', rawurlencode((string) $model->getKey()), $url);
-    }
-
-    /**
-     * Render the header actions.
-     *
-     * @param  Context  $context  Context whose headerActions are rendered as header buttons.
-     * @return string The concatenated HTML. Empty when there are no header actions.
-     */
-    private function header(Context $context): string
-    {
-        $parts = [];
-
-        foreach ($context->headerActions as $action) {
-            $parts[] = $action->render(header: true);
-        }
-
-        return implode('', $parts);
     }
 }

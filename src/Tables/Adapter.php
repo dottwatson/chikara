@@ -22,7 +22,7 @@ use InvalidArgumentException;
  * availablePlugins() and availableSettings() list the names that subclass accepts. This class
  * returns empty lists and does not know plugin names or setting keys. An embed token in the
  * request can constrain the query, the columns, and the
- * actions, and can bind a different Index context. page() renders chikara::entity.index with the
+ * actions, and can bind a different Index context. page() renders chikara::embed.listing with the
  * table payload.
  */
 abstract class Adapter implements Engine
@@ -206,16 +206,17 @@ abstract class Adapter implements Engine
     abstract public function table(Context $context): array;
 
     /**
-     * Render the entity index page around this table.
+     * Render the list table.
      *
      * @param  Context  $context  Title and URLs passed to table().
-     * @return View chikara::entity.index, including the table payload and this adapter class.
+     * @return View chikara::embed.listing, including the table payload and this adapter class.
      */
     public function page(Context $context): View
     {
-        return view('chikara::entity.index', [
-            ...$this->table($context),
+        return view('chikara::embed.listing', [
+            'token' => '',
             'adapter' => static::class,
+            ...$this->table($context),
         ]);
     }
 

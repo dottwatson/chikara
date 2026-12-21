@@ -243,7 +243,7 @@ class TablePluginsTest extends TestCase
         ];
         $table = new NoteTable;
         $table->forIndex(new NoteIndex(new NoteDefinition));
-        $context = new Context('Note', null, null, null, null, '/rows', null);
+        $context = new Context('Note', null, null, null, '/rows', null);
 
         $html = $table->page($context)->with([
             'scroll' => false,
@@ -260,7 +260,7 @@ class TablePluginsTest extends TestCase
         NoteIndex::$settings = [];
         $table = new NoteTable;
         $table->forIndex(new NoteIndex(new NoteDefinition));
-        $context = new Context('Note', null, null, null, null, '/rows', null);
+        $context = new Context('Note', null, null, null, '/rows', null);
 
         $html = $table->page($context)->with([
             'scroll' => true,
@@ -321,7 +321,7 @@ class TablePluginsTest extends TestCase
         $this->assertTrue($presented['colvis']);
     }
 
-    public function test_an_index_changes_the_row_actions_and_leaves_create_in_the_title(): void
+    public function test_an_index_changes_the_row_actions_and_leaves_create_off_the_table(): void
     {
         Note::query()->create(['name' => 'Ada']);
         NoteIndex::$declareColumns = true;
@@ -336,7 +336,6 @@ class TablePluginsTest extends TestCase
         $table->forIndex(new NoteIndex(new NoteDefinition));
         $payload = $table->table(new Context(
             'Note',
-            '/new',
             '/show/__ID__',
             '/edit/__ID__',
             '/delete/__ID__',
@@ -351,8 +350,8 @@ class TablePluginsTest extends TestCase
         $this->assertStringContainsString('href="/edit/1"', $html);
         $this->assertStringContainsString('href="/stampa/1"', $html);
         $this->assertStringNotContainsString('data-chikara-delete', $html);
-        $this->assertStringContainsString('href="/new"', $payload['headerActions']);
-        $this->assertStringNotContainsString('btn-group', $payload['headerActions']);
+        $this->assertArrayNotHasKey('headerActions', $payload);
+        $this->assertArrayNotHasKey('createUrl', $payload);
     }
 
     public function test_hidden_row_actions_skip_the_index_hook_and_the_column(): void
@@ -367,7 +366,6 @@ class TablePluginsTest extends TestCase
         $table->useRowActions(false);
         $payload = $table->table(new Context(
             'Note',
-            '/new',
             '/show/__ID__',
             '/edit/__ID__',
             '/delete/__ID__',
@@ -404,7 +402,7 @@ class TablePluginsTest extends TestCase
      */
     private function presented(DatatablesAdapter $table): array
     {
-        $context = new Context('Note', null, null, null, null, '/rows', null);
+        $context = new Context('Note', null, null, null, '/rows', null);
         $payload = $table->table($context);
         $payload['html'] = $table->page($context)->render();
 

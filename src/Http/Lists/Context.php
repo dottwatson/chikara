@@ -2,25 +2,18 @@
 
 namespace Chikara\Http\Lists;
 
-use Chikara\Actions\Action;
-
 /**
- * The URLs and title a list page is rendered with.
+ * The URLs and title a list table is rendered with.
  *
- * Each URL is null when that operation is not allowed or its route does not exist. withHeader()
- * adds header actions on a copy, so the original context stays unchanged. $headerActions starts
- * empty.
+ * Each URL is null when that operation is not allowed or its route does not exist. Create stays
+ * on the Screen page heading.
  */
 class Context
 {
-    /** @var list<Action> */
-    public array $headerActions = [];
-
     /**
-     * Store the list title and the operation URLs.
+     * Store the list title and the row-operation URLs.
      *
      * @param  string  $title  Heading of the list page.
-     * @param  string|null  $createUrl  URL of the create form, or null when create is not available.
      * @param  string|null  $showUrl  URL template of the detail page, or null.
      * @param  string|null  $editUrl  URL template of the edit form, or null.
      * @param  string|null  $destroyUrl  URL template of delete or soft-delete, or null.
@@ -30,25 +23,10 @@ class Context
      */
     public function __construct(
         public string $title,
-        public ?string $createUrl,
         public ?string $showUrl,
         public ?string $editUrl,
         public ?string $destroyUrl,
         public ?string $dataUrl,
         public ?string $inlineUrl,
     ) {}
-
-    /**
-     * Return a copy that also carries these header actions.
-     *
-     * @param  Action  ...$actions  Actions appended to the copy's header list.
-     * @return self The cloned context. The original is left unchanged.
-     */
-    public function withHeader(Action ...$actions): self
-    {
-        $context = clone $this;
-        array_push($context->headerActions, ...$actions);
-
-        return $context;
-    }
 }

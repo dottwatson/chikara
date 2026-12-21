@@ -26,7 +26,7 @@ use UnexpectedValueException;
 /**
  * HTTP shared by every screen. The application controller names its Screen through entity().
  *
- * table() and rows() authorize list and delegate to the list engine. Application index controllers
+ * rows() authorizes list and delegates to the list engine. Application index controllers
  * write index() and Listing::of()->adapter()->forScreen() themselves.
  * inlineRecord() authorizes inline and, when the engine implements EditsCells, saves the cell.
  * listingContext() includes a URL only when that operation is allowed and the route exists, so the
@@ -87,17 +87,6 @@ abstract class EntityController
         }
 
         abort_unless($this->allows($operation), 403);
-    }
-
-    /**
-     * Report whether the Screen allows the operation.
-     *
-     * @param  string  $operation  Operation name passed to OperationGate.
-     * @return bool True when the gate allows it for the current user.
-     */
-    public function permitted(string $operation): bool
-    {
-        return $this->allows($operation);
     }
 
     /**
@@ -289,19 +278,6 @@ abstract class EntityController
     }
 
     /**
-     * Build the list payload for a caller that already has header actions.
-     *
-     * @param  Action  ...$header  Header actions attached to the listing context.
-     * @return array<string, mixed> The engine table payload. Requires list.
-     */
-    public function table(Action ...$header): array
-    {
-        $this->authorizeOperation('list');
-
-        return $this->engine()->table($this->listingContext()->withHeader(...$header));
-    }
-
-    /**
      * Answer the rows endpoint.
      *
      * @param  Request  $request  Rows request. The listing context is stored on its attributes for the engine.
@@ -487,13 +463,12 @@ abstract class EntityController
     /**
      * Build the title and the URLs the list view may render.
      *
-     * @return Context Plural title, and a URL for each operation that is both allowed and routed. dataUrl is the rows route when that route exists.
+     * @return Context Plural title, and a URL for each row operation that is both allowed and routed. dataUrl is the rows route when that route exists. Create stays on indexHeading().
      */
     protected function listingContext(): Context
     {
         return new Context(
             title: $this->screen()->plural(),
-            createUrl: $this->allows('create') ? $this->screenUrl('create') : null,
             showUrl: $this->allows('show') ? $this->screenUrl('show', true) : null,
             editUrl: $this->allows('edit') ? $this->screenUrl('edit', true) : null,
             destroyUrl: $this->filteredDestroyUrl(),

@@ -160,7 +160,7 @@ class ListAuthorizationTest extends TestCase
 
 namespace Chikara\Tests\Authorized;
 
-use Chikara\DataTables\DatatablesAdapter;
+use Chikara\Actions\Action;
 use Chikara\Entities\EntityBlueprint;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\Entities\Filters;
@@ -278,9 +278,16 @@ class SampleController extends EntityController
     public function urls(): JsonResponse
     {
         $context = $this->listingContext();
+        $create = null;
+
+        foreach ($this->indexHeading()->actions() as $action) {
+            if ($action instanceof Action && $action->name() === 'create') {
+                $create = $action->url();
+            }
+        }
 
         return response()->json([
-            'create' => $context->createUrl,
+            'create' => $create,
             'show' => $context->showUrl,
             'edit' => $context->editUrl,
             'destroy' => $context->destroyUrl,
@@ -290,9 +297,8 @@ class SampleController extends EntityController
 
     public function sheet(): string
     {
-        return view('chikara::entity.index', [
-            ...$this->table(),
-            'adapter' => DatatablesAdapter::class,
-        ])->render();
+        $this->authorizeOperation('list');
+
+        return $this->engine()->page($this->listingContext())->render();
     }
 }

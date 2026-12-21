@@ -143,11 +143,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     private array $globalColumns = [];
 
-    private ?ActionGroup $headerGroup = null;
-
     private ?ActionGroup $rowGroup = null;
-
-    private ?string $screenCreate = null;
 
     private ?string $screenShow = null;
 
@@ -234,70 +230,17 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Render the header actions of a bound entity.
+     * Store the screen row URLs and forget the cached row action group.
      *
-     * @return string HTML from the action group, or an empty string when no entity index is bound.
-     */
-    public function renderHeader(): string
-    {
-        if (! $this->usesEntity()) {
-            return '';
-        }
-
-        return $this->headerGroup()->render(header: true);
-    }
-
-    /**
-     * Join the entity header and the context header actions into one HTML string.
-     *
-     * Each context header action is rendered with header set to true. One part is returned as-is.
-     * Several parts are rendered through the chikara::components.action-group view. No parts yield an
-     * empty string.
-     *
-     * @param  Context  $context  List context whose headerActions are rendered.
-     * @return string The header HTML, or an empty string when there is nothing to show.
-     */
-    private function pageHeader(Context $context): string
-    {
-        $parts = [];
-        $resourceHeader = $this->renderHeader();
-
-        if ($resourceHeader !== '') {
-            $parts[] = $resourceHeader;
-        }
-
-        foreach ($context->headerActions as $action) {
-            $parts[] = $action->render(header: true);
-        }
-
-        if ($parts === []) {
-            return '';
-        }
-
-        if (count($parts) === 1) {
-            return $parts[0];
-        }
-
-        return view('chikara::components.action-group', [
-            'actions' => $parts,
-        ])->render();
-    }
-
-    /**
-     * Store the screen URLs and forget the cached action groups.
-     *
-     * @param  string|null  $create  Create URL, or null when create is absent.
      * @param  string|null  $show  Detail URL, or null when show is absent.
      * @param  string|null  $edit  Edit URL, or null when edit is absent.
      * @param  string|null  $delete  Delete URL, or null when delete is absent.
      */
-    public function bindScreen(?string $create, ?string $show, ?string $edit, ?string $delete): void
+    public function bindScreen(?string $show, ?string $edit, ?string $delete): void
     {
-        $this->screenCreate = $create;
         $this->screenShow = $show;
         $this->screenEdit = $edit;
         $this->screenDelete = $delete;
-        $this->headerGroup = null;
         $this->rowGroup = null;
     }
 
@@ -306,7 +249,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      *
      * The stored scheme flag and names are reset before parent::forIndex() runs, so the next edit
      * check reads the new index. Plugin and setting resolution, and the stored column filters, are
-     * cleared with them. The cached header and row groups are dropped after that call.
+     * cleared with them. The cached row group is dropped after that call.
      *
      * @param  EntityContext  $index  Index passed to the parent binding.
      */
@@ -321,7 +264,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->columnFilters = [];
         $this->columnFilterLogics = [];
         parent::forIndex($index);
-        $this->headerGroup = null;
         $this->rowGroup = null;
     }
 
@@ -557,16 +499,16 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * Build the payload the table view consumes.
      *
      * When row actions are hidden, show, edit, and destroy on a cloned context are set to null before
-     * those URLs are stored. A bound entity passes the context URLs to bindScreen(). A non-empty
-     * entity header replaces createUrl with null. Editors are resolved only when inlineUrl is set, and
-     * that URL is cleared when an index is bound and no editor resolves. Filters are limited to names
-     * that also appear in the columns, and are empty when the filters plugin is off. colvis follows
-     * the columns plugin. paging is bottom, top, or both. settings carries scroll and compact for
-     * the page views, which prefer an explicit view variable of the same name. editorAssets() runs
-     * only while an inline URL remains, and that call resolves the editors again.
+     * those URLs are stored. A bound entity passes the context URLs to bindScreen(). Editors are
+     * resolved only when inlineUrl is set, and that URL is cleared when an index is bound and no
+     * editor resolves. Filters are limited to names that also appear in the columns, and are empty
+     * when the filters plugin is off. colvis follows the columns plugin. paging is bottom, top, or
+     * both. settings carries scroll and compact for the page views, which prefer an explicit view
+     * variable of the same name. editorAssets() runs only while an inline URL remains, and that call
+     * resolves the editors again.
      *
-     * @param  Context  $context  Title, operation URLs, and header actions for this list.
-     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, settings: array{scroll: bool, compact: bool}, headerActions: string, createUrl: string|null, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
+     * @param  Context  $context  Title and row URLs for this list.
+     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, settings: array{scroll: bool, compact: bool}, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
      */
     public function table(Context $context): array
     {
@@ -579,7 +521,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
         if ($this->usesEntity()) {
             $this->bindScreen(
-                $context->createUrl,
                 $context->showUrl,
                 $context->editUrl,
                 $context->destroyUrl,
@@ -587,7 +528,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         }
 
         $columns = $this->tableColumns();
-        $headerReplacesCreate = $this->usesEntity() && $this->renderHeader() !== '';
         $inlineUrl = $context->inlineUrl;
         $editors = $inlineUrl === null ? [] : $this->editors();
 
@@ -610,8 +550,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
                 'scroll' => $this->booleanSetting('scroll'),
                 'compact' => $this->booleanSetting('compact'),
             ],
-            'headerActions' => $this->pageHeader($context),
-            'createUrl' => $headerReplacesCreate ? null : $context->createUrl,
             'showUrl' => $context->showUrl,
             'editUrl' => $context->editUrl,
             'destroyUrl' => $context->destroyUrl,
@@ -647,7 +585,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 
         if ($context instanceof Context && $this->usesEntity()) {
             $this->bindScreen(
-                $context->createUrl,
                 $context->showUrl,
                 $context->editUrl,
                 $context->destroyUrl,
@@ -1376,32 +1313,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         ]);
 
         return $columns;
-    }
-
-    /**
-     * Build the header actions once for this screen.
-     *
-     * Create is the only action added, and only when its URL is set and an index is bound. The
-     * index rowActions() method is not called here. A later call returns the same instance until
-     * the screen or the index changes.
-     *
-     * @return ActionGroup The cached header group.
-     */
-    private function headerGroup(): ActionGroup
-    {
-        if ($this->headerGroup instanceof ActionGroup) {
-            return $this->headerGroup;
-        }
-
-        $group = new ActionGroup;
-
-        if ($this->screenCreate !== null && $this->index() !== null) {
-            $group->add(Action::create($this->screenCreate, null));
-        }
-
-        $this->headerGroup = $group;
-
-        return $group;
     }
 
     /**

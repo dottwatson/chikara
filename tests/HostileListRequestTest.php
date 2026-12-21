@@ -158,7 +158,6 @@ class HostileListRequestTest extends TestCase
         $adapter = Adapter::open(new NoteDefinition, StaticAdapter::class);
         $table = $adapter->table(new Context(
             title: 'Note',
-            createUrl: null,
             showUrl: null,
             editUrl: null,
             destroyUrl: null,
@@ -176,7 +175,6 @@ class HostileListRequestTest extends TestCase
         $adapter = Adapter::open(new NoteDefinition, StaticAdapter::class);
         $table = $adapter->table(new Context(
             title: 'Note',
-            createUrl: null,
             showUrl: null,
             editUrl: null,
             destroyUrl: null,
