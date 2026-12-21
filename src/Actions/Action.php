@@ -2,7 +2,7 @@
 
 namespace Chikara\Actions;
 
-use Chikara\Entities\AbilityChecker;
+use Chikara\Support\Allowable;
 use InvalidArgumentException;
 
 /**
@@ -20,6 +20,8 @@ use InvalidArgumentException;
  */
 final class Action
 {
+    use Allowable;
+
     private string $label = '';
 
     private string $icon = '';
@@ -261,16 +263,11 @@ final class Action
     /**
      * Decide whether this action is shown.
      *
-     * @param  AbilityChecker  $access  The named-ability check. A null ability on the action is allowed.
-     * @return bool True when the action has no ability or $access allows it.
+     * @return bool True when the action has no ability or allowUntil() accepts the named ability.
      */
-    public function visible(AbilityChecker $access): bool
+    public function visible(): bool
     {
-        if ($this->ability === null) {
-            return true;
-        }
-
-        return $access->allows($this->ability);
+        return $this->allowUntil(permissions: $this->ability);
     }
 
     /**

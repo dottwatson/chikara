@@ -38,7 +38,7 @@ final class Constraint
      * @param  bool  $actions  True shows row actions.
      * @param  class-string<Adapter>  $adapter  Adapter that renders the list.
      * @param  class-string<EntityIndex>|null  $context  Index class to bind, or null to use the definition Index. Defaults to null.
-     * @param  array{permissions: list<string>, roles: list<string>}|null  $allow  Extra lists from allow(), or null when allow() was not called. Defaults to null.
+     * @param  array{method: string, permissions: list<string>, roles: list<string>}|null  $allow  Extra declaration from allowAny(), allowAll(), allowUntil(), or isSuperadmin(), or null when none was called. Defaults to null.
      * @return void
      */
     public function __construct(

@@ -4,7 +4,6 @@ namespace Chikara\Tests;
 
 use Chikara\DataTables\InlineEditor;
 use Chikara\DataTables\ListedColumns;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\Column;
 use Chikara\Entities\EntityBlueprint;
 use Chikara\Entities\Filters;
@@ -175,7 +174,7 @@ class ColumnEditorTest extends TestCase
 
         $definition = new EditorProbeDefinition($blueprint);
         $index = new EditorProbeIndex($definition, $scheme);
-        $list = EntityList::fromIndex($index, app(AbilityChecker::class));
+        $list = EntityList::fromIndex($index);
 
         return [
             'columns' => $this->byName($list->columns()),

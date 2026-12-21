@@ -3,6 +3,7 @@
 namespace Chikara\Http\Middleware;
 
 use Chikara\Chikara;
+use Chikara\Support\Allowable;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AuthorizeAssistant
 {
+    use Allowable;
+
     /**
      * Allow the request when the current user may use the assistant.
      *
@@ -22,7 +25,13 @@ class AuthorizeAssistant
      */
     public function handle(Request $request, Closure $next): Response
     {
-        abort_unless(Chikara::aiAllowed(), 403);
+        abort_unless(Chikara::aiEnabled(), 403);
+
+        $permission = Chikara::aiPermission();
+
+        if ($permission !== null) {
+            abort_unless($this->allowAny(permissions: $permission), 403);
+        }
 
         return $next($request);
     }

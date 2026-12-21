@@ -3,7 +3,6 @@
 namespace Chikara;
 
 use Chikara\Console\EntityRoutes;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Controllers\AccountController;
 use Chikara\Http\Controllers\AssistantController;
@@ -20,6 +19,7 @@ use Chikara\Logging\Channel;
 use Chikara\Menu\Menu;
 use Chikara\Menu\MenuItem;
 use Chikara\Menu\MenuRegistry;
+use Chikara\Support\Access;
 use Closure;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Auth\CanResetPassword;
@@ -94,7 +94,7 @@ class Chikara
     /**
      * Read the optional assistant permission name.
      *
-     * @return string|null Ability checked with AbilityChecker. Null when any signed-in user may use the assistant.
+     * @return string|null Ability checked with Access. Null when any signed-in user may use the assistant.
      */
     public static function aiPermission(): ?string
     {
@@ -126,7 +126,7 @@ class Chikara
             return true;
         }
 
-        return app(AbilityChecker::class)->allows($permission);
+        return Access::allowsPermission($permission);
     }
 
     /**

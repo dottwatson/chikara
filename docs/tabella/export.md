@@ -9,7 +9,7 @@ Sopra la lista, DataTables mostra pulsanti in `topStart`. **Colonne** c’è fin
 | Lista da `EntityIndex` | `DatatablesAdapter::exports()`. Il plugin `export` parte acceso. Se `plugins()` lo omette, i quattro pulsanti spariscono per tutti. Se resta acceso, vale `EntityIndex::canExport($user)` (default `true`): sovrascriverlo sull’`Index` spegne i pulsanti a utenti selezionati. |
 | Tabella scritta a mano su `DatatablesAdapter` (senza Index) | `exports()` resta `true` finché `plugins()` sull’adapter non omette `export`. |
 
-`EntityList` nasce da `EntityList::fromIndex(EntityIndex, AbilityChecker)`: l’adapter legato chiama `scheme` e `order` con `Listing`, `filters` con `Filters` e `query` sull’indice, poi espone colonne e filtri.
+`EntityList` nasce da `EntityList::fromIndex(EntityIndex)`: l’adapter legato chiama `scheme` e `order` con `Listing`, `filters` con `Filters` e `query` sull’indice, poi espone colonne e filtri.
 
 Nel browser, `chikara.js` legge `element.dataset.chikaraExport === '1'`. Qualsiasi altro valore, o attributo mancante, nasconde i quattro pulsanti di export.
 

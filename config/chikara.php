@@ -90,8 +90,9 @@ return [
 
     /*
     | Role names that pass every check in the panel: screens, menu entries, and columns.
-    | The signed-in user must expose hasRole(). The package does not create the role.
-    | An empty list leaves each check on its own permission.
+    | Access::superadmin() asks RoleChecker for these names. The default checker calls
+    | hasRole() when that method exists. Rebind RoleChecker for another role store.
+    | The package does not create the role. An empty list leaves each check on its own permission.
     */
     'superadmin_roles' => ['developer'],
 
@@ -109,7 +110,7 @@ return [
     | profile is a class that implements Chikara\Ai\Contracts\Profile. Empty uses DefaultProfile,
     | whose system prompt is instructions. provider is a name from config/ai.php.
     | The key for deepseek is DEEPSEEK_API_KEY. model empty uses that provider's default text model.
-    | permission is an ability name checked with AbilityChecker. Empty lets every signed-in user in.
+    | permission is an ability name checked with Access / Allowable. Empty lets every signed-in user in.
     */
     'ai' => [
         'enabled' => filter_var(env('CHIKARA_AI_ENABLED', false), FILTER_VALIDATE_BOOLEAN),

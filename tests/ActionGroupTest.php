@@ -5,9 +5,7 @@ namespace Chikara\Tests;
 use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\ActionLayout;
-use Chikara\Entities\AbilityChecker;
 use InvalidArgumentException;
-use PHPUnit\Framework\TestCase;
 
 class ActionGroupTest extends TestCase
 {
@@ -19,12 +17,10 @@ class ActionGroupTest extends TestCase
             (new Action)->label('Apri')->icon('external-link')->url('/open/__ID__')->ability('open-record'),
         );
 
-        $access = new DeniedActionAccess;
-
         $this->assertCount(2, $group->actions());
-        $this->assertFalse($group->hasVisible($access));
-        $this->assertSame('', $group->render($access, '4'));
-        $this->assertSame('', $group->render($access, header: true));
+        $this->assertFalse($group->hasVisible());
+        $this->assertSame('', $group->render('4'));
+        $this->assertSame('', $group->render(header: true));
     }
 
     public function test_add_appends_and_prepend_keeps_the_argument_order(): void
@@ -113,13 +109,5 @@ class ActionGroupTest extends TestCase
         $this->expectExceptionMessage('L\'azione è già nel gruppo.');
 
         $group->prepend($action);
-    }
-}
-
-final class DeniedActionAccess implements AbilityChecker
-{
-    public function allows(?string $ability): bool
-    {
-        return false;
     }
 }

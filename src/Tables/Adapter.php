@@ -3,7 +3,6 @@
 namespace Chikara\Tables;
 
 use Chikara\Embed\Constraint;
-use Chikara\Entities\AbilityChecker;
 use Chikara\EntityDefinition;
 use Chikara\EntityIndex;
 use Chikara\EntityList;
@@ -404,18 +403,8 @@ abstract class Adapter implements Engine
             throw new InvalidArgumentException('Manca l\'indice.');
         }
 
-        $this->entityList = EntityList::fromIndex($index, $this->access());
+        $this->entityList = EntityList::fromIndex($index);
 
         return $this->entityList;
-    }
-
-    /**
-     * Resolve the named-ability checker.
-     *
-     * @return AbilityChecker The container AbilityChecker.
-     */
-    protected function access(): AbilityChecker
-    {
-        return app(AbilityChecker::class);
     }
 }

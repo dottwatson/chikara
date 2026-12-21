@@ -5,7 +5,6 @@ namespace Chikara\DataTables;
 use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
 use Chikara\Chikara;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\Column as EntityColumn;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\EntityContext;
@@ -14,7 +13,7 @@ use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
 use Chikara\Http\Lists\ServesRows;
 use Chikara\Logging\Channel;
-use Chikara\Support\Superadmin;
+use Chikara\Support\Allowable;
 use Chikara\Support\TableLimit;
 use Chikara\Tables\Adapter;
 use Closure;
@@ -50,6 +49,8 @@ use Yajra\DataTables\Html\Column;
  */
 class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
+    use Allowable;
+
     /**
      * Return the Blade view this adapter renders.
      *
@@ -243,7 +244,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             return '';
         }
 
-        return $this->headerGroup()->render($this->access(), header: true);
+        return $this->headerGroup()->render(header: true);
     }
 
     /**
@@ -960,41 +961,18 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /**
      * Decide whether the current guard user may see a column with these rules.
      *
-     * Empty role and permission lists allow the column. No user from Auth::guard(Chikara::guardName())
-     * rejects it. A user who holds a role from config('chikara.superadmin_roles') is allowed.
-     * hasAnyRole() allows it when a role matches. Otherwise any permission for which
-     * AbilityChecker::allows() is true allows it.
+     * Empty role and permission lists allow the column. Otherwise allowUntil() asks Access for the
+     * current guard user: a superadmin, one named role, or one named permission.
      *
      * @param  array{roles: list<string>, permissions: list<string>}  $rules  Role and permission names, as returned by permissionRules().
      * @return bool True when the lists are empty, the user holds a superadmin role, or the user matches a role or a permission.
      */
     protected function allowsColumn(array $rules): bool
     {
-        if ($rules['roles'] === [] && $rules['permissions'] === []) {
-            return true;
-        }
-
-        $user = Auth::guard(Chikara::guardName())->user();
-
-        if ($user === null) {
-            return false;
-        }
-
-        if (Superadmin::allows($user)) {
-            return true;
-        }
-
-        if ($this->hasAnyRole($user, $rules['roles'])) {
-            return true;
-        }
-
-        foreach ($rules['permissions'] as $permission) {
-            if (app(AbilityChecker::class)->allows($permission)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->allowUntil(
+            permissions: $rules['permissions'],
+            roles: $rules['roles'],
+        );
     }
 
     /**
@@ -1011,38 +989,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             array_map(strval(...), (array) $values),
             fn (string $value): bool => $value !== '',
         ));
-    }
-
-    /**
-     * Report whether the user has any of the given roles.
-     *
-     * An empty role list, or a user with no hasRole() method, returns false. Each name is passed to
-     * hasRole(). A throwable whose class is Spatie\Permission\Exceptions\RoleDoesNotExist is ignored.
-     * Any other throwable is rethrown.
-     *
-     * @param  object  $user  Object that may expose hasRole(). Without that method this returns false.
-     * @param  list<string>  $roles  Role names to test. An empty list returns false.
-     * @return bool True when hasRole() accepts one of the names.
-     */
-    protected function hasAnyRole(object $user, array $roles): bool
-    {
-        if ($roles === [] || ! method_exists($user, 'hasRole')) {
-            return false;
-        }
-
-        foreach ($roles as $role) {
-            try {
-                if ($user->hasRole($role)) {
-                    return true;
-                }
-            } catch (\Throwable $e) {
-                if ($e::class !== 'Spatie\\Permission\\Exceptions\\RoleDoesNotExist') {
-                    throw $e;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -1411,7 +1357,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     private function withActionColumn(array $columns): array
     {
-        if (! $this->showsRowActions() || ! $this->rowGroup()->hasVisible($this->access())) {
+        if (! $this->showsRowActions() || ! $this->rowGroup()->hasVisible()) {
             return $columns;
         }
 
@@ -1424,7 +1370,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'addClass' => 'text-end text-nowrap chikara-actions',
             'render' => function (Model $row): HtmlString {
                 return new HtmlString($this->rowGroup()->render(
-                    $this->access(),
                     (string) $row->getKey(),
                 ));
             },

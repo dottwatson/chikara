@@ -2,7 +2,6 @@
 
 namespace Chikara\Actions;
 
-use Chikara\Entities\AbilityChecker;
 use InvalidArgumentException;
 
 /**
@@ -137,15 +136,14 @@ class ActionGroup
     /**
      * Render the visible actions.
      *
-     * @param  AbilityChecker  $access  Check applied before rendering.
      * @param  string|null  $id  Row id passed to each action so "__ID__" in its URL can be replaced. Null leaves the token in place.
      * @param  bool  $header  True draws header buttons. False draws row buttons. Defaults to false.
      * @param  bool  $joined  True when this group is one segment of a parent Group layout. Defaults to false.
      * @return string Rendered HTML, or an empty string when nothing is visible.
      */
-    public function render(AbilityChecker $access, ?string $id = null, bool $header = false, bool $joined = false): string
+    public function render(?string $id = null, bool $header = false, bool $joined = false): string
     {
-        $visible = $this->visible($this->items, $access);
+        $visible = $this->visible($this->items);
 
         if ($visible === []) {
             return '';
@@ -163,8 +161,8 @@ class ActionGroup
 
         return view($view, [
             'actions' => $this->layout === ActionLayout::Dropdown
-                ? $this->menuItems($visible, $access, $id, $header)
-                : $this->renderChildren($visible, $access, $id, $header),
+                ? $this->menuItems($visible, $id, $header)
+                : $this->renderChildren($visible, $id, $header),
             'label' => $this->label,
             'header' => $header,
             'joined' => $joined,
@@ -174,12 +172,11 @@ class ActionGroup
     /**
      * Decide whether this list still has something to show.
      *
-     * @param  AbilityChecker  $access  Check applied to each action.
      * @return bool True when an action is allowed or a nested group still has a visible item.
      */
-    public function hasVisible(AbilityChecker $access): bool
+    public function hasVisible(): bool
     {
-        return $this->visible($this->items, $access) !== [];
+        return $this->visible($this->items) !== [];
     }
 
     /**
@@ -349,12 +346,11 @@ class ActionGroup
      * and any other nested group stay on the normal row.
      *
      * @param  list<Action|self>  $items  Items already filtered.
-     * @param  AbilityChecker  $access  Check forwarded to a nested group.
      * @param  string|null  $id  Row id forwarded to each action, or null when the token stays in the URL.
      * @param  bool  $header  True when the items are drawn as header buttons.
      * @return list<array{html: string, center: bool}> One entry per item, in the same order.
      */
-    private function menuItems(array $items, AbilityChecker $access, ?string $id, bool $header): array
+    private function menuItems(array $items, ?string $id, bool $header): array
     {
         $entries = [];
 
@@ -362,7 +358,7 @@ class ActionGroup
             $entries[] = [
                 'html' => $item instanceof Action
                     ? $item->render($id, $header, true)
-                    : $item->render($access, $id, $header, false),
+                    : $item->render($id, $header, false),
                 'center' => $item instanceof self && $item->layout() === ActionLayout::Group,
             ];
         }
@@ -374,12 +370,11 @@ class ActionGroup
      * Render each visible item.
      *
      * @param  list<Action|self>  $items  Items already filtered.
-     * @param  AbilityChecker  $access  Check forwarded to a nested group.
      * @param  string|null  $id  Row id forwarded to each action, or null when the token stays in the URL.
      * @param  bool  $header  True when the items are drawn as header buttons.
      * @return list<string> Rendered HTML fragments, in the same order as $items.
      */
-    private function renderChildren(array $items, AbilityChecker $access, ?string $id, bool $header): array
+    private function renderChildren(array $items, ?string $id, bool $header): array
     {
         $menu = $this->layout === ActionLayout::Dropdown;
         $joined = $this->layout === ActionLayout::Group;
@@ -392,29 +387,28 @@ class ActionGroup
                 continue;
             }
 
-            $html[] = $item->render($access, $id, $header, $joined);
+            $html[] = $item->render($id, $header, $joined);
         }
 
         return $html;
     }
 
     /**
-     * Keep the items $access allows.
+     * Keep the items the current user may see.
      *
      * @param  list<Action|self>  $items  Items to filter.
-     * @param  AbilityChecker  $access  Check applied to each action.
      * @return list<Action|self> The allowed items, reindexed from zero.
      */
-    private function visible(array $items, AbilityChecker $access): array
+    private function visible(array $items): array
     {
         return array_values(array_filter(
             $items,
-            function (Action|self $item) use ($access): bool {
+            function (Action|self $item): bool {
                 if ($item instanceof Action) {
-                    return $item->visible($access);
+                    return $item->visible();
                 }
 
-                return $item->hasVisible($access);
+                return $item->hasVisible();
             },
         ));
     }

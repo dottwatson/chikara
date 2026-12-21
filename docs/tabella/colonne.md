@@ -114,7 +114,7 @@ public function order(Listing $list): void
 | `hidden(bool)` | `false` | Colonna nascosta in pagina con `visible(false)`. |
 | `exportable(bool)` | `true` | `false` esclude la colonna da Copia, CSV ed Excel. |
 | `align(string)` | `left` | Allineamento di etichetta e dato: `left`, `center` o `right`. Un altro valore solleva `InvalidArgumentException`. La matita della modifica resta sul bordo destro della cella. |
-| `see(?string $ability)` | nessun permesso proprio (vale `list` sulla Screen) | Ability Spatie per vedere la colonna. Ability `null` consente a chi passa `list` sulla Screen. Stringa vuota solleva `InvalidArgumentException`. |
+| `see(?string $ability)` | nessun permesso proprio (vale `list` sulla Screen) | Ability Gate (via `allowUntil()` → `Access`) per vedere la colonna. Ability `null` consente a chi passa `list` sulla Screen. Stringa vuota solleva `InvalidArgumentException`. |
 
 `EntityList` applica anche i permessi sulla Screen (`list`, `update`) e sull'editor: vedi [Permessi](permessi.md).
 

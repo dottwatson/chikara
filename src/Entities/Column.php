@@ -112,7 +112,7 @@ final class Column
     /**
      * Set the named ability that gates this column.
      *
-     * @param  string|null  $ability  Ability passed to AbilityChecker. Null means no extra ability. An empty string throws.
+     * @param  string|null  $ability  Ability passed to allowUntil(). Null means no extra ability. An empty string throws.
      * @return self This column. The call is remembered, so resolvedSee() returns this value instead of null.
      */
     public function see(?string $ability): self

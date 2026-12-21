@@ -2,12 +2,14 @@
 
 namespace Chikara\Http\Controllers;
 
+use Chikara\Embed\Allow;
 use Chikara\Embed\Sign;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\EntityCreate;
 use Chikara\EntityDefinition;
 use Chikara\EntityEdit;
 use Chikara\Http\Entities\Screens;
+use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,8 @@ use Illuminate\Http\Request;
  */
 class RelationController
 {
+    use Allowable;
+
     /**
      * Return the relation matches for one form column.
      *
@@ -43,7 +47,10 @@ class RelationController
 
         if ($sign instanceof Sign) {
             $sign->assertScreen($class);
-            $allowed = $allowed || $sign->passesPlus();
+            $allowed = $allowed || (
+                $sign->allow instanceof Allow
+                && $this->allowDeclared($sign->allow->method->value, $sign->allow->permissions, $sign->allow->roles)
+            );
         }
 
         abort_unless($allowed, 403);

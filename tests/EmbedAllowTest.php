@@ -6,6 +6,7 @@ use Chikara\Attachments\DraftStore;
 use Chikara\Chikara;
 use Chikara\DataTables\DatatablesAdapter;
 use Chikara\Embed\Allow;
+use Chikara\Embed\AllowMethod;
 use Chikara\Embed\Constraint;
 use Chikara\Embed\Form;
 use Chikara\Embed\Listing;
@@ -77,10 +78,11 @@ class EmbedAllowTest extends TestCase
             Route::get('/items/show/{id}', [ItemController::class, 'show'])->name('chikara.allow-items.show');
             Route::patch('/items/inline/{id}', [ItemController::class, 'inline'])->name('chikara.allow-items.inline');
             Route::get('/embed/list', fn () => Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->toHtml());
-            Route::get('/embed/list-allow', fn () => Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->allow('embed_extra')->toHtml());
+            Route::get('/embed/list-allow', fn () => Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->allowAny('embed_extra')->toHtml());
             Route::get('/embed/create', fn () => Form::create(Definition::class)->toHtml());
-            Route::get('/embed/create-allow', fn () => Form::create(Definition::class)->allow('embed_extra')->toHtml());
-            Route::get('/embed/update-allow/{id}', fn (string $id) => Form::update(Definition::class, $id)->allow('embed_extra')->toHtml());
+            Route::get('/embed/create-allow', fn () => Form::create(Definition::class)->allowAny('embed_extra')->toHtml());
+            Route::get('/embed/update-allow/{id}', fn (string $id) => Form::update(Definition::class, $id)->allowAny('embed_extra')->toHtml());
+            Route::get('/embed/list-allow-all', fn () => Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->allowAll(['embed_extra', 'embed_second'])->toHtml());
         });
 
         Route::getRoutes()->refreshNameLookups();
@@ -88,9 +90,10 @@ class EmbedAllowTest extends TestCase
 
     public function test_allow_normalizes_a_string_and_an_array(): void
     {
-        $fromString = Allow::declare('embed_extra', 'editor');
-        $fromArray = Allow::declare(['embed_extra', 'embed_extra', 'other'], ['editor', 'editor']);
+        $fromString = Allow::any('embed_extra', 'editor');
+        $fromArray = Allow::any(['embed_extra', 'embed_extra', 'other'], ['editor', 'editor']);
 
+        $this->assertSame(AllowMethod::Any, $fromString->method);
         $this->assertSame(['embed_extra'], $fromString->permissions);
         $this->assertSame(['editor'], $fromString->roles);
         $this->assertSame(['embed_extra', 'other'], $fromArray->permissions);
@@ -99,13 +102,15 @@ class EmbedAllowTest extends TestCase
 
     public function test_allow_rejects_empty_and_invalid_names(): void
     {
-        $this->assertInvalidAllow(fn () => Allow::declare(null, null));
-        $this->assertInvalidAllow(fn () => Allow::declare([], []));
-        $this->assertInvalidAllow(fn () => Allow::declare('', null));
-        $this->assertInvalidAllow(fn () => Allow::declare('   ', null));
-        $this->assertInvalidAllow(fn () => Allow::declare([1], null));
-        $this->assertInvalidAllow(fn () => Listing::of(Definition::class)->allow());
-        $this->assertInvalidAllow(fn () => Form::create(Definition::class)->allow('', []));
+        $this->assertInvalidAllow(fn () => Allow::any(null, null));
+        $this->assertInvalidAllow(fn () => Allow::any([], []));
+        $this->assertInvalidAllow(fn () => Allow::any('', null));
+        $this->assertInvalidAllow(fn () => Allow::any('   ', null));
+        $this->assertInvalidAllow(fn () => Allow::any([1], null));
+        $this->assertInvalidAllow(fn () => Listing::of(Definition::class)->allowAny());
+        $this->assertInvalidAllow(fn () => Form::create(Definition::class)->allowAny('', []));
+        $this->assertInvalidAllow(fn () => Listing::of(Definition::class)->allowAll());
+        $this->assertInvalidAllow(fn () => Listing::of(Definition::class)->allowUntil());
     }
 
     public function test_listing_without_allow_keeps_the_screen_list_gate(): void
@@ -148,6 +153,25 @@ class EmbedAllowTest extends TestCase
 
         $this->actingAs($this->user(3))
             ->get('/embed/list-allow')
+            ->assertForbidden();
+    }
+
+    public function test_listing_with_allow_all_requires_every_named_permission(): void
+    {
+        $this->permit(1, 'allow-items_entity_list');
+        Gate::define('embed_extra', fn (User $user): bool => in_array($user->id, [2, 4], true));
+        $this->permit(2, 'embed_second');
+
+        $this->actingAs($this->user(2))
+            ->get('/embed/list-allow-all')
+            ->assertOk();
+
+        $this->actingAs($this->user(1))
+            ->get('/embed/list-allow-all')
+            ->assertOk();
+
+        $this->actingAs($this->user(4))
+            ->get('/embed/list-allow-all')
             ->assertForbidden();
     }
 
@@ -434,7 +458,7 @@ class EmbedAllowTest extends TestCase
         $this->permit(1, 'allow-items_entity_inline');
 
         $this->actingAs($this->user(1));
-        $html = Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->allow('embed_extra')->toHtml();
+        $html = Listing::of(Definition::class)->adapter(DatatablesAdapter::class)->allowAny('embed_extra')->toHtml();
 
         $this->assertStringNotContainsString('/items/inline/', $html);
         $this->assertStringNotContainsString('data-chikara-inline', $html);
@@ -523,7 +547,7 @@ class EmbedAllowTest extends TestCase
     {
         try {
             $callback();
-            $this->fail('allow() doveva rifiutare i nomi.');
+            $this->fail('La dichiarazione embed doveva rifiutare i nomi.');
         } catch (InvalidArgumentException) {
             $this->assertTrue(true);
         }

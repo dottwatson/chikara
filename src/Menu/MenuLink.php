@@ -69,7 +69,7 @@ final class MenuLink
     /**
      * Require a named permission before the entry is shown.
      *
-     * @param  string|null  $permission  Permission passed to AbilityChecker. Null or "" adds no check.
+     * @param  string|null  $permission  Permission passed to allowAny(). Null or "" adds no check.
      * @return self This link.
      */
     public function permission(?string $permission): self

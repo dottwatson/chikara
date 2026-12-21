@@ -2,13 +2,13 @@
 
 namespace Chikara;
 
-use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\Column;
 use Chikara\Entities\EntityBlueprint;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\Entities\Filter;
 use Chikara\Entities\Filters;
 use Chikara\Entities\Listing;
+use Chikara\Support\Allowable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +24,8 @@ use InvalidArgumentException;
  */
 class EntityList
 {
+    use Allowable;
+
     /**
      * Store the pieces fromIndex() assembled.
      *
@@ -32,7 +34,6 @@ class EntityList
      * @param  Listing  $listing  Columns and order declared by the Index.
      * @param  Filters  $filters  Filters after the Index has adjusted them.
      * @param  Closure  $listQuery  Receives the Eloquent builder and applies EntityIndex::query(). The shape is Closure(Builder): void.
-     * @param  AbilityChecker  $access  Named-ability check used to hide columns.
      * @param  EntityDefinition  $definition  Definition that scopes the query.
      * @return void
      */
@@ -42,7 +43,6 @@ class EntityList
         private Listing $listing,
         private Filters $filters,
         private Closure $listQuery,
-        private AbilityChecker $access,
         private EntityDefinition $definition,
     ) {}
 
@@ -50,10 +50,9 @@ class EntityList
      * Build a list from an Index that has already been constructed.
      *
      * @param  EntityIndex  $index  Index whose scheme, order, filters, and query are read.
-     * @param  AbilityChecker  $access  Check passed to the new list.
      * @return self The assembled list.
      */
-    public static function fromIndex(EntityIndex $index, AbilityChecker $access): self
+    public static function fromIndex(EntityIndex $index): self
     {
         $definition = $index->definition();
         $blueprint = $definition->scheme();
@@ -71,7 +70,6 @@ class EntityList
             function (Builder $query) use ($index): void {
                 $index->query($query);
             },
-            $access,
             $definition,
         );
     }
@@ -86,7 +84,7 @@ class EntityList
         $columns = [];
 
         foreach ($this->listing->columns() as $column) {
-            if (! $this->access->allows($column->resolvedSee())) {
+            if (! $this->allowUntil(permissions: $column->resolvedSee())) {
                 continue;
             }
 

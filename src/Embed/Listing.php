@@ -7,6 +7,7 @@ use Chikara\EntityIndex;
 use Chikara\Http\Entities\Screens;
 use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\ServesRows;
+use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
 use Chikara\Tables\Adapter;
 use Chikara\Tables\StaticAdapter;
@@ -22,8 +23,9 @@ use InvalidArgumentException;
  * instance. toHtml() authorizes list, applies the constraint to the adapter, and renders the
  * listing embed. fromToken() restores the same constraint from the encrypted token the rows
  * request carries. A new listing shows the Index columns, shows row actions, adds no where
- * clauses, uses StaticAdapter, and has no allow(). allow() adds extra permissions or roles that
- * pass in OR with the Screen list gate. The last allow() replaces the previous one.
+ * clauses, uses StaticAdapter, and has no extra declaration. allowAny(), allowAll(), allowUntil(),
+ * and isSuperadmin() add an extra Allowable check in OR with the Screen list gate. The last of
+ * those calls replaces the previous declaration.
  */
 final class Listing implements Htmlable
 {
@@ -100,19 +102,66 @@ final class Listing implements Htmlable
     }
 
     /**
-     * Accept extra permissions or roles in addition to the Screen list gate.
+     * Accept an extra allowAny() check in addition to the Screen list gate.
      *
-     * The last call replaces the previous lists. A string becomes a one-item list. Permissions
-     * are OR, roles are OR, and the two sides together are OR. allow() without a usable name
-     * throws InvalidArgumentException. Names are not checked against the permission store.
+     * The last extra declaration replaces the previous one. A string becomes a one-item list.
+     * At least one usable name is required. Names are not checked against the permission store.
      *
      * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
      * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
      * @return self This listing.
      */
-    public function allow(string|array|null $permissions = null, string|array|null $roles = null): static
+    public function allowAny(string|array|null $permissions = null, string|array|null $roles = null): static
     {
-        $this->allow = Allow::declare($permissions, $roles);
+        $this->allow = Allow::any($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
+     * Accept an extra allowAll() check in addition to the Screen list gate.
+     *
+     * The last extra declaration replaces the previous one. A string becomes a one-item list.
+     * At least one usable name is required. Names are not checked against the permission store.
+     *
+     * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
+     * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
+     * @return self This listing.
+     */
+    public function allowAll(string|array|null $permissions = null, string|array|null $roles = null): static
+    {
+        $this->allow = Allow::all($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
+     * Accept an extra allowUntil() check in addition to the Screen list gate.
+     *
+     * The last extra declaration replaces the previous one. At least one usable name is required,
+     * so an empty allowUntil() cannot open the embed to a guest.
+     *
+     * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
+     * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
+     * @return self This listing.
+     */
+    public function allowUntil(string|array|null $permissions = null, string|array|null $roles = null): static
+    {
+        $this->allow = Allow::until($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
+     * Accept an extra isSuperadmin() check in addition to the Screen list gate.
+     *
+     * The last extra declaration replaces the previous one.
+     *
+     * @return self This listing.
+     */
+    public function isSuperadmin(): static
+    {
+        $this->allow = Allow::superadmin();
 
         return $this;
     }
@@ -246,7 +295,7 @@ final class Listing implements Htmlable
      * enabled and the gate and route allow them. The rows URL is set only when the adapter implements
      * ServesRows. The view receives the token, the adapter class, and the adapter's table payload.
      *
-     * @return string HTML from chikara::embed.listing. Without allow(), OperationGate aborts with 403 when list is refused. With allow(), the list gate or the extra lists must pass. A rows URL whose route is missing throws InvalidArgumentException.
+     * @return string HTML from chikara::embed.listing. Without an extra declaration, OperationGate aborts with 403 when list is refused. With a declaration, the list gate or the stored Allowable check must pass. A rows URL whose route is missing throws InvalidArgumentException.
      */
     public function toHtml(): string
     {
@@ -311,7 +360,7 @@ final class Listing implements Htmlable
     }
 
     /**
-     * Abort with 403 unless the Screen list gate passes, or allow() was called and the current user passes it.
+     * Abort with 403 unless the Screen list gate passes, or an extra declaration was stored and the current user passes it.
      */
     private function authorizeList(): void
     {
@@ -323,7 +372,26 @@ final class Listing implements Htmlable
             return;
         }
 
-        abort_unless($gate->allowsDefinition($this->definition, 'list') || $this->allow->passes(), 403);
+        abort_unless($gate->allowsDefinition($this->definition, 'list') || $this->declaredAllows(), 403);
+    }
+
+    /**
+     * Decide whether the current guard user passes the stored extra declaration.
+     *
+     * @return bool True when allowDeclared() accepts the stored method and lists.
+     */
+    private function declaredAllows(): bool
+    {
+        if (! $this->allow instanceof Allow) {
+            return false;
+        }
+
+        $check = new class
+        {
+            use Allowable;
+        };
+
+        return $check->allowDeclared($this->allow->method->value, $this->allow->permissions, $this->allow->roles);
     }
 
     /**

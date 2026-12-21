@@ -16,7 +16,7 @@ Il pacchetto non conosce il dominio dell’applicazione. Il service provider non
 | Controller della schermata | `app/Http/Controllers/...` |
 | Regole di validazione | `Definition::scheme()` (attributi `manageable` con `validate()`) |
 | Voci di menu | `config/menu/top.php` e `config/menu/sidebar.php`, letti all’avvio |
-| Permessi e ruoli | Spatie sull’utente Laravel |
+| Permessi e ruoli | Gate Laravel nel progetto; ruoli via `RoleChecker`; controlli pannello via `Access` |
 
 Composer lo richiede come path repository con symlink. Il service provider è `Chikara\ChikaraServiceProvider` ed è scoperto da Composer.
 
@@ -86,7 +86,35 @@ Il layout `chikara::layouts.panel` emette `Assets::render([Assets::PANEL_STYLE, 
 
 ### Permessi
 
-Spatie si aggiunge quando il progetto usa permessi per operazione o per colonna (`see()`, `permissions` nelle colonne scritte a mano).
+Dentro il pannello, `Chikara\Support\Access` è il motore per permesso, ruolo e superadmin. `Chikara\Support\Allowable` è il trait che dà al `$this` la verifica: `allowAny()`, `allowAll()`, `allowUntil()` e `isSuperadmin()` restituiscono un booleano. Non sostituisce Laravel Gate e non estende Gate. I permessi restano ability Gate: `Access::permission()` concede prima un ruolo in `config('chikara.superadmin_roles')`, altrimenti chiede `Gate::forUser($user)->check($ability)` (lo stesso esito di `$user->can($ability)` quando Gate risponde per quell’utente). `Access::define(string $ability, callable|array $callback)` registra un’ability con `Gate::define()`. I ruoli non sono ability Gate: `Access::role()` e `Access::anyRole()` passano da `RoleChecker`.
+
+`Chikara\Support\RoleChecker` espone `hasRole(?Authenticatable $user, string $role): bool`. Il binding predefinito è `HasRoleChecker` (`ChikaraServiceProvider`): chiama `hasRole()` sul modello se il metodo esiste. Utente nullo, metodo assente, ruolo vuoto o ruolo sconosciuto → negato (nomi ruolo sconosciuti non interrompono la pagina). Il pacchetto non importa Spatie. Per ACL custom si ribinde `RoleChecker::class`; per i permessi il progetto risponde a Gate (Spatie, policy, AD, ecc.). Senza un modo di verificare i ruoli sul modello, i controlli ruolo del pannello restano negati; i permessi continuano a funzionare via Gate.
+
+Superadmin è regola di pannello, non un `Gate::before` globale: `config('chikara.superadmin_roles')` (default `['developer']`). `Access::superadmin()` verifica quei nomi tramite `RoleChecker`. Chi passa superadmin supera ogni controllo del pannello (operazioni `EntityScreen`, colonne, menu, embed `allowAny()` / `allowAll()` / `allowUntil()`, assistente con `ai.permission`). Lista vuota in config: nessun bypass superadmin. Il pacchetto non crea né assegna i ruoli.
+
+API pubblica di `Access` (utente nullo → negato; superadmin passa `permission()` e `role()`):
+
+| Metodo | Effetto |
+| --- | --- |
+| `define(string $ability, callable\|array $callback): void` | `Gate::define` |
+| `permission(?Authenticatable $user, string $ability): bool` | Ability vuota → negato |
+| `role(?Authenticatable $user, string $role): bool` | Ruolo vuoto → negato |
+| `superadmin(?Authenticatable $user): bool` | Uno dei ruoli in `superadmin_roles` |
+| `anyPermission(?Authenticatable $user, array $abilities): bool` | OR tra ability |
+| `anyRole(?Authenticatable $user, array $roles): bool` | OR tra ruoli |
+| `allPermission(?Authenticatable $user, array $abilities): bool` | AND tra ability. Lista vuota → negato |
+| `allRole(?Authenticatable $user, array $roles): bool` | AND tra ruoli. Lista vuota → negato |
+| `allowsPermission(?string $ability): bool` | Utente corrente del guard Chikara; ability `null` o `""` → consentito |
+
+`Allowable` chiede `Access`. Utente omesso: utente del guard Chikara. `user: null`: ospite. `allowAny()`: permessi e ruoli in OR; entrambe le liste assenti: negato. `allowAll()`: ogni permesso e ogni ruolo nominati; entrambe le liste assenti: negato. `allowUntil()`: liste assenti: consentito, anche per l’ospite; altrimenti `allowAny()`. `isSuperadmin()`: ruolo in `superadmin_roles`. `allowDeclared()` esegue uno di quei quattro controlli per nome. Negazione: `!allowAny()` / `!allowAll()`. Il chiamante sceglie il comportamento sul booleano (`abort_unless`, nascondere una voce, altro). Un controller custom usa il trait così: `abort_unless($this->allowAny(permissions: 'cashdesk'), 403)`. Superadmin di pannello passa `allowAny()` e `allowAll()`.
+
+`Chikara\Support\OperationGate` resta il dispatcher delle operazioni Screen. Ogni `EntityScreen` espone `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canInline`, `canDelete`, `canSoftDelete`. Il default usa `$this->allowAny()` sul nome `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`, `inline` per la cella). `canStore` delega a `canCreate` salvo override; `canUpdate` delega a `canEdit` salvo override. `canInline` non segue `canEdit`.
+
+Colonne `see()` e azioni di lista usano `allowUntil()` sull’utente corrente. Ability `null` → consentito. Menu, colonne manuali, embed e assistente passano da `Allowable` / `Access`.
+
+Il middleware `Chikara\Http\Middleware\Authenticate` e `config('chikara.gate')` usano Laravel `can:` sul gruppo autenticato di `Chikara::routes()` come prima: non passano da `Access`. Nel pannello, un controller o un middleware custom usa `Allowable`.
+
+Spatie non è richiesto dal pacchetto. Si aggiunge quando il progetto vuole permessi e ruoli in database con il pacchetto Spatie:
 
 ```sh
 composer require spatie/laravel-permission
@@ -94,13 +122,9 @@ php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvid
 php artisan migrate
 ```
 
-Il modello `User` usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `hasRole()` non esistono.
-
-Ogni `EntityScreen` espone metodi `canList`, `canShow`, `canCreate`, `canStore`, `canEdit`, `canUpdate`, `canInline`, `canDelete`, `canSoftDelete`. Il default controlla l’ability `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`, `inline` per la cella) con `$user->can()`. Utente nullo o senza permesso: negato. Un utente che ha uno dei ruoli in `config('chikara.superadmin_roles')` passa ogni controllo del pannello: operazioni, voci di menu e colonne. Il valore di partenza è `['developer']`. Il pacchetto non crea il ruolo e non lo assegna: lo fa l’applicazione, con `hasRole()`. Lista vuota: ogni controllo resta sul proprio permesso. `canStore` delega a `canCreate` salvo override di `canStore`; `canUpdate` delega a `canEdit` salvo override di `canUpdate`. `canInline` non segue `canEdit`: la cella in lista ha il permesso `{slug}_entity_inline`.
+In questo magazzino il modello `User` usa `Spatie\Permission\Traits\HasRoles`; il `HasRoleChecker` predefinito basta: non serve un adapter Spatie nell’app. Senza Spatie (o senza `hasRole()` sul modello) i controlli ruolo del pannello negano; `Illuminate\Foundation\Auth\User` espone comunque `can()` tramite `Authorizable`, quindi Gate e `can*` entity funzionano se il progetto registra le ability.
 
 `php artisan chikara:permissions` elenca i nomi dedotti dal direttorio (`bootstrap/chikara-entities.php`); il pacchetto non parla con Spatie. Assegnare quei nomi ai ruoli resta dell’applicazione.
-
-Senza Spatie il pannello parte, ma `can*` su utente autenticato fallisce se `can()` non esiste. Le colonne che chiedono un ruolo restano nascoste senza `hasRole()`.
 
 ### Schermata iniziale
 
@@ -112,9 +136,9 @@ La lista e il form non arrivano con l’installazione. Il progetto aggiunge mode
 
 `DatatablesAdapter` importa le classi Yajra: il motore predefinito funziona appena si installa il pacchetto. Un’altra classe che implementa solo `Chikara\Http\Lists\Engine` senza `DatatablesAdapter` non usa quei import. Il tetto righe per pagina è `config('chikara.tables.max_length')` (default `100`): vale per l’ajax DataTables e per `StaticAdapter`, indipendentemente dalla config di Yajra nel progetto.
 
-Il `composer.json` del progetto richiede `spatie/laravel-permission` `^8.5` quando usa permessi Spatie.
+Il `composer.json` del progetto richiede `spatie/laravel-permission` `^8.5` quando usa permessi Spatie in database.
 
-L’utente del progetto usa `Spatie\Permission\Traits\HasRoles`. Senza quel trait, `$user->can()` e `$user->hasRole()` non esistono e i controlli di colonna per ruolo non passano.
+In questo progetto l’utente usa `HasRoles` di Spatie; Chikara usa `HasRoleChecker` e non importa Spatie. Senza `hasRole()` sul modello, i controlli ruolo del pannello (menu, colonne, embed) negano; `$user->can()` resta quello di Laravel Gate.
 
 Il frontend sta nel pacchetto: `packages/chikara/package.json` richiede Bootstrap 5, jQuery, Select2, DataTables 3, Buttons, ColumnControl, JSZip e `@tabler/icons-webfont`. Il progetto non li ridichiara per servire il pannello: usa gli asset pubblicati in `public/vendor/chikara` tramite `Chikara\Support\Assets`, senza compilare gli entry Chikara nel proprio Vite.
 
@@ -142,6 +166,7 @@ Le view si pubblicano con `php artisan vendor:publish --tag=chikara-views` (opzi
 | `auth.guard` | `null` | Nome guard Laravel per login, logout e middleware autenticato. `null` o stringa vuota: guard di default. Il campo di login resta `email`. |
 | `tables.max_length` | `100` | Massimo di righe per pagina lista. In ajax DataTables `length` `-1` o superiore al tetto diventa il tetto; `StaticAdapter` applica lo stesso limite sulla query. |
 | `theme` | `light` | Preferenza tema quando `localStorage.chikara-theme` manca o non è uno tra `light`, `dark` e `system`. Valori ammessi: gli stessi tre. Il layout espone il valore su `<html>` come `data-default-theme` (fallback interno `light` se la chiave manca). Se nemmeno `data-default-theme` è valido, la preferenza diventa `system` e `data-bs-theme` segue `prefers-color-scheme`. |
+| `superadmin_roles` | `['developer']` | Nomi ruolo che passano ogni controllo **del pannello** via `Access::superadmin()` (non un hook Gate globale). Solo stringhe non vuote; altra forma in config → lista vuota e nessun bypass. Il pacchetto non crea i ruoli. |
 | `skin` | `neutral` | Skin di partenza se il browser non ha `localStorage.chikara-skin`. |
 | `logo` | `null` | URL del logo in tema chiaro. |
 | `logo_dark` | `null` | URL del logo in tema scuro. Se manca, si usa `logo`. |
@@ -156,11 +181,11 @@ Le view si pubblicano con `php artisan vendor:publish --tag=chikara-views` (opzi
 | `attachments.disk` | `public` | Disco Laravel che riceve il file permanente quando la sottoclasse di `EntityAttachment` non sovrascrive `disk()`. Stringa vuota o chiave assente: stesso effetto di `public`. La bozza Ajax resta sempre sul disco `local`, indipendente da questa chiave. |
 | `attachments.chunk` | `1048576` | Pezzo in byte quando lo slot non sovrascrive `chunkBytes()` (`null`). Default 1 MiB se la chiave manca o non è un intero ≥ 1 (stringa solo cifre accettata). Il valore effettivo in upload è `EntityAttachment::chunk()`, che può ridurlo rispetto a `upload_max_filesize` e `post_max_size`. Copiabile in `config/chikara.php` dell’app. |
 | `ai.enabled` | `false` (env `CHIKARA_AI_ENABLED`, letto solo in `config/chikara.php` con `filter_var(..., FILTER_VALIDATE_BOOLEAN)`) | `true`: pulsante assistente in barra strumenti, offcanvas nel layout autenticato, rotte `chikara.ai.*` nel gruppo autenticato. `false` o assente: nessun pulsante, rotte non registrate (404 su quei path). |
-| `ai.permission` | `null` (env `CHIKARA_AI_PERMISSION`) | Ability controllata con `AbilityChecker`. Vuota o assente: ogni utente autenticato usa l’assistente. Valorizzata: pulsante, offcanvas e rotte solo se `AbilityChecker` concede l’ability; altrimenti UI nascosta e rotte 403. Superadmin (`chikara.superadmin_roles`) passa. In questa applicazione `App\Providers\AppServiceProvider` imposta `assistant`. |
+| `ai.permission` | `null` (env `CHIKARA_AI_PERMISSION`) | Ability controllata con `Access` / `Allowable`. Vuota o assente: ogni utente autenticato usa l’assistente. Valorizzata: pulsante, offcanvas e rotte solo se l’ability passa; altrimenti UI nascosta e rotte 403. Superadmin (`chikara.superadmin_roles`) passa. In questa applicazione `App\Providers\AppServiceProvider` imposta `assistant`. |
 | `ai.profile` | `null` (env `CHIKARA_AI_PROFILE`) | Classe che implementa `Chikara\Ai\Contracts\Profile`. Vuota: `Chikara\Ai\DefaultProfile`, che legge `ai.instructions`. Una classe che non implementa il contratto solleva `InvalidArgumentException`. In questa applicazione `App\Providers\AppServiceProvider` imposta `App\Ai\AssistantProfile`. |
 | `ai.instructions` | stringa da env `CHIKARA_AI_INSTRUCTIONS` con default nel file di config del pacchetto | System prompt di `DefaultProfile`. Stringa vuota o non stringa: fallback breve in codice. Con un profile impostato, il system prompt è `Profile::instructions()` e questa chiave non viene letta. |
 
-`Chikara::aiEnabled()` restituisce `(bool) config('chikara.ai.enabled')`. Stesso criterio usato da rotte e `Chikara::packageRouteNames()`. `Chikara::aiAllowed()` è vero solo se l’assistente è acceso e, se `chikara.ai.permission` è valorizzato, l’utente corrente passa `AbilityChecker`. Layout e middleware `AuthorizeAssistant` usano `aiAllowed()`.
+`Chikara::aiEnabled()` restituisce `(bool) config('chikara.ai.enabled')`. Stesso criterio usato da rotte e `Chikara::packageRouteNames()`. `Chikara::aiAllowed()` è vero solo se l’assistente è acceso e, se `chikara.ai.permission` è valorizzato, l’utente corrente passa `Access::allowsPermission()`. Layout usa `aiAllowed()`. `AuthorizeAssistant` usa `Allowable::allowAny()`.
 
 Il direttorio è un file PHP committato, una voce per slug. La presenza della chiave è l'esistenza dell'entità. `Screens::map()` legge quel file e non scorre le cartelle: se il file manca, la lettura solleva `InvalidArgumentException`. `php artisan chikara:refresh` ricostruisce il file dalle classi `Screen` che `Screens::discover()` trova nei percorsi di `config('chikara.screens')` e dalle classi operazione e controller sul disco; non legge `routes/chikara.php`. `chikara:entity edit` legge la voce dello slug e la riscrive; `chikara:entity remove` la toglie. Nessuno dei due comandi è agganciato a `optimize`.
 
@@ -329,7 +354,7 @@ I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chi
 | `definition()` | Class-string di `EntityDefinition`, oppure `null` se la lista è solo un motore scritto a mano. |
 | `singular()` / `plural()` | Istanza: titolo di scheda e form, titolo della lista. |
 | `permissionName(string $operation)` | Nome ability default `{slug}_entity_{operazione}` in snake (`soft_delete` per `softDelete`). |
-| `canList` … `canSoftDelete` | `bool` per utente (o `null` = ospite): default `permissionName` + `$user->can()`. `canStore` → `canCreate`; `canUpdate` → `canEdit` salvo override. `canInline` resta sul permesso `inline`. |
+| `canList` … `canSoftDelete` | `bool` per utente (o `null` = ospite): default `$this->allowAny()` su `permissionName`. `canStore` → `canCreate`; `canUpdate` → `canEdit` salvo override. `canInline` resta sul permesso `inline`. |
 
 ### `scopeRecords` e autorizzazione
 
@@ -339,7 +364,7 @@ I controller stanno in `app/Http/Controllers/Entities/{Classe}/`, estendono `Chi
 
 Su una class-string di `EntityDefinition`, `allowsDefinition()` / `authorizeDefinition()` risolvono la Screen con `Screens::forDefinition()`: se c’è, valgono le stesse regole di `allows()` / `authorize()` su quella Screen. Se la definizione non ha una Screen registrata, il gate guarda le Screen dello stesso modello: con almeno una Screen sul modello serve `list` concessa su una di quelle; senza Screen sul modello la definizione nominata dall’app passa senza quel controllo.
 
-`Chikara\Entities\AbilityChecker` (default `GateAbilityChecker`) serve alle ability a stringa: colonne (`see()`, `permissions` nelle tabelle manuali), voci di menu con `can()`, non alle operazioni entity. Ability `null` o vuota → consentito. Il progetto può ribindare `AbilityChecker::class`; il pacchetto non nomina Spatie.
+Colonne `see()` e azioni di lista usano `Allowable::allowUntil()` sull’utente corrente, non `OperationGate`. Ability `null` → consentito. Le operazioni entity restano `OperationGate` → `can*` → `Allowable::allowAny()`.
 
 ### Metodi su `EntityController`
 
@@ -494,7 +519,7 @@ Un `boolean()` dello schema è `boolean`. Un `date()` è `date`. Un `dateTime()`
 
 **`cols`.** `setting('cols', n)`; solo le viste `check` e `relation_check` chiamano `columns()`. Intero `>= 1`, default `1` se la chiave manca; valore non valido con chiave presente → eccezione alla chiamata. Contenitore `chikara-choices` con `--chikara-cols: n`; sotto `md` una voce per riga, da `md` griglia `repeat(n, minmax(0, 1fr))` in `chikara.css`.
 
-**Select2.** Solo `select[data-chikara-search]` in `chikara.js`. `relation_search`: Ajax su `data-chikara-search-url`, `allowClear` se il vuoto è ammesso, `minimumInputLength` `0` sull’endpoint. `search` semplice: option già nel select, `data-chikara-search` senza URL, `minimumInputLength` non impostato dal bundle, `allowClear` se il vuoto è ammesso. `multiple` è l’attributo `multiple` del select. La rotta `chikara.relations` risolve lo slug su una classe `Screen` in `app/Entities` e restituisce la colonna se il nome coincide e `relatedModel` è una stringa negli scheme Create e Edit; non confronta il type con `relation_search`. Slug sconosciuto o colonna che non è una relazione: 404. Senza `canCreate` né `canEdit` sulla schermata del campo: 403, salvo segno form embed (`_chikara_embed` in query) coerente con la Screen e `passesPlus()` sulle liste `allow()` del segno. Non serve `list` sulla Screen dell’entità correlata: il JSON espone solo etichette per chi può aprire il form. `relationMatches()` sul campo trovato.
+**Select2.** Solo `select[data-chikara-search]` in `chikara.js`. `relation_search`: Ajax su `data-chikara-search-url`, `allowClear` se il vuoto è ammesso, `minimumInputLength` `0` sull’endpoint. `search` semplice: option già nel select, `data-chikara-search` senza URL, `minimumInputLength` non impostato dal bundle, `allowClear` se il vuoto è ammesso. `multiple` è l’attributo `multiple` del select. La rotta `chikara.relations` risolve lo slug su una classe `Screen` in `app/Entities` e restituisce la colonna se il nome coincide e `relatedModel` è una stringa negli scheme Create e Edit; non confronta il type con `relation_search`. Slug sconosciuto o colonna che non è una relazione: 404. Senza `canCreate` né `canEdit` sulla schermata del campo: 403, salvo segno form embed (`_chikara_embed` in query) coerente con la Screen e `allowDeclared()` sulla dichiarazione extra del segno. Non serve `list` sulla Screen dell’entità correlata: il JSON espone solo etichette per chi può aprire il form. `relationMatches()` sul campo trovato.
 
 `Chikara\Entities\AttributeField` espone `public array $settings` (default `[]`). `setting(string $key, mixed $value): self` imposta una chiave; una chiave vuota solleva `InvalidArgumentException`. `settings(array $settings): self` sostituisce l’intero array. Sul campo non esistono `option()` né `options()`. Cambiare tipo con `field('…')` crea un nuovo `AttributeField` con `settings` vuoto.
 
@@ -609,7 +634,10 @@ Non esiste una classe Embed per entità. `Chikara\Embed\Listing` e `Chikara\Embe
 | `where(string $column, mixed $operator, mixed $value = null)` | opzionale, ripetibile | Vincolo fisso sulla query del listing (non è un filtro utente), dopo la `query()` del contesto legato. Due argomenti: operatore `=`. Operatori ammessi: `=`, `!=`, `<>`, `<`, `>`, `<=`, `>=`, `like`, `not like`. La colonna è un identificatore oppure `tabella.colonna`. Colonna non valida → `InvalidArgumentException`. |
 | `actions(bool $enabled = true)` | default `true` | `false` toglie la colonna Azioni (Scheda, Modifica, Elimina). Non nasconde pulsanti custom: quelli restano colonne definite nel contesto dell’app. |
 | `adapter(class-string<Adapter> $class)` | default `Chikara\Tables\StaticAdapter` | Altra classe che estende `Chikara\Tables\Adapter`; es. `Chikara\DataTables\DatatablesAdapter` per Ajax su `{slug}/rows`. |
-| `allow(string\|array\|null $permissions = null, string\|array\|null $roles = null)` | opzionale | Accetta permessi e/o ruoli **in aggiunta** al gate `list` della Screen (non sostituisce `canList`). Uno `string` diventa un elenco di un elemento; `null` o array vuoto su un lato significano che quel lato non c’è. Servono almeno un permesso o un ruolo utilizzabile: entrambi i lati assenti → `InvalidArgumentException` con «allow() richiede almeno un permesso o un ruolo.»; elemento non stringa, stringa vuota o solo spazi → «allow() ha permessi non validi.» o «allow() ha ruoli non validi.»; duplicati tenuti una volta, in ordine di prima apparizione. L’ultima chiamata sostituisce le liste precedenti sulla stessa istanza. I nomi non sono verificati nel permission store in dichiarazione. In autorizzazione: più permessi tra loro in OR, più ruoli in OR, permessi e ruoli insieme in OR; utente superadmin (`config('chikara.superadmin_roles')` tramite `Superadmin::allows()`) passa sempre. |
+| `allowAny(string\|array\|null $permissions = null, string\|array\|null $roles = null)` | opzionale | Dichiara un controllo extra `allowAny()` **in aggiunta** al gate `list` della Screen (non sostituisce `canList`). Uno `string` diventa un elenco di un elemento. Servono almeno un permesso o un ruolo utilizzabile. L’ultima dichiarazione extra sulla stessa istanza vince. In autorizzazione il chiamante usa `Allowable`. |
+| `allowAll(string\|array\|null $permissions = null, string\|array\|null $roles = null)` | opzionale | Come `allowAny()`, con controllo extra `allowAll()`: ogni permesso e ogni ruolo nominati. |
+| `allowUntil(string\|array\|null $permissions = null, string\|array\|null $roles = null)` | opzionale | Come `allowAny()`, con controllo extra `allowUntil()`. Sull’embed servono comunque almeno un permesso o un ruolo: liste vuote non aprono l’embed all’ospite. |
+| `isSuperadmin()` | opzionale | Dichiara un controllo extra `isSuperadmin()`. |
 | `fromToken(string $token)` | — | Ricostruisce il listing dal token (`Crypt::encryptString` di un JSON con `exp` a 24 ore). Token illeggibile, scaduto o incoerente → `404`. |
 
 Esempio:
@@ -622,11 +650,11 @@ Esempio:
     ->adapter(\Chikara\DataTables\DatatablesAdapter::class);
 ```
 
-`toHtml()` autorizza la lista: **senza** `allow()`, `OperationGate::authorizeDefinition(..., 'list')` come prima (Screen legata → `canList`; definizione senza Screen → regole `allowsDefinition()` / modello descritte sopra; negato → 403). **Con** `allow()`, passa chi supera il gate `list` **oppure** chi supera le liste dichiarate (`allow->passes()`: superadmin, un ruolo dichiarato con `hasRole()`, o un permesso dichiarato con `AbilityChecker`); non è un sostituto di `canList` per menu, indice o altre rotte dell’entità. Apre l’adapter con `Adapter::open()` sull’`Index` predefinito dell’entità; se è stato chiamato `context()`, l’adapter passa a quel `EntityContext` prima di costruire la lista. Dal builder del contesto legato applica i `where` del listing, limita le colonne se richiesto, imposta le azioni di riga e rende `chikara::embed.listing` (wrapper `data-chikara-listing` con il token, poi `<x-chikara.table>`). Nell’embed non c’è URL di creazione in testata (`createUrl` nullo). `inlineUrl` resta sempre `null` (nessuna matita inline in embed, anche con `allow()` e anche se l’utente ha `canInline` sulla Screen). Gli URL show/edit/destroy compaiono solo con azioni attive, rotta registrata e permesso **Screen** dell’operazione (`allowsDefinition` su show/edit/delete o soft-delete): `allow()` non apre i link di riga a chi ha solo il permesso extra. Per **Elimina** in lista, se l’entità è soft-delete e il permesso `softDelete` c’è, l’URL punta alla rotta `soft-delete`; altrimenti alla rotta `delete`.
+`toHtml()` autorizza la lista: **senza** dichiarazione extra, `OperationGate::authorizeDefinition(..., 'list')` come prima (Screen legata → `canList`; definizione senza Screen → regole `allowsDefinition()` / modello descritte sopra; negato → 403). **Con** una dichiarazione extra, passa chi supera il gate `list` **oppure** chi supera il controllo `Allowable` dichiarato; non è un sostituto di `canList` per menu, indice o altre rotte dell’entità. Apre l’adapter con `Adapter::open()` sull’`Index` predefinito dell’entità; se è stato chiamato `context()`, l’adapter passa a quel `EntityContext` prima di costruire la lista. Dal builder del contesto legato applica i `where` del listing, limita le colonne se richiesto, imposta le azioni di riga e rende `chikara::embed.listing` (wrapper `data-chikara-listing` con il token, poi `<x-chikara.table>`). Nell’embed non c’è URL di creazione in testata (`createUrl` nullo). `inlineUrl` resta sempre `null` (nessuna matita inline in embed, anche con dichiarazione extra e anche se l’utente ha `canInline` sulla Screen). Gli URL show/edit/destroy compaiono solo con azioni attive, rotta registrata e permesso **Screen** dell’operazione (`allowsDefinition` su show/edit/delete o soft-delete): la dichiarazione extra non apre i link di riga a chi ha solo il permesso extra. Per **Elimina** in lista, se l’entità è soft-delete e il permesso `softDelete` c’è, l’URL punta alla rotta `soft-delete`; altrimenti alla rotta `delete`.
 
 **Adapter statico.** Le righe escono dal builder vincolato in pagina, al massimo `chikara.tables.max_length`; non c’è `dataUrl` né Ajax.
 
-**DataTable.** Con `DatatablesAdapter`, `dataUrl` è la rotta `chikara.{slug}.rows` con query `_chikara_embed` (`Chikara\Embed\Constraint::QUERY`) uguale al token cifrato. Il payload JSON include definizione, colonne (o `null` se non limitate), `where`, `actions`, classe adapter, `context` (`class-string<EntityIndex>` o `null` per l’`Index` predefinito), opzionale `allow` con `permissions` e `roles` (liste di stringhe, stessa forma di `allow()`), e scadenza 24 ore. `allow` assente nel token significa nessun extra; forma `allow` illeggibile → `404`. Il token si legge da query o body POST. **Righe:** senza `_chikara_embed` sulla richiesta `rows`, vale solo il gate `list` della Screen (`authorizeOperation('list')`). Con token ma senza `allow` nel payload, stesso gate `list`. Con token che include `allow`, passa `canList` **oppure** `Allow` decodificato che `passes()` per l’utente corrente; token non decifrabile, definizione diversa dalla Screen del controller, o scaduto → `404`. Chi ha **solo** il permesso/ruolo extra non può chiamare `rows` senza portare il token generato dall’embed (né ottiene indice, menu o `canList` generale). Con il parametro, `Chikara\Tables\Adapter` decifra il vincolo, verifica definizione e scadenza e, se `context` nel token non è `null`, imposta quel contesto con `forIndex()` su `EntityList::fromIndex()`. Contesto non valido o token corrotto → `404`. Dopo un refresh, il JS può reinviare il token come `_chikara_listing` (vedi sotto).
+**DataTable.** Con `DatatablesAdapter`, `dataUrl` è la rotta `chikara.{slug}.rows` con query `_chikara_embed` (`Chikara\Embed\Constraint::QUERY`) uguale al token cifrato. Il payload JSON include definizione, colonne (o `null` se non limitate), `where`, `actions`, classe adapter, `context` (`class-string<EntityIndex>` o `null` per l’`Index` predefinito), opzionale `allow` con `method`, `permissions` e `roles` (nome del controllo Allowable e liste di stringhe), e scadenza 24 ore. `allow` assente nel token significa nessun extra; forma `allow` illeggibile → `404`. Un token senza `method` vale `allowAny()`. Il token si legge da query o body POST. **Righe:** senza `_chikara_embed` sulla richiesta `rows`, vale solo il gate `list` della Screen (`authorizeOperation('list')`). Con token ma senza `allow` nel payload, stesso gate `list`. Con token che include `allow`, passa `canList` **oppure** `allowDeclared()` sulla dichiarazione decodificata; token non decifrabile, definizione diversa dalla Screen del controller, o scaduto → `404`. Chi ha **solo** il permesso/ruolo extra non può chiamare `rows` senza portare il token generato dall’embed (né ottiene indice, menu o `canList` generale). Con il parametro, `Chikara\Tables\Adapter` decifra il vincolo, verifica definizione e scadenza e, se `context` nel token non è `null`, imposta quel contesto con `forIndex()` su `EntityList::fromIndex()`. Contesto non valido o token corrotto → `404`. Dopo un refresh, il JS può reinviare il token come `_chikara_listing` (vedi sotto).
 
 Filtri, export e opzioni tabella restano quelli del contesto legato (`Index` o `EntityContext` da `context()`), per le colonne effettivamente mostrate.
 
@@ -639,11 +667,11 @@ Filtri, export e opzioni tabella restano quelli del contesto legato (`Index` o `
 | `delete(string $definition, string\|int $id)` | Nessun campo; conferma e `POST` sulla rotta `delete` con `_method=DELETE` (`EntityDelete::remove()`, cancellazione definitiva con `forceDelete` se esiste). |
 | `show(string $definition, string\|int $id)` | Campi di `EntityShow::fields()`, sola lettura in `chikara::embed.show` (nessun form, nessun frammento). |
 | `refresh(string $selector = '')` | Dopo successo in frammento: selettore CSS del nodo da aggiornare. Su `show` → `BadMethodCallException`. Selettore con newline → `InvalidArgumentException`. |
-| `allow(string\|array\|null $permissions = null, string\|array\|null $roles = null)` | opzionale | Stesse regole di `Listing::allow()` (normalizzazione, errori, OR, superadmin, ultima chiamata vince). In aggiunta al gate dell’operazione sulla Screen (`create` / `edit` per update / `delete` / `show` tramite `gateOperation()`). |
+| `allowAny()` / `allowAll()` / `allowUntil()` / `isSuperadmin()` | opzionale | Stesse regole di `Listing` (normalizzazione, errori, ultima chiamata vince). In aggiunta al gate dell’operazione sulla Screen (`create` / `edit` per update / `delete` / `show` tramite `gateOperation()`). |
 
 Se l’entità non espone l’operazione (manca Create/Update/Delete/Show sulla definizione), `InvalidArgumentException` con messaggio esplicito, non una pagina vuota.
 
-`toHtml()` **senza** `allow()` usa `authorizeDefinition()` sull’operazione come i controller. **Con** `allow()`, passa il gate dell’operazione **oppure** `allow->passes()` (stessa logica della lista).
+`toHtml()` **senza** dichiarazione extra usa `authorizeDefinition()` sull’operazione come i controller. **Con** una dichiarazione extra, passa il gate dell’operazione **oppure** il controllo `Allowable` dichiarato (stessa logica della lista).
 
 Create, update e delete rendono form con `data-chikara-fragment` (`chikara::embed.form` → componente form, oppure `chikara::embed.delete`) e un hidden `_chikara_embed` (`Chikara\Embed\Sign::FIELD`) con il **segno** cifrato (JSON con definizione, operazione `create`/`update`/`delete`, id eventuale, payload `allow` se dichiarato, scadenza 24 ore). Lo show **non** mette il segno. Durante il render del form create/update, il segno viene anche **tenuto** in container (`Sign::hold`) e accodato alle URL dei campi relazione; `Sign::attach()` lo aggiunge ad altre URL costruite nello stesso render. Con `refresh()` compaiono anche `data-chikara-refresh` e il hidden `_chikara_refresh` (stringa vuota = ricaricare la pagina corrente dopo il successo). Senza `refresh()`, il successo in frammento risponde `{"ok": true}` e lo script chiude solo la modale se il form sta dentro `.modal`.
 
@@ -660,7 +688,7 @@ I segni valgono per create, update e delete in `EntityCreate::persist()`, `Entit
 | `_chikara_refresh` | stringa (anche vuota) | Presente nel POST dopo `refresh()`: guida la risposta di successo. Assente → JSON `{"ok": true}`. Vuoto → JSON `{"reload": true}` e header `X-Chikara-Reload: 1` (ricarica `window.location`, non l’indice dell’entità). Con selettore → header `X-Chikara-Refresh` con quel selettore. |
 | `_chikara_listing` | token | Inviato dal JS se nel selettore c’è `[data-chikara-listing]`: corpo HTML della lista rigenerata e stesso header `X-Chikara-Refresh`. Altrimenti JSON `{"refresh": "<selettore>"}`: lo script rilegge la pagina corrente e copia l’innerHTML del nodo trovato nel DOM della risposta. |
 
-Validazione fallita con frammento: HTTP `422`, corpo HTML del form con errori (input ripristinato da sessione tramite `flashInput`, eccettuati `_token` e i campi il cui `field()->type()` è `password`); se il POST porta un segno coerente con operazione e id, il form rigenerato **ripristina** `allow()` dal segno (`restoreAllow`) così l’HTML resta autorizzato per lo stesso utente extra; lo script sostituisce il form e reinizializza picker e Select2.
+Validazione fallita con frammento: HTTP `422`, corpo HTML del form con errori (input ripristinato da sessione tramite `flashInput`, eccettuati `_token` e i campi il cui `field()->type()` è `password`); se il POST porta un segno coerente con operazione e id, il form rigenerato **ripristina** la dichiarazione extra dal segno (`restoreAllow`) così l’HTML resta autorizzato per lo stesso utente extra; lo script sostituisce il form e reinizializza picker e Select2.
 
 Senza frammento (submit normale della pagina intera), il flusso resta il redirect di sempre; `refresh()` non influenza quel caso.
 
@@ -672,23 +700,23 @@ Senza frammento (submit normale della pagina intera), il flusso resta il redirec
 
 ### Permessi
 
-Senza `allow()` su `Listing` o `Form`, nulla cambia: embed e controller usano `OperationGate` / `authorizeDefinition()` (update embed → gate `edit`) con la logica Screen / modello già descritta; `can*` negato → 403.
+Senza dichiarazione extra su `Listing` o `Form`, nulla cambia: embed e controller usano `OperationGate` / `authorizeDefinition()` (update embed → gate `edit`) con la logica Screen / modello già descritta; `can*` negato → 403.
 
-Con `allow()`, il controllo è sempre **in più**, mai al posto del gate Screen:
+Con una dichiarazione extra, il controllo è sempre **in più**, mai al posto del gate Screen:
 
-| Contesto | Senza segno/token extra | Con `allow()` nel token o nel segno form |
+| Contesto | Senza segno/token extra | Con dichiarazione extra nel token o nel segno form |
 | --- | --- | --- |
-| HTML lista (`Listing::toHtml`) | Solo `list` | `list` **oppure** `allow` |
-| `rows` / `EntityController::authorizeRows` | Solo `list` | Token con `allow`: `list` **oppure** `allow`; token senza `allow`: solo `list`; nessun token: solo `list` |
-| Inline cell (`authorizeInline`) | Solo `inline` | Token lista con `allow`: `inline` **oppure** `allow` (l’embed non espone comunque `inlineUrl`) |
-| HTML form (`Form::toHtml`) | Gate operazione | Gate operazione **oppure** `allow` |
-| Scritture `store` / `update` / `delete` / `softDelete` | Solo gate operazione | Hidden `_chikara_embed` coerente: gate **oppure** `allow` nel segno (`passesPlus()`); segno assente → solo gate; GET create/edit/show **ignorano** il segno in query |
-| Relazione Ajax (`RelationController`) | `create` **oppure** `edit` sulla Screen dell’URL | Stesso gate **oppure** segno form di create/update sulla stessa definizione che `passesPlus()` |
+| HTML lista (`Listing::toHtml`) | Solo `list` | `list` **oppure** il controllo Allowable dichiarato |
+| `rows` / `EntityController::authorizeRows` | Solo `list` | Token con dichiarazione: `list` **oppure** `allowDeclared()`; token senza dichiarazione: solo `list`; nessun token: solo `list` |
+| Inline cell (`authorizeInline`) | Solo `inline` | Token lista con dichiarazione: `inline` **oppure** `allowDeclared()` (l’embed non espone comunque `inlineUrl`) |
+| HTML form (`Form::toHtml`) | Gate operazione | Gate operazione **oppure** il controllo Allowable dichiarato |
+| Scritture `store` / `update` / `delete` / `softDelete` | Solo gate operazione | Hidden `_chikara_embed` coerente: gate **oppure** `allowDeclared()` sul segno; segno assente → solo gate; GET create/edit/show **ignorano** il segno in query |
+| Relazione Ajax (`RelationController`) | `create` **oppure** `edit` sulla Screen dell’URL | Stesso gate **oppure** segno form di create/update sulla stessa definizione che passa `allowDeclared()` |
 | Attachment Ajax e download bozza | Gate `create`/`edit` sulla definition in sessione | Stesso gate **oppure** segno form coerente con operazione e id bozza |
 
-`allow()` non si chiama `access()`. Permessi e ruoli dichiarati non viaggiano in chiaro dal browser: solo payload cifrati nel token lista o nel segno form. Campi plain come `permissions` o `allow` nel POST **non** concedono accesso.
+Permessi e ruoli dichiarati non viaggiano in chiaro dal browser: solo payload cifrati nel token lista o nel segno form. Campi plain come `permissions` o `allow` nel POST **non** concedono accesso.
 
-Un utente che passa **solo** tramite `allow()` vede l’embed (e le righe se porta il token lista, o salva se porta il segno del form), ma **non** acquisisce `canList`, voci di menu, pagina indice o `rows` senza token; i link show/edit/delete nell’embed restano legati ai `can*` Screen.
+Un utente che passa **solo** tramite la dichiarazione extra vede l’embed (e le righe se porta il token lista, o salva se porta il segno del form), ma **non** acquisisce `canList`, voci di menu, pagina indice o `rows` senza token; i link show/edit/delete nell’embed restano legati ai `can*` Screen.
 
 ## Menu
 
@@ -698,7 +726,7 @@ Ogni voce ha `label` e, se serve, `icon` (nome Tabler). L’ordine è quello del
 
 Un elemento `['divider' => true]` è una linea. `['divider' => 'Anagrafiche']` è il titolo di una sezione. Vale al primo livello e dentro `children`, e non ha altre chiavi: `label`, `icon`, `route`, `url`, `screen`, `children`, `permission` e `roles` sollevano `InvalidArgumentException`. Un valore diverso da `true` o da una stringa non vuota fa lo stesso. Non è un link e non tiene aperto un gruppo. Al disegno restano i divider che separano due voci visibili. Uno in cima, in fondo, o rimasto attaccato a un altro perché le voci in mezzo sono nascoste, non si disegna: di due divider attaccati resta quello che introduce il blocco seguente. Nella sidebar il titolo è una riga in maiuscoletto; con la colonna compressa il divider di primo livello diventa una lineetta accanto alle icone, e quello nei figli resta nel riquadro. Nella topbar la linea è verticale. Nel dropdown la linea è `dropdown-divider` e il titolo è un `dropdown-header`.
 
-Una voce con `screen` e `action`, al primo livello o tra i figli, apre la Screen. `index` chiama `canList()`, `create` chiama `canCreate()`. Il nome del permesso è `{slug}_entity_list` o `{slug}_entity_create`. `permission` è un permesso in più, controllato con `AbilityChecker` sull’utente della guard. `roles` è un elenco di nomi: ne basta uno, letto con `hasRole()` se l’utente ha quel metodo. Il pacchetto non conosce Spatie. Senza utente, o senza `hasRole()`, un ruolo richiesto nasconde la voce. Un ruolo inesistente non interrompe la pagina. Permesso dell’operazione, `permission` e `roles` si sommano: servono tutti quelli presenti. Lo stesso vale per un link e per il gruppo. Un ruolo elencato in `superadmin_roles` vede la voce anche se chiede un altro ruolo o un altro permesso. Un gruppo senza figli visibili non si disegna. Un divider tra quei figli non lo tiene aperto. Nascondere la voce non protegge la rotta: quella resta a carico del controller.
+Una voce con `screen` e `action`, al primo livello o tra i figli, apre la Screen. `index` chiama `canList()`, `create` chiama `canCreate()` (entrambi via `Allowable` / `Access` nei default). `permission` è un permesso in più, controllato con `Allowable::allowAny()` sull’utente della guard. `roles` è un elenco di nomi: ne basta uno, valutato con `MenuAccess::anyRole()` → `Allowable::allowAny()`. Lista `roles` vuota: nessun vincolo ruolo aggiuntivo. Senza utente, un ruolo richiesto nasconde la voce. Un ruolo inesistente non interrompe la pagina (negato). Permesso dell’operazione, `permission` e `roles` si sommano: servono tutti quelli presenti. Lo stesso vale per un link e per il gruppo. Superadmin di pannello (`superadmin_roles`) vede la voce anche se chiede un altro ruolo o un altro permesso. Un gruppo senza figli visibili non si disegna. Un divider tra quei figli non lo tiene aperto. Nascondere la voce non protegge la rotta: quella resta a carico del controller.
 
 `chikara:entity create` e `chikara:entity edit` inseriscono in `config/menu/top.php` un blocco `// @chikara:menu-begin {slug}` … `// @chikara:menu-end {slug}`, in fondo al file, con Elenco se c’è la lista e Aggiungi se c’è la creazione. `chikara:entity remove` toglie quel blocco. Se la classe è citata fuori dai marcatori, il file non viene riscritto.
 

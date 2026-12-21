@@ -2,7 +2,7 @@
 
 namespace Chikara\Menu;
 
-use Chikara\Entities\AbilityChecker;
+use Chikara\Support\Allowable;
 use Closure;
 use InvalidArgumentException;
 
@@ -22,6 +22,8 @@ use InvalidArgumentException;
  */
 class MenuItem
 {
+    use Allowable;
+
     public ?string $ability = null;
 
     /** @var list<MenuItem> */
@@ -151,7 +153,7 @@ class MenuItem
     /**
      * Store the named ability that gates this item.
      *
-     * @param  string|null  $ability  Ability passed to AbilityChecker. Null means no extra ability.
+     * @param  string|null  $ability  Ability passed to allowAny(). Null means no extra ability.
      * @return self This item.
      */
     public function can(?string $ability): self
@@ -260,7 +262,7 @@ class MenuItem
             return false;
         }
 
-        if (! app(AbilityChecker::class)->allows($this->ability)) {
+        if ($this->ability !== null && $this->ability !== '' && ! $this->allowAny(permissions: $this->ability)) {
             return false;
         }
 

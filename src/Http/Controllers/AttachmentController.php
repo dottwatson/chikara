@@ -7,10 +7,12 @@ use Chikara\Attachments\AttachmentIcon;
 use Chikara\Attachments\AttachmentRecord;
 use Chikara\Attachments\AttachmentThumbnail;
 use Chikara\Attachments\DraftStore;
+use Chikara\Embed\Allow;
 use Chikara\Embed\Sign;
 use Chikara\EntityAttachment;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screens;
+use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +34,8 @@ use Throwable;
  */
 class AttachmentController
 {
+    use Allowable;
+
     public function __construct(
         private DraftStore $drafts,
         private AttachmentThumbnail $thumbnails,
@@ -886,7 +890,10 @@ class AttachmentController
             $expected = $operation === 'edit' ? 'update' : 'create';
             $id = $expected === 'create' ? null : (is_string($context['key']) || is_int($context['key']) ? (string) $context['key'] : null);
             $sign->assertFits($definition, $expected, $id);
-            $allowed = $allowed || $sign->passesPlus();
+            $allowed = $allowed || (
+                $sign->allow instanceof Allow
+                && $this->allowDeclared($sign->allow->method->value, $sign->allow->permissions, $sign->allow->roles)
+            );
         }
 
         if (! $allowed) {

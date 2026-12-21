@@ -3,7 +3,6 @@
 namespace Chikara\Tests;
 
 use Chikara\Actions\Action;
-use Chikara\Entities\AbilityChecker;
 use InvalidArgumentException;
 
 class ActionTest extends TestCase
@@ -213,14 +212,7 @@ class ActionTest extends TestCase
     public function test_an_action_without_an_ability_is_visible(): void
     {
         $action = (new Action)->label('Apri')->icon('eye')->url('/open');
-        $access = new class implements AbilityChecker
-        {
-            public function allows(?string $ability): bool
-            {
-                return false;
-            }
-        };
 
-        $this->assertTrue($action->visible($access));
+        $this->assertTrue($action->visible());
     }
 }

@@ -30,7 +30,7 @@ final class Sign
      * @param  class-string<EntityDefinition>  $definition  Definition the form belongs to.
      * @param  string  $operation  create, update, or delete.
      * @param  string|null  $id  Record id for update and delete. Null for create.
-     * @param  Allow|null  $allow  Extra lists declared on the embed, or null when allow() was not called.
+     * @param  Allow|null  $allow  Extra declaration from the embed, or null when none was called.
      */
     public function __construct(
         public string $definition,
@@ -179,16 +179,6 @@ final class Sign
         if (! in_array($this->operation, ['create', 'update'], true)) {
             abort(404);
         }
-    }
-
-    /**
-     * Report whether the mark carries allow lists that the current user passes.
-     *
-     * @return bool True only when allow is present and passes().
-     */
-    public function passesPlus(): bool
-    {
-        return $this->allow instanceof Allow && $this->allow->passes();
     }
 
     /**

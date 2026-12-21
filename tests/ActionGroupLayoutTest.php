@@ -5,14 +5,13 @@ namespace Chikara\Tests;
 use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\ActionLayout;
-use Chikara\Entities\AbilityChecker;
 use InvalidArgumentException;
 
 class ActionGroupLayoutTest extends TestCase
 {
     public function test_gap_renders_separate_buttons(): void
     {
-        $html = $this->bar()->render(new LayoutAccess, header: true);
+        $html = $this->bar()->render(header: true);
 
         $this->assertSame(ActionLayout::Gap, (new ActionGroup)->layout());
         $this->assertStringContainsString('gap-1', $html);
@@ -23,7 +22,7 @@ class ActionGroupLayoutTest extends TestCase
 
     public function test_group_joins_the_buttons_into_one_bar(): void
     {
-        $html = $this->bar()->layout(ActionLayout::Group)->render(new LayoutAccess, header: true);
+        $html = $this->bar()->layout(ActionLayout::Group)->render(header: true);
 
         $this->assertStringContainsString('class="btn-group"', $html);
         $this->assertStringContainsString('href="/copy"', $html);
@@ -36,7 +35,7 @@ class ActionGroupLayoutTest extends TestCase
         $html = $this->bar()
             ->layout(ActionLayout::Dropdown)
             ->label('Azioni')
-            ->render(new LayoutAccess, header: true);
+            ->render(header: true);
 
         $this->assertStringContainsString('data-bs-toggle="dropdown"', $html);
         $this->assertStringContainsString('Azioni', $html);
@@ -55,7 +54,7 @@ class ActionGroupLayoutTest extends TestCase
             ->layout(ActionLayout::Group)
             ->add($this->link('Copia', '/copy'), $columns);
 
-        $html = $group->render(new LayoutAccess, header: true);
+        $html = $group->render(header: true);
 
         $this->assertStringContainsString('class="btn-group"', $html);
         $this->assertStringContainsString('Colonne', $html);
@@ -74,7 +73,7 @@ class ActionGroupLayoutTest extends TestCase
             ->label('Seleziona')
             ->add($this->link('Scheda', '/scheda'), $bar);
 
-        $html = $group->render(new LayoutAccess, '1');
+        $html = $group->render('1');
 
         $this->assertSame(1, substr_count($html, 'text-center'));
         $this->assertStringContainsString('<li class="text-center">', $html);
@@ -90,7 +89,7 @@ class ActionGroupLayoutTest extends TestCase
             ->add($this->link('Scheda', '/items/__ID__'));
         $group = (new ActionGroup)->add($menu);
 
-        $html = $group->render(new LayoutAccess, 'a/b');
+        $html = $group->render('a/b');
 
         $this->assertStringContainsString('href="/items/a%2Fb"', $html);
         $this->assertStringContainsString('dropdown-item', $html);
@@ -106,7 +105,7 @@ class ActionGroupLayoutTest extends TestCase
                 $this->link('Nascosta', '/hidden')->ability('hidden'),
             );
 
-        $html = $group->render(new LayoutAccess, header: true);
+        $html = $group->render(header: true);
 
         $this->assertStringContainsString('href="/copy"', $html);
         $this->assertStringNotContainsString('/hidden', $html);
@@ -121,7 +120,7 @@ class ActionGroupLayoutTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('L\'etichetta del gruppo è vuota.');
 
-        $group->render(new LayoutAccess, header: true);
+        $group->render(header: true);
     }
 
     public function test_a_group_cannot_contain_itself(): void
@@ -145,13 +144,5 @@ class ActionGroupLayoutTest extends TestCase
     private function link(string $label, string $url): Action
     {
         return (new Action)->label($label)->icon('link')->url($url);
-    }
-}
-
-final class LayoutAccess implements AbilityChecker
-{
-    public function allows(?string $ability): bool
-    {
-        return $ability !== 'hidden';
     }
 }

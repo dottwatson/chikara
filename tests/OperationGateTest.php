@@ -4,10 +4,9 @@ namespace Chikara\Tests;
 
 use Chikara\Chikara;
 use Chikara\Embed\Listing;
-use Chikara\Entities\AbilityChecker;
-use Chikara\Entities\GateAbilityChecker;
 use Chikara\Http\Middleware\Authenticate;
 use Chikara\Support\OperationGate;
+use Chikara\Support\RoleChecker;
 use Chikara\Tests\Fixtures\User;
 use Chikara\Tests\Gate\GuardedWidget;
 use Chikara\Tests\Gate\OpenNote;
@@ -57,21 +56,8 @@ class OperationGateTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_the_screen_gate_does_not_ask_the_ability_checker(): void
+    public function test_the_screen_gate_follows_the_operation_permissions(): void
     {
-        $checker = new class implements AbilityChecker
-        {
-            /** @var list<?string> */
-            public array $seen = [];
-
-            public function allows(?string $ability): bool
-            {
-                $this->seen[] = $ability;
-
-                return false;
-            }
-        };
-        $this->app->instance(AbilityChecker::class, $checker);
         $this->permit(1, 'notes_entity_list');
         $this->permit(1, 'notes_entity_delete');
         $this->actingAs($this->user(1));
@@ -81,7 +67,6 @@ class OperationGateTest extends TestCase
         $this->assertTrue($gate->allows(OpenNote::class, 'list'));
         $this->assertTrue($gate->allows(OpenNote::class, 'delete'));
         $this->assertFalse($gate->allows(OpenNote::class, 'edit'));
-        $this->assertSame([], $checker->seen);
     }
 
     public function test_relations_return_403_without_create_or_edit_on_the_caller(): void
@@ -157,18 +142,9 @@ class OperationGateTest extends TestCase
         );
     }
 
-    public function test_the_checker_is_resolved_from_the_container(): void
+    public function test_the_role_checker_is_resolved_from_the_container(): void
     {
-        $this->assertInstanceOf(GateAbilityChecker::class, $this->app->make(AbilityChecker::class));
-
-        $checker = new class implements AbilityChecker
-        {
-            public function allows(?string $ability): bool
-            {
-                return false;
-            }
-        };
-        $this->app->instance(AbilityChecker::class, $checker);
+        $this->assertTrue($this->app->bound(RoleChecker::class));
         $this->permit(1, 'notes_entity_list');
         $this->actingAs($this->user(1));
 

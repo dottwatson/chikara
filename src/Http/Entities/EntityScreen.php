@@ -2,23 +2,25 @@
 
 namespace Chikara\Http\Entities;
 
-use Chikara\Support\Superadmin;
+use Chikara\Support\Allowable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 
 /**
  * Base class of an application screen. It adds one authorization method per operation.
  *
- * Each can*() asks the user for {slug}_entity_{operation}. The operation is snake-cased, so
- * softDelete becomes soft_delete. A user who holds a role from config('chikara.superadmin_roles')
- * passes every operation. No user, or a user without that role and without the permission, is a denial.
- * canStore() delegates to canCreate() and canUpdate() delegates to canEdit(), so saving a form uses
- * the same permission as opening it unless a screen overrides the method. canInline() checks its own
- * permission and does not follow canEdit(). A screen overrides one method to use a different check
- * or to return true.
+ * Each can*() asks $this->allowAny() for {slug}_entity_{operation}. The operation is snake-cased, so
+ * softDelete becomes soft_delete. allowAny() asks Access: a user who holds a role from
+ * config('chikara.superadmin_roles') passes every operation. No user, or a user without that role
+ * and without the permission, is a denial. canStore() delegates to canCreate() and canUpdate()
+ * delegates to canEdit(), so saving a form uses the same permission as opening it unless a screen
+ * overrides the method. canInline() checks its own permission and does not follow canEdit(). A
+ * screen overrides one method to use a different check or to return true.
  */
 abstract class EntityScreen implements Screen
 {
+    use Allowable;
+
     /**
      * Return the URL segment of this screen.
      *
@@ -176,18 +178,13 @@ abstract class EntityScreen implements Screen
      *
      * @param  Authenticatable|null  $user  The guard user. Null is always a denial.
      * @param  string  $operation  Operation passed to permissionName().
-     * @return bool True when $user holds a superadmin role, or is present and $user->can() accepts the permission name.
+     * @return bool True when allowAny() accepts the permission name for $user.
      */
     private function granted(?Authenticatable $user, string $operation): bool
     {
-        if ($user === null) {
-            return false;
-        }
-
-        if (Superadmin::allows($user)) {
-            return true;
-        }
-
-        return $user->can($this->permissionName($operation));
+        return $this->allowAny(
+            permissions: $this->permissionName($operation),
+            user: $user,
+        );
     }
 }

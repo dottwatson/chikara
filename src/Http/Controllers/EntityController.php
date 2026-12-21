@@ -12,6 +12,7 @@ use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\EditsCells;
 use Chikara\Http\Lists\Engine;
 use Chikara\Http\Lists\ServesRows;
+use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
 use Chikara\Tables\Adapter;
 use Illuminate\Contracts\Support\Responsable;
@@ -34,6 +35,8 @@ use UnexpectedValueException;
  */
 abstract class EntityController
 {
+    use Allowable;
+
     private ?Screen $screen = null;
 
     /**
@@ -139,7 +142,7 @@ abstract class EntityController
 
         $allow = Allow::fromToken($constraint->allow);
 
-        abort_unless($this->allows('list') || ($allow instanceof Allow && $allow->passes()), 403);
+        abort_unless($this->allows('list') || $this->declaredAllows($allow), 403);
     }
 
     /**
@@ -175,7 +178,7 @@ abstract class EntityController
 
         $allow = Allow::fromToken($constraint->allow);
 
-        abort_unless($this->allows('inline') || ($allow instanceof Allow && $allow->passes()), 403);
+        abort_unless($this->allows('inline') || $this->declaredAllows($allow), 403);
     }
 
     /**
@@ -200,7 +203,19 @@ abstract class EntityController
 
         $sign->assertFits($definition, $this->signOperation($operation), $this->signId($operation));
 
-        return $this->allows($operation) || $sign->passesPlus();
+        return $this->allows($operation) || $this->declaredAllows($sign->allow);
+    }
+
+    /**
+     * Decide whether the current guard user passes a stored embed declaration.
+     *
+     * @param  Allow|null  $allow  Declaration from a token or a form mark. Null is a denial.
+     * @return bool True when allowDeclared() accepts the stored method and lists.
+     */
+    private function declaredAllows(?Allow $allow): bool
+    {
+        return $allow instanceof Allow
+            && $this->allowDeclared($allow->method->value, $allow->permissions, $allow->roles);
     }
 
     /**

@@ -3,11 +3,11 @@
 namespace Chikara\Tests;
 
 use Chikara\Chikara;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Http\Entities\EntityScreen;
 use Chikara\Menu\MenuItem;
 use Chikara\Menu\MenuLoader;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
@@ -67,13 +67,8 @@ class MenuLoaderTest extends TestCase
     #[Test]
     public function test_permission_and_roles_are_required_together_with_the_screen_gate(): void
     {
-        $this->app->instance(AbilityChecker::class, new class implements AbilityChecker
-        {
-            public function allows(?string $ability): bool
-            {
-                return $ability === 'open';
-            }
-        });
+        Gate::define('open', fn (): bool => true);
+        Gate::define('shut', fn (): bool => false);
         auth()->guard(Chikara::guardName())->setUser(new MenuLoaderUser(false));
 
         $this->loader()->load([
@@ -189,13 +184,7 @@ class MenuLoaderTest extends TestCase
     #[Test]
     public function test_dividers_stay_between_visible_items_and_drop_at_the_edges(): void
     {
-        $this->app->instance(AbilityChecker::class, new class implements AbilityChecker
-        {
-            public function allows(?string $ability): bool
-            {
-                return $ability !== 'hidden';
-            }
-        });
+        Gate::define('hidden', fn (): bool => false);
 
         $this->loader()->load([
             ['divider' => 'Prima'],

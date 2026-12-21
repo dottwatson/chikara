@@ -3,19 +3,15 @@
 namespace Chikara\Menu;
 
 use Chikara\Chikara;
-use Chikara\Support\Superadmin;
+use Chikara\Support\Allowable;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Throwable;
 
 /**
  * Role check for one menu entry.
  *
  * allowsScreen() calls canList() or canCreate() on the Screen for the guard user, then anyRole().
- * anyRole() reads the guard user and calls hasRole() when that method exists. An empty list allows
- * the entry. A user who holds a role from config('chikara.superadmin_roles') is allowed before the
- * list is checked. A missing user, or a user without hasRole(), denies it. A throwable whose class is
- * Spatie\Permission\Exceptions\RoleDoesNotExist is ignored. Any other throwable is rethrown. This
- * class does not import a permissions package.
+ * anyRole() asks allowAny() for the guard user. An empty list allows the entry. A missing user denies
+ * a non-empty list. allowAny() grants a superadmin and asks Access for each name.
  */
 final class MenuAccess
 {
@@ -43,7 +39,7 @@ final class MenuAccess
      * Decide whether the guard user has one of the roles.
      *
      * @param  list<string>  $roles  Role names. An empty list allows the entry without reading the user.
-     * @return bool True when the list is empty, the user holds a superadmin role, or hasRole() accepts one name.
+     * @return bool True when the list is empty, or allowAny() accepts one name for the guard user.
      */
     public static function anyRole(array $roles): bool
     {
@@ -51,28 +47,25 @@ final class MenuAccess
             return true;
         }
 
-        $user = auth()->guard(Chikara::guardName())->user();
+        return self::checker()->allowAny(roles: $roles);
+    }
 
-        if ($user === null || ! method_exists($user, 'hasRole')) {
-            return false;
+    /**
+     * Hold one Allowable instance for the static role check.
+     *
+     * @return object An object that uses Allowable.
+     */
+    private static function checker(): object
+    {
+        static $checker = null;
+
+        if ($checker === null) {
+            $checker = new class
+            {
+                use Allowable;
+            };
         }
 
-        if (Superadmin::allows($user)) {
-            return true;
-        }
-
-        foreach ($roles as $role) {
-            try {
-                if ($user->hasRole($role)) {
-                    return true;
-                }
-            } catch (Throwable $e) {
-                if ($e::class !== 'Spatie\\Permission\\Exceptions\\RoleDoesNotExist') {
-                    throw $e;
-                }
-            }
-        }
-
-        return false;
+        return $checker;
     }
 }

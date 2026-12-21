@@ -4,9 +4,9 @@ namespace Chikara\Tests;
 
 use Chikara\Chikara;
 use Chikara\DataTables\DatatablesAdapter;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Http\Entities\EntityScreen;
 use Chikara\Menu\MenuLoader;
+use Chikara\Support\Access;
 use Illuminate\Contracts\Auth\Authenticatable;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -62,7 +62,7 @@ class SuperadminTest extends TestCase
         $user = new SuperadminUser(true);
         auth()->guard(Chikara::guardName())->setUser($user);
 
-        $this->assertTrue(app(AbilityChecker::class)->allows('closed'));
+        $this->assertTrue(Access::permission($user, 'closed'));
 
         app(MenuLoader::class)->load([
             [

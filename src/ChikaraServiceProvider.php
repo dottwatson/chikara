@@ -13,15 +13,15 @@ use Chikara\Console\ManCommand;
 use Chikara\Console\PermissionsCommand;
 use Chikara\Console\RefreshCommand;
 use Chikara\Docs\Manual;
-use Chikara\Entities\AbilityChecker;
 use Chikara\Entities\DefinitionRegistry;
 use Chikara\Entities\EntitiesDescriptor;
-use Chikara\Entities\GateAbilityChecker;
 use Chikara\Exceptions\Renderer;
 use Chikara\Http\Entities\Screens;
 use Chikara\Logging\Channel;
 use Chikara\Menu\MenuLoader;
 use Chikara\Menu\MenuRegistry;
+use Chikara\Support\HasRoleChecker;
+use Chikara\Support\RoleChecker;
 use Chikara\Support\SchemaInspector;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Model;
@@ -37,8 +37,8 @@ use Throwable;
 /**
  * Boots the package.
  *
- * register() binds MenuRegistry, Screens, EntitiesDescriptor, DefinitionRegistry, SchemaInspector, and AbilityChecker
- * to GateAbilityChecker, merges config/chikara.php, and builds the Manual. It also flushes the
+ * register() binds MenuRegistry, Screens, EntitiesDescriptor, DefinitionRegistry, SchemaInspector,
+ * and RoleChecker to HasRoleChecker, merges config/chikara.php, and builds the Manual. It also flushes the
  * menu. boot() flushes the column cache after migrations, registers the log channel, the views,
  * the translations, the Blade components chikara.table, chikara.action, and chikara.actions, the
  * menu from config/menu/top.php and config/menu/sidebar.php, the publish tags, and, in the console,
@@ -56,7 +56,7 @@ class ChikaraServiceProvider extends ServiceProvider
         $this->app->singleton(EntitiesDescriptor::class);
         $this->app->singleton(DefinitionRegistry::class);
         $this->app->singleton(SchemaInspector::class);
-        $this->app->singleton(AbilityChecker::class, GateAbilityChecker::class);
+        $this->app->singleton(RoleChecker::class, HasRoleChecker::class);
         $this->app->singleton(AttachmentLifecycle::class);
 
         Chikara::flush();

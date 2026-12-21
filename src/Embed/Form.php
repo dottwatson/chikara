@@ -9,6 +9,7 @@ use Chikara\EntityDefinition;
 use Chikara\EntityDelete;
 use Chikara\EntityEdit;
 use Chikara\EntityShow;
+use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -21,9 +22,10 @@ use InvalidArgumentException;
  * create(), update(), delete(), and show() bind a definition class, and the last three also bind a
  * record id. The factories reject a definition that does not provide the operation. refresh()
  * returns a copy that tells the form or delete embed which selector to refresh. toHtml()
- * authorizes the operation and renders the matching embed view. show has no refresh(). allow()
- * adds extra permissions or roles that pass in OR with the Screen gate. Create, update, and delete
- * put a signed mark on the form so later writes can honor that allow.
+ * authorizes the operation and renders the matching embed view. show has no refresh().
+ * allowAny(), allowAll(), allowUntil(), and isSuperadmin() add an extra Allowable check in OR
+ * with the Screen gate. Create, update, and delete put a signed mark on the form so later writes
+ * can honor that declaration.
  */
 final class Form implements Htmlable
 {
@@ -132,25 +134,72 @@ final class Form implements Htmlable
     }
 
     /**
-     * Accept extra permissions or roles in addition to the Screen operation gate.
+     * Accept an extra allowAny() check in addition to the Screen operation gate.
      *
-     * The last call replaces the previous lists. A string becomes a one-item list. Permissions
-     * are OR, roles are OR, and the two sides together are OR. allow() without a usable name
-     * throws InvalidArgumentException. Names are not checked against the permission store.
+     * The last extra declaration replaces the previous one. A string becomes a one-item list.
+     * At least one usable name is required. Names are not checked against the permission store.
      *
      * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
      * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
      * @return self This embed.
      */
-    public function allow(string|array|null $permissions = null, string|array|null $roles = null): static
+    public function allowAny(string|array|null $permissions = null, string|array|null $roles = null): static
     {
-        $this->allow = Allow::declare($permissions, $roles);
+        $this->allow = Allow::any($permissions, $roles);
 
         return $this;
     }
 
     /**
-     * Restore allow() from a verified form mark.
+     * Accept an extra allowAll() check in addition to the Screen operation gate.
+     *
+     * The last extra declaration replaces the previous one. A string becomes a one-item list.
+     * At least one usable name is required. Names are not checked against the permission store.
+     *
+     * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
+     * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
+     * @return self This embed.
+     */
+    public function allowAll(string|array|null $permissions = null, string|array|null $roles = null): static
+    {
+        $this->allow = Allow::all($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
+     * Accept an extra allowUntil() check in addition to the Screen operation gate.
+     *
+     * The last extra declaration replaces the previous one. At least one usable name is required,
+     * so an empty allowUntil() cannot open the embed to a guest.
+     *
+     * @param  string|array<mixed>|null  $permissions  Permission names, or null. Defaults to null.
+     * @param  string|array<mixed>|null  $roles  Role names, or null. Defaults to null.
+     * @return self This embed.
+     */
+    public function allowUntil(string|array|null $permissions = null, string|array|null $roles = null): static
+    {
+        $this->allow = Allow::until($permissions, $roles);
+
+        return $this;
+    }
+
+    /**
+     * Accept an extra isSuperadmin() check in addition to the Screen operation gate.
+     *
+     * The last extra declaration replaces the previous one.
+     *
+     * @return self This embed.
+     */
+    public function isSuperadmin(): static
+    {
+        $this->allow = Allow::superadmin();
+
+        return $this;
+    }
+
+    /**
+     * Restore the extra declaration from a verified form mark.
      *
      * @param  Allow|null  $allow  Lists from the mark, or null to leave allow absent.
      * @return self This embed.
@@ -166,8 +215,8 @@ final class Form implements Htmlable
      * Authorize the operation and render its embed view.
      *
      * The gate operation is edit when this embed is an update, and the stored operation otherwise.
-     * Without allow(), OperationGate aborts with 403 when the operation is refused. With allow(),
-     * the operation gate or the extra lists must pass. create and update render the form embed,
+     * Without an extra declaration, OperationGate aborts with 403 when the operation is refused. With a declaration,
+     * the operation gate or the stored Allowable check must pass. create and update render the form embed,
      * delete renders the delete embed, and show renders the show embed. Any other stored operation
      * throws InvalidArgumentException.
      *
@@ -226,7 +275,7 @@ final class Form implements Htmlable
     }
 
     /**
-     * Abort with 403 unless the Screen operation gate passes, or allow() was called and the current user passes it.
+     * Abort with 403 unless the Screen operation gate passes, or an extra declaration was stored and the current user passes it.
      */
     private function authorizeEmbed(): void
     {
@@ -239,7 +288,26 @@ final class Form implements Htmlable
             return;
         }
 
-        abort_unless($gate->allowsDefinition($this->definition, $operation) || $this->allow->passes(), 403);
+        abort_unless($gate->allowsDefinition($this->definition, $operation) || $this->declaredAllows(), 403);
+    }
+
+    /**
+     * Decide whether the current guard user passes the stored extra declaration.
+     *
+     * @return bool True when allowDeclared() accepts the stored method and lists.
+     */
+    private function declaredAllows(): bool
+    {
+        if (! $this->allow instanceof Allow) {
+            return false;
+        }
+
+        $check = new class
+        {
+            use Allowable;
+        };
+
+        return $check->allowDeclared($this->allow->method->value, $this->allow->permissions, $this->allow->roles);
     }
 
     /**
