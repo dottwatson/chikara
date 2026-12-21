@@ -6,14 +6,14 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Builds the PHP source for one generated entity and the text patched into its routes and menu.
+ * Builds the PHP source for one generated entity and the text patched into its menu.
  *
  * The constructor stores the table, class name, slug, operations, and column descriptions. The
  * public generators return model, definition, index, form, show, delete, and controller source.
- * files() maps each of those to an application path. patchRoutes() and patchMenu() return edited
- * copies of the route and menu files and do not write them. syncRoutes() and syncMenu() make an
- * existing block match the selected operations: missing routes and menu children are added, and
- * generated routes and children that were not selected are removed.
+ * files() maps each of those to an application path. patchMenu() returns an edited copy of the
+ * menu file and does not write it. syncMenu() makes an existing block match the selected list
+ * and create operation: missing menu children are added, and generated children that were not
+ * selected are removed.
  */
 class EntityScaffolder
 {
@@ -815,16 +815,6 @@ PHP);
     }
 
     /**
-     * Render the route block EntityRoutes would write for this entity.
-     *
-     * @return string The block from EntityRoutes::block(), including its begin and end markers. The list flag, operations, and soft-delete flag are passed through.
-     */
-    public function routeBlock(): string
-    {
-        return EntityRoutes::block($this->slug, $this->class, $this->list, $this->operations, $this->softDeletes);
-    }
-
-    /**
      * List the operation-controller suffixes this entity needs, in insertion order.
      *
      * Index is included when the list is enabled, Show when show is selected, Create when create is
@@ -1036,104 +1026,6 @@ PHP;
     }
 
     /**
-     * Insert this entity's controller imports and route block into a routes file.
-     *
-     * A use line is added for each endpoint controller that is not already present. The block is
-     * inserted immediately before the last }); in the file, which is treated as the end of
-     * Chikara::routes(). An empty route block returns the source after those imports and does not
-     * insert a block. Throws RuntimeException when Chikara::routes() is missing, when }); is missing,
-     * or when that }); occurs before the marker.
-     *
-     * @param  string  $source  Current contents of routes/chikara.php.
-     * @return string Source with the imports and, unless the block is empty, the route block inserted.
-     */
-    public function patchRoutes(string $source): string
-    {
-        foreach ($this->endpointNames() as $name) {
-            $use = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\'.$this->class.$name.'Controller;';
-
-            if (! str_contains($source, $use)) {
-                $source = $this->insertUse($source, $use);
-            }
-        }
-
-        $marker = 'Chikara::routes(function (): void {';
-        $start = strpos($source, $marker);
-        $close = strrpos($source, '});');
-
-        if ($start === false || $close === false || $close < $start) {
-            throw new RuntimeException('routes/chikara.php does not call Chikara::routes().');
-        }
-
-        $block = $this->routeBlock();
-
-        if ($block === '') {
-            return $source;
-        }
-
-        return substr($source, 0, $close).$block."\n".substr($source, $close);
-    }
-
-    /**
-     * Add the controller imports and routes that the slug's existing block does not register.
-     *
-     * A missing controller use is placed after the last use of this entity's controllers, or after
-     * the namespace line when none of those uses exist. The route statements come from
-     * EntityRoutes::integrate(). A source without this slug's route markers is returned with the
-     * imports added and no route statements.
-     *
-     * @param  string  $source  Current contents of routes/chikara.php.
-     * @return string Source with the missing imports and routes inserted.
-     */
-    public function integrateRoutes(string $source): string
-    {
-        foreach ($this->endpointNames() as $name) {
-            $use = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\'.$this->class.$name.'Controller;';
-            $source = $this->insertControllerUse($source, $use);
-        }
-
-        return EntityRoutes::integrate($source, $this->slug, $this->class, $this->list, $this->operations, $this->softDeletes);
-    }
-
-    /**
-     * Make the route file match the selected list and operations.
-     *
-     * When the slug has no begin marker, the whole block is inserted. When the marker exists, generated
-     * routes that are no longer selected are removed and the missing ones are inserted. A block that
-     * loses every route, and whose selection is empty, is removed with its markers. Controller imports
-     * that no longer appear in the file are removed. Custom route names inside the block stay.
-     *
-     * @param  string  $source  Current contents of routes/chikara.php.
-     * @return string Source that registers the selected operations.
-     */
-    public function syncRoutes(string $source): string
-    {
-        $marker = "// @chikara:begin {$this->slug} ";
-
-        if (! str_contains($source, $marker)) {
-            if (! $this->list && $this->operations === []) {
-                return $source;
-            }
-
-            return $this->patchRoutes($source);
-        }
-
-        $source = EntityRoutes::withdraw($source, $this->slug, $this->list, $this->operations);
-
-        if (! $this->list && $this->operations === [] && ! EntityRoutes::blockHasRoute($source, $this->slug)) {
-            $source = EntityRoutes::strip($source, $this->slug);
-        }
-
-        $source = $this->pruneControllerUses($source);
-
-        if (! str_contains($source, $marker)) {
-            return $source;
-        }
-
-        return $this->integrateRoutes($source);
-    }
-
-    /**
      * Add the Elenco and Aggiungi children that the slug's menu block does not already list.
      *
      * Index is added when the list is enabled. Create is added when that operation is selected, after
@@ -1283,63 +1175,6 @@ PHP;
     }
 
     /**
-     * Insert one controller use beside the uses this entity already has.
-     *
-     * When the statement is already present the source is returned unchanged. Otherwise it is placed
-     * after the last use of this entity's controllers. When that entity has no use yet, the statement
-     * is inserted with insertUse().
-     *
-     * @param  string  $source  PHP file contents.
-     * @param  string  $use  A complete use statement, without a trailing newline.
-     * @return string Source with the use line present.
-     */
-    private function insertControllerUse(string $source, string $use): string
-    {
-        if (str_contains($source, $use)) {
-            return $source;
-        }
-
-        $prefix = 'use '.$this->namespace.'\\Http\\Controllers\\Entities\\'.$this->class.'\\';
-        $last = strrpos($source, $prefix);
-
-        if ($last === false) {
-            return $this->insertUse($source, $use);
-        }
-
-        $lineEnd = strpos($source, "\n", $last);
-
-        if ($lineEnd === false) {
-            return $source."\n".$use."\n";
-        }
-
-        return substr($source, 0, $lineEnd + 1).$use."\n".substr($source, $lineEnd + 1);
-    }
-
-    /**
-     * Remove controller imports that the route file no longer references.
-     *
-     * Index, Create, Edit, Delete, and Show are checked. A use stays when the controller short name
-     * still appears as a ::class reference or before a dot.
-     *
-     * @param  string  $source  Route file contents.
-     * @return string Source without the unused imports.
-     */
-    private function pruneControllerUses(string $source): string
-    {
-        foreach (['Index', 'Create', 'Edit', 'Delete', 'Show'] as $name) {
-            $short = $this->class.$name.'Controller';
-
-            if (str_contains($source, $short.'::class') || str_contains($source, $short.'.')) {
-                continue;
-            }
-
-            $source = (string) preg_replace('/^use [^;]*\\\\'.$short.';\n/m', '', $source);
-        }
-
-        return $source;
-    }
-
-    /**
      * Insert this entity's menu block into a top-bar config file.
      *
      * The block is inserted immediately before the last line whose trimmed text is ];. Throws
@@ -1410,28 +1245,5 @@ PHP;
     private function string(string $value): string
     {
         return "'".str_replace(['\\', "'"], ['\\\\', "\\'"], $value)."'";
-    }
-
-    /**
-     * Insert one use statement after the namespace line.
-     *
-     * The search starts at the first occurrence of "namespace ". When that text is absent, it starts
-     * at the beginning of the file. The statement is placed after the next newline. Throws
-     * RuntimeException when that span contains no newline.
-     *
-     * @param  string  $source  PHP file contents.
-     * @param  string  $use  A complete use statement, without a trailing newline.
-     * @return string Source with the use line inserted.
-     */
-    private function insertUse(string $source, string $use): string
-    {
-        $namespace = strpos($source, 'namespace ');
-        $end = strpos($source, "\n", $namespace === false ? 0 : $namespace);
-
-        if ($end === false) {
-            throw new RuntimeException('The file has no namespace.');
-        }
-
-        return substr($source, 0, $end + 1).$use."\n".substr($source, $end + 1);
     }
 }
