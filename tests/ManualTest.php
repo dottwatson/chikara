@@ -2,6 +2,7 @@
 
 namespace Chikara\Tests;
 
+use Chikara\Docs\Caption;
 use Chikara\Docs\Manual;
 use Chikara\Docs\Topic;
 use FilesystemIterator;
@@ -103,6 +104,59 @@ MD);
         $this->assertSame(['Libro'], array_map(fn ($snippet) => $snippet->title, $snippets));
         $this->assertStringContainsString('alfa all\'inizio', $snippets[0]->body);
         $this->assertStringContainsString('beta alla fine', $snippets[0]->body);
+    }
+
+    public function test_document_keeps_nested_captions_and_skips_fenced_headings(): void
+    {
+        $this->writeManual();
+        $manual = new Manual($this->root);
+        $documents = $manual->documents();
+        $manuale = $manual->document('manuale.md');
+        $colonne = $manual->document('tabella/colonne.md');
+
+        $this->assertSame([
+            ['manuale.md', 'Manuale'],
+            ['tabella/colonne.md', 'Colonne'],
+        ], array_map(
+            fn (array $document): array => [$document['path'], $document['title']],
+            $documents,
+        ));
+        $this->assertInstanceOf(Caption::class, $manuale);
+        $this->assertSame('Manuale', $manuale->title);
+        $this->assertSame(['Confine', 'Rotte'], array_map(
+            fn (Caption $caption): string => $caption->title,
+            $manuale->children,
+        ));
+        $this->assertSame(['Dettaglio'], array_map(
+            fn (Caption $caption): string => $caption->title,
+            $manuale->children[1]->children,
+        ));
+        $this->assertStringContainsString('Intro del manuale.', $manuale->body);
+        $this->assertStringContainsString('## Confine', $manuale->body);
+        $this->assertStringContainsString('### Dettaglio', $manuale->children[1]->body);
+        $this->assertStringContainsString('# non è un titolo', $manuale->children[1]->body);
+        $this->assertStringNotContainsString('## Rotte', $manuale->children[0]->body);
+        $this->assertInstanceOf(Caption::class, $colonne);
+        $this->assertSame(['Azioni'], array_map(
+            fn (Caption $caption): string => $caption->title,
+            $colonne->children,
+        ));
+        $this->assertNull($manual->document('../manuale.md'));
+        $this->assertNull($manual->document('missing.md'));
+    }
+
+    public function test_package_reads_the_user_manual_directory(): void
+    {
+        $documents = Manual::package()->documents();
+        $paths = array_map(
+            fn (array $document): string => $document['path'],
+            $documents,
+        );
+
+        $this->assertSame('README.md', $documents[0]['path']);
+        $this->assertContains('16-commands.md', $paths);
+        $this->assertNotContains('manuale.md', $paths);
+        $this->assertNotContains('tabella/colonne.md', $paths);
     }
 
     public function test_excerpt_is_a_window_around_the_match(): void

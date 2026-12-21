@@ -20,39 +20,83 @@ class ManCommandTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_a_chapter_number_prints_its_file_and_zero_exits(): void
+    public function test_a_file_number_opens_its_caption_tree_without_printing_the_body(): void
     {
         $this->useFixture();
 
         $this->artisan('chikara:man')
             ->expectsOutputToContain('Chikara manual')
-            ->expectsOutputToContain('docs/manuale.md')
-            ->expectsOutputToContain('docs/tabella/colonne.md')
-            ->expectsQuestion('Number (0 exits)', '2')
-            ->expectsOutputToContain('Il pacchetto non registra rotte.')
-            ->doesntExpectOutputToContain('## Confine')
-            ->expectsQuestion('Enter for the index', '')
-            ->expectsQuestion('Number (0 exits)', '5')
-            ->expectsOutputToContain('Le azioni di riga.')
-            ->expectsQuestion('Enter for the index', '')
+            ->expectsOutputToContain('manual/manuale.md')
+            ->expectsOutputToContain('manual/tabella/colonne.md')
+            ->expectsQuestion('Number (0 exits)', '1')
+            ->expectsOutputToContain('Confine')
+            ->expectsOutputToContain('Rotte')
+            ->doesntExpectOutputToContain('Il pacchetto non registra rotte.')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '1')
+            ->expectsOutputToContain('View this section')
+            ->expectsOutputToContain('Next')
+            ->expectsOutputToContain('Previous')
+            ->expectsOutputToContain('Back')
+            ->doesntExpectOutputToContain('Il pacchetto non registra rotte.')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
             ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
-    public function test_search_shows_snippets_and_opens_the_chosen_section(): void
+    public function test_view_prints_the_caption_and_its_nested_captions(): void
     {
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsQuestion('Number (0 exits)', '6')
-            ->expectsQuestion('Search (enter cancels)', 'rotte ajax')
-            ->expectsOutputToContain('docs/manuale.md')
+            ->expectsQuestion('Number (0 exits)', '1')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '2')
+            ->expectsOutputToContain('Dettaglio')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', 'v')
             ->expectsOutputToContain('Solo le rotte ajax restano JSON.')
-            ->expectsQuestion('Result (0 cancels)', '1')
             ->expectsOutputToContain('# non è un titolo')
             ->doesntExpectOutputToContain('## Rotte')
             ->doesntExpectOutputToContain('```')
-            ->expectsQuestion('Enter for the index', '')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
+            ->expectsQuestion('Number (0 exits)', '0')
+            ->assertSuccessful();
+    }
+
+    public function test_next_and_previous_move_between_sibling_captions(): void
+    {
+        $this->useFixture();
+
+        $this->artisan('chikara:man')
+            ->expectsQuestion('Number (0 exits)', '1')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '1')
+            ->expectsOutputToContain('Confine')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', 'n')
+            ->expectsOutputToContain('Rotte')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', 'p')
+            ->expectsOutputToContain('Confine')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
+            ->expectsQuestion('Number (0 exits)', '0')
+            ->assertSuccessful();
+    }
+
+    public function test_search_shows_snippets_and_opens_the_chosen_caption(): void
+    {
+        $this->useFixture();
+
+        $this->artisan('chikara:man')
+            ->expectsQuestion('Number (0 exits)', '3')
+            ->expectsQuestion('Search (enter cancels)', 'rotte ajax')
+            ->expectsOutputToContain('manual/manuale.md')
+            ->expectsOutputToContain('Solo le rotte ajax restano JSON.')
+            ->expectsQuestion('Result (0 cancels)', '1')
+            ->expectsOutputToContain('Dettaglio')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', 'v')
+            ->expectsOutputToContain('# non è un titolo')
+            ->doesntExpectOutputToContain('## Rotte')
+            ->doesntExpectOutputToContain('```')
+            ->expectsQuestion('Choice (number, v view, n next, p previous, 0 back)', '0')
             ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
@@ -73,36 +117,40 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Number (0 exits)', '3')
             ->expectsQuestion('Search (enter cancels)', '')
-            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Number (0 exits)', '3')
             ->expectsQuestion('Search (enter cancels)', 'a')
             ->expectsOutputToContain('Type at least two letters.')
-            ->expectsQuestion('Number (0 exits)', '6')
+            ->expectsQuestion('Number (0 exits)', '3')
             ->expectsQuestion('Search (enter cancels)', 'zzqq')
             ->expectsOutputToContain('No results for "zzqq".')
             ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }
 
-    public function test_an_empty_docs_directory_fails(): void
+    public function test_an_empty_manual_directory_fails(): void
     {
         $this->docs = sys_get_temp_dir().'/chikara-man-empty-'.uniqid('', true);
         mkdir($this->docs);
         $this->app->instance(Manual::class, new Manual($this->docs));
 
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('No files in docs.')
+            ->expectsOutputToContain('No files in manual.')
             ->assertFailed();
     }
 
-    public function test_the_package_manual_is_listed(): void
+    public function test_the_package_manual_lists_files(): void
     {
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('Confine')
+            ->expectsOutputToContain('Chikara user manual')
+            ->expectsOutputToContain('Commands')
             ->expectsOutputToContain('Search')
-            ->expectsOutputToContain('docs/manuale.md')
-            ->expectsOutputToContain('docs/tabella/colonne.md')
+            ->expectsOutputToContain('Exit')
+            ->expectsOutputToContain('manual/README.md')
+            ->expectsOutputToContain('manual/16-commands.md')
+            ->doesntExpectOutputToContain('docs/manuale.md')
+            ->doesntExpectOutputToContain('Confine')
             ->expectsQuestion('Number (0 exits)', '0')
             ->assertSuccessful();
     }

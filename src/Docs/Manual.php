@@ -8,34 +8,34 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
 /**
- * Reads the package manual and answers topic and search requests.
+ * Reads the package manual and answers document, caption, topic, and search requests.
  *
- * package() points the root at the package docs directory. topics() returns a topic for each
+ * package() points the root at the package manual directory. documents() lists each Markdown file
+ * with its title. document() returns the caption tree of one file. topics() returns a topic for each
  * level-1 or level-2 heading, except a level-1 heading with no text of its own. search() ranks
  * heading sections that contain every query word of at least two letters. Markdown files under the
- * review directory are skipped, and manuale.md is ordered first.
+ * review directory are skipped, and README.md is ordered first.
  */
 final class Manual
 {
     /**
      * Store the documentation root directory.
      *
-     * @param string $root Directory walked for Markdown files. It does not need to exist; a missing directory makes files() return an empty list.
-     *
+     * @param  string  $root  Directory walked for Markdown files. It does not need to exist; a missing directory makes files() return an empty list.
      * @return void
      */
     public function __construct(private string $root) {}
 
     /**
-     * Point a manual at the package docs directory.
+     * Point a manual at the package manual directory.
      *
-     * The directory is docs beside the package root, two levels above this class file.
+     * The directory is manual beside the package root, two levels above this class file.
      *
-     * @return self A manual rooted at that docs directory.
+     * @return self A manual rooted at that manual directory.
      */
     public static function package(): self
     {
-        return new self(dirname(__DIR__, 2).'/docs');
+        return new self(dirname(__DIR__, 2).'/manual');
     }
 
     /**
@@ -44,7 +44,7 @@ final class Manual
      * Unreadable files are skipped. Headings deeper than level 2 are not topics. A level-1 heading
      * with no text of its own before the next heading is skipped.
      *
-     * @return list<Topic> Topics in file order. manuale.md comes first, and each file keeps its heading order.
+     * @return list<Topic> Topics in file order. README.md comes first, and each file keeps its heading order.
      */
     public function topics(): array
     {
@@ -64,13 +64,80 @@ final class Manual
     }
 
     /**
+     * List every manual file with the title shown in the index.
+     *
+     * Unreadable files are skipped. The title is the first level-1 heading, or the file name without
+     * the extension when the file has no level-1 heading.
+     *
+     * @return list<array{path: string, title: string}> Files in the same order as files(). README.md comes first.
+     */
+    public function documents(): array
+    {
+        $documents = [];
+
+        foreach ($this->files() as $path) {
+            $markdown = file_get_contents($path);
+
+            if ($markdown === false) {
+                continue;
+            }
+
+            $relative = $this->relative($path);
+            $documents[] = [
+                'path' => $relative,
+                'title' => $this->captionIn($relative, $markdown)->title,
+            ];
+        }
+
+        return $documents;
+    }
+
+    /**
+     * Load the caption tree of one manual file.
+     *
+     * The path is relative to the manual root. A missing file, an unreadable file, a path outside the
+     * listed Markdown files, or a path that contains `..` returns null.
+     *
+     * @param  string  $path  Relative manual path, with forward slashes.
+     * @return Caption|null The document caption, or null when the file cannot be opened.
+     */
+    public function document(string $path): ?Caption
+    {
+        $path = str_replace('\\', '/', $path);
+
+        if ($path === '' || str_contains($path, '..')) {
+            return null;
+        }
+
+        $absolute = null;
+
+        foreach ($this->files() as $file) {
+            if ($this->relative($file) === $path) {
+                $absolute = $file;
+                break;
+            }
+        }
+
+        if ($absolute === null) {
+            return null;
+        }
+
+        $markdown = file_get_contents($absolute);
+
+        if ($markdown === false) {
+            return null;
+        }
+
+        return $this->captionIn($path, $markdown);
+    }
+
+    /**
      * Split a query into unique lowercase words of at least two characters.
      *
      * The query is trimmed and lowercased, then split on unicode whitespace. The first occurrence of
      * each surviving word is kept. A split failure yields an empty list.
      *
-     * @param string $query Raw search text.
-     *
+     * @param  string  $query  Raw search text.
      * @return list<string> Terms in first-seen order.
      */
     public function terms(string $query): array
@@ -91,9 +158,8 @@ final class Manual
      * first $limit hits become snippets. The snippet carries the title, path, excerpt, and body, not
      * the score.
      *
-     * @param string $query Text passed to terms().
-     * @param int $limit Maximum number of snippets. Defaults to 8.
-     *
+     * @param  string  $query  Text passed to terms().
+     * @param  int  $limit  Maximum number of snippets. Defaults to 8.
      * @return list<Snippet> The highest ranked snippets, at most $limit of them.
      */
     public function search(string $query, int $limit = 8): array
@@ -131,11 +197,11 @@ final class Manual
     }
 
     /**
-     * List the Markdown files under the root, with manuale.md first.
+     * List the Markdown files under the root, with README.md first.
      *
      * A root that is not a directory returns an empty list. The walk is recursive and skips dot
      * entries. Only files whose extension is md, compared case-insensitively, are kept. A relative
-     * path that starts with review/ is skipped. The remaining paths are sorted so manuale.md is first
+     * path that starts with review/ is skipped. The remaining paths are sorted so README.md is first
      * and the other relative paths are ascending.
      *
      * @return list<string> Absolute Markdown paths.
@@ -164,8 +230,8 @@ final class Manual
         }
 
         usort($paths, function (string $left, string $right): int {
-            return [$this->relative($left) !== 'manuale.md', $this->relative($left)]
-                <=> [$this->relative($right) !== 'manuale.md', $this->relative($right)];
+            return [$this->relative($left) !== 'README.md', $this->relative($left)]
+                <=> [$this->relative($right) !== 'README.md', $this->relative($right)];
         });
 
         return $paths;
@@ -174,8 +240,7 @@ final class Manual
     /**
      * Return a path relative to the documentation root, with forward slashes.
      *
-     * @param string $path Absolute or already relative path.
-     *
+     * @param  string  $path  Absolute or already relative path.
      * @return string The path with the root prefix removed when it starts with that prefix. Backslashes are replaced by forward slashes either way.
      */
     private function relative(string $path): string
@@ -187,15 +252,101 @@ final class Manual
     }
 
     /**
+     * Build the caption tree of one Markdown document.
+     *
+     * Headings nest by level. A skipped level still nests under the nearest shallower heading. When
+     * the file has exactly one top-level heading, that heading is the document caption and its body
+     * is the whole file. Otherwise a synthetic caption titled from the file name holds the top-level
+     * headings. A file with no headings is a synthetic caption whose body is the whole file.
+     *
+     * @param  string  $path  Relative manual path stored on each caption.
+     * @param  string  $markdown  Full Markdown contents of that file.
+     * @return Caption The document caption.
+     */
+    private function captionIn(string $path, string $markdown): Caption
+    {
+        $lines = $this->lines($markdown);
+        $headings = $this->headings($lines);
+        $children = $this->captionsFrom($path, $lines, $headings, 0, 0);
+        $body = rtrim($markdown);
+
+        if (count($children) === 1) {
+            $root = $children[0];
+
+            return new Caption($root->title, $path, $root->level, $body, $root->children);
+        }
+
+        return new Caption(
+            $this->fileTitle($path),
+            $path,
+            0,
+            $body,
+            $children,
+        );
+    }
+
+    /**
+     * Collect the captions that start at a heading index and sit under a parent level.
+     *
+     * Each caption includes the headings nested under it. The walk stops at a heading whose level is
+     * less than or equal to the parent level.
+     *
+     * @param  string  $path  Relative manual path stored on each caption.
+     * @param  list<string>  $lines  Document lines.
+     * @param  list<array{level: int, title: string, line: int}>  $headings  Headings in the document.
+     * @param  int  $start  Index in $headings of the first heading that may belong to this parent.
+     * @param  int  $parentLevel  Level of the parent caption. Zero collects the top-level headings.
+     * @return list<Caption> Direct child captions, in document order.
+     */
+    private function captionsFrom(string $path, array $lines, array $headings, int $start, int $parentLevel): array
+    {
+        $captions = [];
+        $total = count($headings);
+        $index = $start;
+
+        while ($index < $total && $headings[$index]['level'] > $parentLevel) {
+            $heading = $headings[$index];
+            $end = $this->nextHeading($headings, $index, $heading['level']);
+            $captions[] = new Caption(
+                $heading['title'],
+                $path,
+                $heading['level'],
+                $this->slice($lines, $heading['line'], $end),
+                $this->captionsFrom($path, $lines, $headings, $index + 1, $heading['level']),
+            );
+
+            $index++;
+
+            while ($index < $total && $headings[$index]['level'] > $heading['level']) {
+                $index++;
+            }
+        }
+
+        return $captions;
+    }
+
+    /**
+     * Title a file from its name when it has no single top-level heading.
+     *
+     * @param  string  $path  Relative manual path.
+     * @return string The file name without the Markdown extension.
+     */
+    private function fileTitle(string $path): string
+    {
+        $name = basename($path);
+
+        return str_ends_with(strtolower($name), '.md') ? substr($name, 0, -3) : $name;
+    }
+
+    /**
      * Build the level-1 and level-2 topics in one Markdown document.
      *
      * A level-1 body stops at the next heading of any level. A level-2 body stops at the next level-1
      * or level-2 heading, so it includes deeper headings. A level-1 heading whose own lines before the
      * next heading are empty is omitted. Deeper headings do not become topics.
      *
-     * @param string $path Relative manual path stored on each topic.
-     * @param string $markdown Full Markdown contents of that file.
-     *
+     * @param  string  $path  Relative manual path stored on each topic.
+     * @param  string  $markdown  Full Markdown contents of that file.
      * @return list<Topic> Topics in heading order.
      */
     private function topicsIn(string $path, string $markdown): array
@@ -236,10 +387,9 @@ final class Manual
      * higher level, contains every term. A fallback hit that is an ancestor of another fallback hit is
      * removed, so the deeper heading is kept.
      *
-     * @param string $path Relative manual path stored on each hit.
-     * @param string $markdown Full Markdown contents of that file.
-     * @param list<string> $terms Lowercase terms that must all occur.
-     *
+     * @param  string  $path  Relative manual path stored on each hit.
+     * @param  string  $markdown  Full Markdown contents of that file.
+     * @param  list<string>  $terms  Lowercase terms that must all occur.
      * @return list<array{title: string, path: string, excerpt: string, body: string, score: int, line: int}> Matching sections. Empty when neither pass matches.
      */
     private function hitsIn(string $path, string $markdown, array $terms): array
@@ -297,12 +447,11 @@ final class Manual
      * lowercased title adds its title occurrences plus 5. The excerpt is taken from the prose when the
      * prose is not empty, and otherwise from the title.
      *
-     * @param string $path Relative manual path.
-     * @param array{level: int, title: string, line: int} $heading Heading that matched. Level is not copied into the hit.
-     * @param list<string> $terms Lowercase terms counted in the prose and title.
-     * @param string $prose Text scored and excerpted. Own matches pass the heading's own prose, and fallback matches pass the body without its heading line.
-     * @param string $body Section text stored on the hit, including the heading line.
-     *
+     * @param  string  $path  Relative manual path.
+     * @param  array{level: int, title: string, line: int}  $heading  Heading that matched. Level is not copied into the hit.
+     * @param  list<string>  $terms  Lowercase terms counted in the prose and title.
+     * @param  string  $prose  Text scored and excerpted. Own matches pass the heading's own prose, and fallback matches pass the body without its heading line.
+     * @param  string  $body  Section text stored on the hit, including the heading line.
      * @return array{title: string, path: string, excerpt: string, body: string, score: int, line: int} The hit. Line is the heading's zero-based line number.
      */
     private function hit(string $path, array $heading, array $terms, string $prose, string $body): array
@@ -331,8 +480,7 @@ final class Manual
     /**
      * Split Markdown into lines without keeping the line breaks.
      *
-     * @param string $markdown Full document or section.
-     *
+     * @param  string  $markdown  Full document or section.
      * @return list<string> Lines split on unicode newlines. A split failure returns an empty list.
      */
     private function lines(string $markdown): array
@@ -348,8 +496,7 @@ final class Manual
      * to three spaces, one to six hashes, whitespace, and a title. The title is trimmed and trailing
      * hash marks are removed.
      *
-     * @param list<string> $lines Markdown lines from lines().
-     *
+     * @param  list<string>  $lines  Markdown lines from lines().
      * @return list<array{level: int, title: string, line: int}> Headings in document order. Line is the zero-based index in $lines.
      */
     private function headings(array $lines): array
@@ -382,10 +529,9 @@ final class Manual
      * A smaller level number is a higher heading. Level 6 therefore stops at the next heading of any
      * level.
      *
-     * @param list<array{level: int, title: string, line: int}> $headings Headings in the document.
-     * @param int $index Index in $headings of the heading being left.
-     * @param int $level Deepest level that ends the section. The search looks for a following heading whose level is less than or equal to this number.
-     *
+     * @param  list<array{level: int, title: string, line: int}>  $headings  Headings in the document.
+     * @param  int  $index  Index in $headings of the heading being left.
+     * @param  int  $level  Deepest level that ends the section. The search looks for a following heading whose level is less than or equal to this number.
      * @return int Zero-based line of that heading, or PHP_INT_MAX when none exists.
      */
     private function nextHeading(array $headings, int $index, int $level): int
@@ -407,10 +553,9 @@ final class Manual
      * The range is clamped to the lines. The start line is included and the end line is not. The
      * joined text is right-trimmed.
      *
-     * @param list<string> $lines Document lines.
-     * @param int $start First line to include.
-     * @param int $end Line at which to stop, or a value past the end such as PHP_INT_MAX.
-     *
+     * @param  list<string>  $lines  Document lines.
+     * @param  int  $start  First line to include.
+     * @param  int  $end  Line at which to stop, or a value past the end such as PHP_INT_MAX.
      * @return string The section text, without trailing whitespace. An end at or before the start returns an empty string.
      */
     private function slice(array $lines, int $start, int $end): string
@@ -426,8 +571,7 @@ final class Manual
      * The first line is the heading. The remaining lines are joined and trimmed, so the result is the
      * text under that heading.
      *
-     * @param string $body Section text that begins with its heading line.
-     *
+     * @param  string  $body  Section text that begins with its heading line.
      * @return string The body without the heading line.
      */
     private function prose(string $body): string
@@ -444,10 +588,9 @@ final class Manual
      * The ancestor index must be less than the child index. Every heading strictly between them must
      * be deeper than the ancestor, and the child itself must be deeper than the ancestor.
      *
-     * @param list<array{level: int, title: string, line: int}> $headings Headings in the document.
-     * @param int $ancestor Index of the possible parent heading.
-     * @param int $child Index of the possible descendant heading.
-     *
+     * @param  list<array{level: int, title: string, line: int}>  $headings  Headings in the document.
+     * @param  int  $ancestor  Index of the possible parent heading.
+     * @param  int  $child  Index of the possible descendant heading.
      * @return bool True when the ancestor heading contains the child heading.
      */
     private function ancestor(array $headings, int $ancestor, int $child): bool
@@ -473,9 +616,8 @@ final class Manual
      * The comparison is case-sensitive. Callers lowercase the haystack and pass the already lowercase
      * terms.
      *
-     * @param string $haystack Text to search.
-     * @param list<string> $terms Terms that must each occur at least once. An empty list returns true.
-     *
+     * @param  string  $haystack  Text to search.
+     * @param  list<string>  $terms  Terms that must each occur at least once. An empty list returns true.
      * @return bool True when no term is missing.
      */
     private function containsAll(string $haystack, array $terms): bool
@@ -495,8 +637,7 @@ final class Manual
      * A line of zero to three spaces followed by a fence of backticks or tildes toggles the fence and
      * is dropped. Lines inside the fence are dropped. The remaining lines are joined and trimmed.
      *
-     * @param string $prose Section prose, which may still contain fences.
-     *
+     * @param  string  $prose  Section prose, which may still contain fences.
      * @return string Prose with fenced blocks removed.
      */
     private function visibleProse(string $prose): string
@@ -528,9 +669,8 @@ final class Manual
      * that does not start at the beginning drops its first partial word and gains a leading ellipsis.
      * A window that does not reach the end drops its last partial word and gains a trailing ellipsis.
      *
-     * @param string $prose Text to excerpt.
-     * @param list<string> $terms Lowercase terms. The earliest match in the flattened text sets the window.
-     *
+     * @param  string  $prose  Text to excerpt.
+     * @param  list<string>  $terms  Lowercase terms. The earliest match in the flattened text sets the window.
      * @return string The clipped excerpt.
      */
     private function excerpt(string $prose, array $terms): string

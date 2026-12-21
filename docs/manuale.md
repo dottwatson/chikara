@@ -958,9 +958,9 @@ Per ogni modello di Screen, se la tabella ha la colonna `deleted_at` e il modell
 
 ## Comando `chikara:man`
 
-Apre questo manuale nel terminale. L’indice numera i capitoli di `packages/chikara/docs`: il titolo di un file, quando ha testo prima del primo capitolo, e i capitoli di secondo livello. Accanto al numero c’è il file. Il numero stampa quel capitolo nel terminale: titoli, elenchi, tabelle e codice, non il Markdown grezzo. Un titolo di terzo livello non sta nell’indice.
+Apre il manuale utente in `packages/chikara/manual` nel terminale. Gli elenchi sono a due colonne. L’indice numera i file. Accanto al numero c’è il titolo e il percorso. Il numero apre l’albero delle caption di quel file, ricavato dai titoli Markdown. Un numero apre la caption annidata. In fondo alla doppia colonna stanno `v`, `n`, `p` e `0`. Non è obbligatorio arrivare all’ultima caption: `v` stampa la caption corrente e le caption sotto di essa, con titoli, elenchi, tabelle e codice, non il Markdown grezzo. Su un terminale il testo scorre come `more`: Invio continua, `q` interrompe. `n` e `p` passano alla caption successiva o precedente dello stesso livello. `0` torna indietro.
 
-L’ultima voce è Search. Una o più parole, tutte lunghe almeno due lettere: il comando mostra gli estratti che le contengono tutte, con titolo, file e una riga intorno alle parole. Il numero di un estratto stampa quel capitolo. Invio vuoto annulla la ricerca. `0` chiude l’indice e annulla un risultato.
+L’ultima voce è Search. Una o più parole, tutte lunghe almeno due lettere: il comando mostra gli estratti che le contengono tutte, con titolo, file e una riga intorno alle parole. Il numero di un estratto apre quella caption. Invio vuoto annulla la ricerca. `0` chiude l’indice e annulla un risultato.
 
 ## Attachment
 
