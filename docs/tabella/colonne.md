@@ -1,13 +1,13 @@
 # Colonne
 
-Con `listing()` a `null` il controller passa `Definition::getIndexDefinition()` a `forIndex()` dell'adapter configurato in `chikara.table`. Il default è `DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno lì, non nel controller. `StaticAdapter` usa le stesse colonne e non aggiunge nulla. `listing()` valorizza un motore solo per una tabella scritta a mano. `tableAdapter()` sul controller indice sostituisce la config per quell'entità.
+Con `listing()` a `null` la pagina Screen costruisce `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($context)` e `rows()` / `inlineRecord()` aprono lo stesso adapter con `forIndex()` su `Definition::getIndexDefinition()`. Il default di `tableAdapter()` è `config('chikara.table')`, di solito `DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno nell'`Index`, non nel controller. `StaticAdapter` usa le stesse colonne e non aggiunge nulla. `listing()` valorizza un motore per `rows()` e `inlineRecord()` di una tabella scritta a mano. L'`index()` generato continua a stampare l'embed lista della definizione. `tableAdapter()` sul controller indice sostituisce la config per quell'entità.
 
 | Modo | Cosa si implementa |
 | --- | --- |
 | Da definizione | `EntityIndex` (di solito `Index` in `app/Entities/...`): `scheme(Listing)`, `order(Listing)`, `filters(Filters)` e `query(Builder)`. `EntityList::fromIndex()` invoca questi metodi e produce colonne, filtri e query. Le azioni di riga sono il default CRUD. |
-| Scritta a mano | Una sottoclasse adapter con `columns()` e `query()`, indicata da `Screen::listing()`. Filtri, render e azioni si dichiarano con `column()` come sotto. |
+| Scritta a mano | Una sottoclasse adapter con `columns()` e `query()`, indicata da `Screen::listing()`. `rows()` e `inlineRecord()` usano quel motore. La pagina lista resta quella del controller indice. Filtri, render e azioni si dichiarano con `column()` come sotto. |
 
-`plugins()` e `settings()` sono opzionali sull’`Index` e sull’adapter. L’elenco di ciò che si può usare è `availablePlugins()` e `availableSettings()` sull’adapter. `Adapter` e `StaticAdapter` ritornano liste vuote. `DatatablesAdapter` elenca `filters`, `columns` ed `export`, tutti accesi di default, `paging` con valori `bottom` (default), `top` e `both`, e `scroll` e `compact` come booleani con default `false`. Le viste della lista leggono prima una variabile `scroll` o `compact` passata alla pagina, poi il valore in `settings`. Il dettaglio, compresi gli effetti, sta nel manuale, sezione «Plugin e impostazioni». `null` da `plugins()` e `[]` da `settings()` lasciano quei default. Un array di `plugins()` accende solo i nomi elencati che contiene. `settings()` sovrascrive solo le chiavi elencate, con un valore tra quelli accettati. L’indice, quando ritorna un array, sostituisce l’elenco plugin dell’adapter; le chiavi di `settings()` che scrive sostituiscono le stesse chiavi dell’adapter.
+`plugins()` e `settings()` sono opzionali sull’`Index` e sull’adapter. L’elenco di ciò che si può usare è `availablePlugins()` e `availableSettings()` sull’adapter. `Adapter` e `StaticAdapter` ritornano liste vuote. `DatatablesAdapter` elenca `filters`, `columns` ed `export`, tutti accesi di default, `paging` con valori `bottom` (default), `top` e `both`, e `scroll` e `compact` come booleani con default `false`. Le viste della lista leggono prima una variabile `scroll` o `compact` passata a quella vista, poi il valore in `settings`. Sulla pagina Screen la tabella sta in `chikara::embed.listing`: una variabile messa solo su `{slug}.index` non arriva all'embed. Il dettaglio, compresi gli effetti, sta nel manuale, sezione «Plugin e impostazioni». `null` da `plugins()` e `[]` da `settings()` lasciano quei default. Un array di `plugins()` accende solo i nomi elencati che contiene. `settings()` sovrascrive solo le chiavi elencate, con un valore tra quelli accettati. L’indice, quando ritorna un array, sostituisce l’elenco plugin dell’adapter; le chiavi di `settings()` che scrive sostituiscono le stesse chiavi dell’adapter.
 
 ```php
 public function plugins(): ?array
@@ -147,7 +147,7 @@ Il totale vive solo nella cella. Non si modifica dalla lista, e la lingua dell�
 
 ## Azioni
 
-`DatatablesAdapter` ricava le azioni dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Crea sta nel titolo. Scheda, Modifica ed Elimina stanno nella colonna Azioni, con i nomi `show`, `edit` e `delete`.
+`DatatablesAdapter` ricava le azioni dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Sulla pagina Screen, Crea sta in `$actions` della vista `{slug}.index`. Scheda, Modifica ed Elimina stanno nella colonna Azioni, con i nomi `show`, `edit` e `delete`.
 
 `Index::rowActions(ActionGroup $actions)` riceve quel gruppo di colonna già riempito. `layout()` cambia come si disegna. `add()` accoda, `prepend()` mette in cima, `remove('delete')` toglie Elimina. Il default non tocca il gruppo. Un embed legato allo stesso indice usa lo stesso metodo. `Listing::actions(false)` nasconde l'intera colonna e non chiama `rowActions`. `StaticAdapter` non usa questo gruppo: stampa gli URL show, edit e destroy nella sua vista.
 
@@ -204,7 +204,7 @@ DELETE è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`.
 
 ### Pulsanti in intestazione
 
-Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `Action`). Stanno accanto a Crea e non lo sostituiscono. `blank(true)` mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
+Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `Action`). L'`index()` generato li mette in `$actions` insieme a Crea. Stanno accanto a Crea e non lo sostituiscono. `blank(true)` mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
 
 ```php
 protected function headerActions(): array
@@ -225,7 +225,7 @@ protected function headerActions(): array
 | nessuna azione di intestazione | — | nessun pulsante accanto al titolo |
 | almeno un'azione di riga visibile | presente | secondo le azioni header |
 
-La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è.
+La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è: l'`index()` generato li stampa da `$actions` nella vista `{slug}.index`.
 
 ### Tabella scritta a mano
 

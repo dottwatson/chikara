@@ -95,7 +95,7 @@ protected function headerActions(): array
 }
 ```
 
-Create in the header is added by the panel when the route and `canCreate` exist. You do not declare it.
+The generated `index()` adds Create to `$actions` when the route and `canCreate` exist. You do not declare Create in `headerActions()`. The `{slug}.index` view prints `$actions` in the page heading.
 
 Header URLs have no row. Do not use `__ID__` there.
 

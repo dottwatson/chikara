@@ -10,6 +10,7 @@ Each piece of information has one owner.
 | Definition | `app/Entities/{Class}/Definition.php` | attributes, relation label, `scopeRecords()`, attachments |
 | Operations | `app/Entities/{Class}/{Index,Create,Edit,Show,Delete}.php` | list shape, form, detail, delete |
 | Controller | `app/Http/Controllers/Entities/{Class}/` | HTTP authorization, view, redirect |
+| Pages | `resources/views/{slug}/index.blade.php`, `create`, `edit`, `show` | Screen page chrome: title, `$actions`, `{!! $listing !!}` / `{!! $form !!}` / `{!! $show !!}` |
 | Directory | `bootstrap/chikara-entities.php` | slug, classes, active operations |
 | Menu | `config/menu/*.php` | visible items |
 | Model | `app/Models/{Class}.php` | table, `$fillable`, casts, relations |
@@ -99,7 +100,7 @@ class ArticleEntity extends EntityScreen
     public static function listing(): ?string
     {
         // null: use Index of the definition.
-        // A class-string that implements the list engine replaces Index.
+        // A class-string that implements the list engine replaces Index on rows() and inline.
         return null;
     }
 
@@ -125,7 +126,7 @@ class ArticleEntity extends EntityScreen
 | `slug()` | URL segment and the middle part of `chikara.{slug}.{action}` |
 | `model()` | Eloquent class |
 | `definition()` | `EntityDefinition` class, or `null` when the list is only a hand-written engine |
-| `listing()` | Hand-written list engine, or `null` to use `Index` |
+| `listing()` | Hand-written list engine for `rows()` and `inlineRecord()`, or `null` to use `Index`. The generated `index()` still prints the definition listing embed |
 | `singular()` / `plural()` | Titles of detail, form, and list |
 | `permissionName($operation)` | Default ability name `{slug}_entity_{operation}` in snake case (`softDelete` → `soft_delete`) |
 | `canList` … `canSoftDelete` | Authorization per operation. See [Permissions](12-permissions.md) |
@@ -189,10 +190,10 @@ protected function entity(): string
 
 | Controller | Job |
 | --- | --- |
-| Index | `index()` and `rows()`; optional `tableAdapter()`, `headerActions()` |
-| Create | `Form::create(...)->forScreen()`, save with `persist()` |
-| Edit | `Form::update(...)->forScreen()`, `persist()`, `inline()` |
-| Show | `Form::show(...)->forScreen()` |
+| Index | `index()` builds the Screen listing embed and returns `{slug}.index`; `rows()` stays on `EntityController`; optional `tableAdapter()`, `headerActions()` |
+| Create | `Form::create(...)->forScreen()`, `$actions` from `chikara::form.actions`, `{slug}.create`; save with `persist()` |
+| Edit | `Form::update(...)->forScreen()`, `$actions`, `{slug}.edit`, `persist()`, `inline()` |
+| Show | `Form::show(...)->forScreen()`, `$actions` with the edit button, `{slug}.show` |
 | Delete | `remove()` and, when available, `archive()` |
 
 Overridable methods on the index controller:

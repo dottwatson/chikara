@@ -1,6 +1,6 @@
 # Documentation discrepancies
 
-These are the differences confirmed in the current package checkout. The existing chapters and the terminal manual are unchanged in this draft.
+These are the differences confirmed in the current package checkout. Screen pages, listing embeds, and `forScreen()` are described in the chapters below.
 
 - **A bare Composer install is not reproducible from Packagist.** [Installation](01-installation.md#add-the-package) and [Scenarios](19-scenarios.md#1-freshly-installed-panel) start with `composer require dottwatson/chikara`. A Packagist-only lookup found no package, and the local checkout exposes a development version. Register the checkout as a Composer path repository and require `dottwatson/chikara:@dev`, as shown in the [Quickstart](quickstart.md#1-install-from-the-package-checkout).
 - **The terminal manual presents app-specific requirements as part of onboarding.** [`docs/manuale.md`](../docs/manuale.md) refers to the host app’s PHP `>= 8.4.1` lock and tells readers to create permissions in Spatie. [The package manifest](../composer.json) declares PHP `^8.3` and Laravel `^13.0`, with no Spatie dependency. The host app’s lock can still require a newer PHP version. [The default permission checker](../src/Support/Access.php) uses Laravel Gate.

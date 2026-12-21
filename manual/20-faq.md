@@ -87,7 +87,7 @@ Export is UI. To close the data, remove `canList`.
 Operation gate, or an extra Allowable declaration and a user who passes.
 
 **rows 403 on a DataTables embed.**  
-The `_chikara_embed` token of that list is required.
+Outside `forScreen()`, the `_chikara_embed` token of that list is required. A Screen page sends `rows` without a token and needs `canList`.
 
 **404 on the token.**  
 Expired (24 hours) or tampered. Reload the page.

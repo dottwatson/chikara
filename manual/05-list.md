@@ -1,6 +1,6 @@
 # List
 
-The list is declared in `Index`, which extends `Chikara\EntityIndex`. The index controller builds `$listing` as `Listing::of(Definition::class)->adapter(...)->forScreen($context)`: that embed uses the Screen context, inline when the gate allows it, and `rows` without an embed token. Heading buttons are `$actions`.
+The list is declared in `Index`, which extends `Chikara\EntityIndex`. The index controller builds `$listing` as `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($context)` and returns `resources/views/{slug}/index.blade.php`. That embed uses the Screen context, inline when the gate allows it, and `rows` without an embed token. Heading buttons are `$actions`. The generated view prints `$listing` and `$actions`.
 
 ```php
 <?php
@@ -205,6 +205,8 @@ An unknown name is ignored. The Index array replaces the adapter array.
 
 A value outside the list is ignored. Write only the keys you want to change.
 
+On a Screen page the table lives in `chikara::embed.listing`. A `scroll`, `compact`, or `responsive` variable set only on `{slug}.index` does not reach that embed. `responsive` stays a view variable and is `false` when the embed does not receive it.
+
 ```php
 public function settings(): array
 {
@@ -306,7 +308,7 @@ public function rowActions(ActionGroup $actions): void
 
 `__ID__` is replaced with the row key. See [Actions](11-actions.md).
 
-Create in the header appears when the route and `canCreate` exist. Extra buttons: `headerActions()` on the index controller.
+The generated `index()` puts Create and `headerActions()` into `$actions`. The `{slug}.index` view prints those buttons in the page heading. Create appears when the route and `canCreate` exist.
 
 ## Static adapter
 
@@ -318,7 +320,9 @@ When `Index` is not enough:
 
 1. create a class that extends `DatatablesAdapter` (or another `Adapter`);
 2. point `Screen::listing()` at that class;
-3. the controller no longer reads `Index`.
+3. `rows()` and `inlineRecord()` use that engine and no longer read `Index`.
+
+The generated `index()` still prints `Listing::of(Definition)` with `tableAdapter()`. To show the hand-written engine on the page, rewrite `index()` so it renders that engine. `Adapter::page()` returns `chikara::entity.index`.
 
 Slug, permissions, and menu stay on the screen.
 

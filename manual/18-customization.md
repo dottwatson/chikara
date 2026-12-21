@@ -37,11 +37,14 @@ Typical cases:
 - layout;
 - one field type (`form/fields/{type}.blade.php`);
 - attachment item (`attachments/item.blade.php`);
-- error pages.
+- error pages;
+- Screen listing or form embed (`embed/listing.blade.php`, `embed/screen-form.blade.php`, `embed/show.blade.php`).
+
+Each entity owns its Screen pages in `resources/views/{slug}/`. Edit those files to change one list, form, or detail. `chikara:entity` does not rewrite a view that already exists.
 
 A new field type: `field('stars')` and the matching Blade.
 
-`EntityContext::formView()` may point at your own view for create/edit.
+`EntityContext::formView()` may point at your own view for create/edit. The Screen form embed includes that view through `chikara::embed.screen-form`.
 
 `EntityAttachment::itemView()` may point at your own Blade for the file card.
 
@@ -63,7 +66,7 @@ Config files, or `Chikara::menu()`. See [Menu](10-menu.md).
 
 ## Screen
 
-Override `can*`, `listing()` for a hand-written engine, `headerActions()` and `tableAdapter()` on the index controller.
+Override `can*`, `listing()` for a hand-written engine, `headerActions()` and `tableAdapter()` on the index controller. The generated `index()`, `create()`, `edit()`, and `show()` methods stay in the application controllers: change those methods or the `{slug}` views when one Screen must differ.
 
 ## Definition and operations
 
@@ -78,7 +81,7 @@ Scope, save and delete hooks, form layout, columns, filters, plugins, settings, 
 | Static on one list | `tableAdapter()` on the controller, or `listing()` |
 | Own adapter | class that extends `Adapter`, then config / `tableAdapter()` / `listing()` / `Embed\Listing::adapter()` |
 
-`Screen::listing()` replaces Index. `tableAdapter()` applies when `listing()` is `null`.
+`Screen::listing()` replaces Index for `rows()` and `inlineRecord()`. The generated `index()` still prints the definition listing embed and passes `$this->tableAdapter()`.
 
 ## Inline editor
 

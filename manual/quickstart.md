@@ -59,7 +59,7 @@ php artisan chikara:entity create
 
 Run the second command in an interactive terminal. Enter `articles` for **Table**, `Article` for **Entity name**, and `articles` for **Slug**. Answer **Yes** to **Include the list?** Select **Show**, **Create**, **Edit**, and **Delete** with Space, then press Enter. Leave **Inline edit** unchecked.
 
-Chikara generates the `Article` model with `title` fillable, the `ArticleEntity` screen, the operation classes and controllers, and the menu entry. The wizard also writes `bootstrap/chikara-entities.php`, so you do not need to add CRUD routes by hand.
+Chikara generates the `Article` model with `title` fillable, the `ArticleEntity` screen, the operation classes and controllers, the pages in `resources/views/articles/`, and the menu entry. The wizard also writes `bootstrap/chikara-entities.php`, so you do not need to add CRUD routes by hand.
 
 ## 4. Authorize one local user
 

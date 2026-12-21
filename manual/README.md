@@ -4,7 +4,7 @@ Read the [source vs. documentation audit](00-source-audit.md) for known differen
 
 ## Proposed contents
 
-The [Quickstart](quickstart.md) is the new draft. The other links point to existing chapters for reference; they have not been rewritten.
+The [Quickstart](quickstart.md) is the new draft. The other links point to the topic chapters. Those chapters describe Screen pages in `resources/views/{slug}/` and the listing and form embeds in `forScreen()` mode.
 
 1. **What Chikara is and what you need.** A Laravel admin panel for Eloquent resources; package requirements, numeric record IDs, and what the app still owns. See [Installation](01-installation.md#requirements).
 2. **Installation and initial configuration.** Composer, publishing routes and assets, migrations, guard, and first login. See [Installation](01-installation.md), [Configuration](02-configuration.md), and [Authentication](14-authentication.md).

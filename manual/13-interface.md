@@ -93,7 +93,9 @@ In the view namespace:
 
 Publish views only when you must change them: `php artisan vendor:publish --tag=chikara-views`. Files in `resources/views/vendor/chikara` take precedence.
 
-Other views you may override after publishing: `layouts/panel`, `dashboard`, `account`, `auth/*`, `entity/*`, `embed/*`, `form/fields/*`, `attachments/*`, `tables/*`, `errors/*`, `inline-editor/*`.
+Other views you may override after publishing: `layouts/panel`, `dashboard`, `account`, `auth/*`, `entity/index`, `embed/*`, `form/fields/*`, `form/actions`, `attachments/*`, `tables/*`, `errors/*`, `inline-editor/*`.
+
+Each entity owns its Screen pages in `resources/views/{slug}/`. Those files print `$listing`, `$form`, or `$show` and `$actions`.
 
 ## Assets
 
@@ -121,6 +123,8 @@ A missing or invalid manifest throws and tells you to publish `chikara-assets`.
 `Chikara\Support\Skin::compiled()` lists compiled names. `choices()` is the selector list. `stylesheets()` is the head swap map for a custom layout.
 
 ## List in the browser
+
+The Screen list page is `resources/views/{slug}/index.blade.php`. It prints the listing embed. `chikara::embed.listing` renders `<x-chikara.table>`. A hand-written engine rendered with `Adapter::page()` uses `chikara::entity.index`.
 
 Fixed DataTables behavior:
 

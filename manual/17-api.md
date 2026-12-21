@@ -71,8 +71,8 @@ Runtime lookup:
 
 ## HTTP list
 
-- `Chikara\Http\Controllers\EntityController`
-- `Chikara\Tables\Adapter`
+- `Chikara\Http\Controllers\EntityController` — `table()`, `rows()`, `inlineRecord()`, `tableAdapter()`, `headerActions()`, `listingContext()`. Application index controllers write `index()`.
+- `Chikara\Tables\Adapter` — `page()` renders `chikara::entity.index` for a hand-written engine
 - `Chikara\Tables\StaticAdapter`
 - `Chikara\DataTables\DatatablesAdapter`
 - `Chikara\DataTables\InlineEditor`
@@ -88,8 +88,8 @@ Runtime lookup:
 - `Chikara\Menu\Menu`
 - `Chikara\Menu\MenuGroup`
 - `Chikara\Menu\MenuLink`
-- `Chikara\Embed\Listing` — `adapter()`, `allowAny()`, `allowAll()`, `allowUntil()`, `isSuperadmin()`, `where()`, `columns()`
-- `Chikara\Embed\Form`
+- `Chikara\Embed\Listing` — `adapter()`, `forScreen()`, `allowAny()`, `allowAll()`, `allowUntil()`, `isSuperadmin()`, `where()`, `columns()`
+- `Chikara\Embed\Form` — `forScreen()`, `id()`, `returns()`, `record()`
 - `Chikara\Attachments\AttachmentScheme`
 - `Chikara\Attachments\SchemeRelation`
 - `Chikara\Attachments\AttachmentOutcome`

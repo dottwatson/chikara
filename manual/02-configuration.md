@@ -36,7 +36,7 @@ Turning both bars off leaves the content and a strip with theme and the user men
 
 | Key | Type | Default | Values and effect |
 | --- | --- | --- | --- |
-| `table` | class-string | `Chikara\DataTables\DatatablesAdapter::class` | List adapter when `Screen::listing()` is `null`. Must extend `Chikara\Tables\Adapter`. The index controller can replace it with `tableAdapter()`. |
+| `table` | class-string | `Chikara\DataTables\DatatablesAdapter::class` | List adapter when `Screen::listing()` is `null`. Must extend `Chikara\Tables\Adapter`. The generated `index()` and `rows()` read it through `tableAdapter()`. The index controller can replace it with `tableAdapter()`. |
 | `tables.max_length` | integer | `100` | Maximum rows per page. In the Ajax request, `length = -1` or a value above the ceiling becomes the ceiling. A non-numeric value becomes `min(10, ceiling)`. The minimum is `1`. Also applies to `StaticAdapter`. If the key is missing or invalid, the ceiling is `100`. |
 
 ### Entity directory
