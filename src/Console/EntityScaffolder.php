@@ -918,23 +918,11 @@ PHP);
     {
         \$this->authorizeOperation('list');
 
-        \$context = \$this->listingContext()->withHeader(...\$this->headerActions());
-        \$createUrl = \$context->createUrl;
-        \$context->createUrl = null;
-
         \$listing = Listing::of(Definition::class)
             ->adapter(\$this->tableAdapter())
-            ->forScreen(\$context);
+            ->forScreen(\$this->listingContext());
 
-        \$actions = '';
-
-        foreach (\$this->headerActions() as \$headerAction) {
-            \$actions .= \$headerAction->render(header: true);
-        }
-
-        if (is_string(\$createUrl) && \$createUrl !== '') {
-            \$actions .= '<a class="btn btn-primary" href="'.e(\$createUrl).'">'.e(__('chikara::chikara.create')).'</a>';
-        }
+        \$actions = \$this->indexHeading();
 
         return view('{$indexView}', [
             'title' => \$this->screen()->plural(),
@@ -950,13 +938,7 @@ PHP,
         \$this->authorizeOperation('create');
 
         \$form = Form::create(Definition::class)->forScreen();
-        \$cancelUrl = route(\$this->routeName('index'));
-
-        \$actions = view('chikara::form.actions', [
-            'formId' => \$form->id(),
-            'cancelUrl' => \$cancelUrl,
-            'saveChoices' => array_keys(\$form->returns()),
-        ])->render();
+        \$actions = \$this->createHeading(\$form);
 
         return view('{$createView}', [
             'title' => __('chikara::chikara.create').' '.\$this->screen()->singular(),
@@ -989,12 +971,12 @@ PHP,
         \$this->authorizeOperation('show');
 
         \$show = Form::show(Definition::class, \$id)->forScreen();
-        \$editUrl = \$this->permitted('edit') ? \$this->screenUrl('edit', \$id) : null;
+        \$actions = \$this->showHeading(\$id);
 
         return view('{$showView}', [
             'title' => \$this->screen()->singular(),
             'show' => \$show,
-            'actions' => \$editUrl === null ? '' : '<a class="btn btn-primary" href="'.e(\$editUrl).'">'.e(__('chikara::chikara.edit')).'</a>',
+            'actions' => \$actions,
             'backUrl' => (string) \$this->screenUrl('index'),
         ]);
     }
@@ -1024,13 +1006,7 @@ PHP,
         \$this->authorizeOperation('edit');
 
         \$form = Form::update(Definition::class, \$id)->forScreen();
-        \$cancelUrl = route(\$this->routeName('index'));
-
-        \$actions = view('chikara::form.actions', [
-            'formId' => \$form->id(),
-            'cancelUrl' => \$cancelUrl,
-            'saveChoices' => array_keys(\$form->returns()),
-        ])->render();
+        \$actions = \$this->editHeading(\$form);
 
         return view('{$editView}', [
             'title' => __('chikara::chikara.edit').' '.\$this->screen()->singular(),

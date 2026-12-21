@@ -4,7 +4,7 @@
 
 @section('content')
     <x-chikara::page-heading :title="$title">
-        @if (($actions ?? '') !== '')
+        @if ($actions->hasVisible())
             <x-slot:actions>
                 {!! $actions !!}
             </x-slot:actions>

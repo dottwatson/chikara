@@ -67,7 +67,8 @@ class EntityScaffolderTest extends TestCase
 
         $this->assertStringContainsString('widgets.index', $source);
         $this->assertStringContainsString('Listing::of(Definition::class)', $source);
-        $this->assertStringContainsString('forScreen($context)', $source);
+        $this->assertStringContainsString('forScreen($this->listingContext())', $source);
+        $this->assertStringContainsString('$this->indexHeading()', $source);
         $this->assertStringContainsString('$this->tableAdapter()', $source);
     }
 
@@ -81,6 +82,7 @@ class EntityScaffolderTest extends TestCase
         $this->assertArrayNotHasKey(resource_path('views/widgets/show.blade.php'), $views);
         $this->assertStringContainsString('$listing', $views[resource_path('views/widgets/index.blade.php')]);
         $this->assertStringContainsString('$actions', $views[resource_path('views/widgets/index.blade.php')]);
+        $this->assertStringContainsString('hasVisible()', $views[resource_path('views/widgets/index.blade.php')]);
         $this->assertStringContainsString('$form', $views[resource_path('views/widgets/create.blade.php')]);
         $this->assertStringContainsString('$actions', $views[resource_path('views/widgets/create.blade.php')]);
     }
@@ -91,7 +93,7 @@ class EntityScaffolderTest extends TestCase
 
         $this->assertStringContainsString('Form::create(Definition::class)->forScreen()', $source);
         $this->assertStringContainsString('widgets.create', $source);
-        $this->assertStringContainsString('chikara::form.actions', $source);
+        $this->assertStringContainsString('$this->createHeading($form)', $source);
     }
 
     public function test_patch_menu_inserts_into_a_one_line_empty_array(): void

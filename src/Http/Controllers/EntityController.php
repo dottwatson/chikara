@@ -3,8 +3,10 @@
 namespace Chikara\Http\Controllers;
 
 use Chikara\Actions\Action;
+use Chikara\Actions\ActionGroup;
 use Chikara\Embed\Allow;
 use Chikara\Embed\Constraint;
+use Chikara\Embed\Form;
 use Chikara\Embed\Sign;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screen;
@@ -30,8 +32,9 @@ use UnexpectedValueException;
  * listingContext() includes a URL only when that operation is allowed and the route exists, so the
  * button is absent without the permission. The in-list pencil requires inline and the inline route.
  * Destroy points at soft-delete when that is allowed and the model uses SoftDeletes, otherwise at
- * delete. Create, edit, show, and delete pages are not here: the application controllers call
- * authorizeOperation() and use the definition context.
+ * delete. indexHeading(), showHeading(), createHeading(), and editHeading() return the page-heading
+ * ActionGroup already filled for that operation. Create, edit, show, and delete pages are not here:
+ * the application controllers call authorizeOperation() and use the definition context.
  */
 abstract class EntityController
 {
@@ -338,11 +341,94 @@ abstract class EntityController
     /**
      * Header actions added to the list page. The default is none.
      *
-     * @return list<Action> Actions passed to the listing context. Empty by default.
+     * @return list<Action> Extra heading actions. indexHeading() puts them in the page group. Empty by default.
      */
     protected function headerActions(): array
     {
         return [];
+    }
+
+    /**
+     * Build the list page heading actions.
+     *
+     * The group starts with headerActions(). Create is added when create is allowed and the route exists.
+     *
+     * @return ActionGroup The heading group. The caller may add or remove actions before the view renders it.
+     */
+    protected function indexHeading(): ActionGroup
+    {
+        $actions = (new ActionGroup)->add(...$this->headerActions());
+        $createUrl = $this->allows('create') ? $this->screenUrl('create') : null;
+
+        if (is_string($createUrl) && $createUrl !== '') {
+            $actions->add(Action::create($createUrl));
+        }
+
+        return $actions;
+    }
+
+    /**
+     * Build the detail page heading actions.
+     *
+     * @param  string  $id  Record id placed in the edit URL.
+     * @return ActionGroup The heading group. Edit is present when edit is allowed and the route exists.
+     */
+    protected function showHeading(string $id): ActionGroup
+    {
+        $actions = new ActionGroup;
+        $editUrl = $this->allows('edit') ? $this->screenUrl('edit', $id) : null;
+
+        if (is_string($editUrl) && $editUrl !== '') {
+            $actions->add(Action::edit($editUrl));
+        }
+
+        return $actions;
+    }
+
+    /**
+     * Build the create page heading actions.
+     *
+     * @param  Form  $form  Screen form whose id and after-save choices the save action uses.
+     * @return ActionGroup Cancel, when the index route exists, and save.
+     */
+    protected function createHeading(Form $form): ActionGroup
+    {
+        return $this->formHeading($form);
+    }
+
+    /**
+     * Build the edit page heading actions.
+     *
+     * @param  Form  $form  Screen form whose id and after-save choices the save action uses.
+     * @return ActionGroup Cancel, when the index route exists, and save.
+     */
+    protected function editHeading(Form $form): ActionGroup
+    {
+        return $this->formHeading($form);
+    }
+
+    /**
+     * Build the heading actions shared by the create and edit pages.
+     *
+     * @param  Form  $form  Screen form whose id and after-save choices the save action uses.
+     * @return ActionGroup Cancel, when the index route exists, and save.
+     */
+    private function formHeading(Form $form): ActionGroup
+    {
+        $actions = new ActionGroup;
+        $cancelUrl = $this->screenUrl('index');
+
+        if (is_string($cancelUrl) && $cancelUrl !== '') {
+            $actions->add(Action::cancel($cancelUrl));
+        }
+
+        $choices = array_keys($form->returns());
+
+        if ($choices !== []) {
+            $actions->add(Action::save($form->id(), $choices));
+        }
+
+        return $actions;
     }
 
     /**
