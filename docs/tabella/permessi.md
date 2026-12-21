@@ -11,7 +11,7 @@ Ogni livello si dichiara per conto suo. Un permesso `notes_entity_list` sulla Sc
 | Chi vede una voce di menu entity | `->list()` / `->create()` su `MenuGroup` | Elenco e Aggiungi da `canList` / `canCreate`. |
 | Chi vede una voce custom | `MenuItem::can($ability)` su link non entity | Ability a stringa via `Allowable::allowAny()`. |
 
-I nomi `{slug}_entity_*` e le ability di colonna sono dell’applicazione (tipicamente registrate in Gate, spesso con Spatie). `php artisan chikara:permissions` elenca i nomi operazione dedotti dal direttorio (`bootstrap/chikara-entities.php`); il pacchetto non crea righe nel database.
+I nomi `{slug}_entity_*` e le ability di colonna sono dell’applicazione (tipicamente registrate in Gate, spesso con Spatie). `php artisan chikara:permissions` elenca in tabella i nomi operazione dedotti dal direttorio (`bootstrap/chikara-entities.php`), ciascuno accanto allo slug dell’entity; non crea righe nel database.
 
 ## Access (pannello)
 

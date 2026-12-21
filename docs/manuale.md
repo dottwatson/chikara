@@ -124,7 +124,7 @@ php artisan migrate
 
 In questo magazzino il modello `User` usa `Spatie\Permission\Traits\HasRoles`; il `HasRoleChecker` predefinito basta: non serve un adapter Spatie nell’app. Senza Spatie (o senza `hasRole()` sul modello) i controlli ruolo del pannello negano; `Illuminate\Foundation\Auth\User` espone comunque `can()` tramite `Authorizable`, quindi Gate e `can*` entity funzionano se il progetto registra le ability.
 
-`php artisan chikara:permissions` elenca i nomi dedotti dal direttorio (`bootstrap/chikara-entities.php`); il pacchetto non parla con Spatie. Assegnare quei nomi ai ruoli resta dell’applicazione.
+`php artisan chikara:permissions` elenca in tabella i nomi dedotti dal direttorio (`bootstrap/chikara-entities.php`), ciascuno accanto allo slug dell’entity; non crea righe né parla con Spatie. Assegnare i nomi resta dell’applicazione.
 
 ### Schermata iniziale
 
@@ -944,7 +944,7 @@ Ricostruisce `bootstrap/chikara-entities.php`. Scorre le classi `Screen` che `Sc
 
 ## Comando `chikara:permissions`
 
-Stampa l’elenco ordinato dei nomi `{slug}_entity_{operazione}` per ogni voce del direttorio. Lista, crea, modifica, modifica in lista, cancella e soft delete della voce diventano i nomi; `create` include anche `store`, `update` include anche `edit`, `inline` è `{slug}_entity_inline`. Non crea né assegna permessi Spatie.
+Stampa una tabella con lo slug dell’entity e il nome `{slug}_entity_{operazione}` per ogni voce del direttorio, ordinata per entity e poi per nome. Lista, crea, modifica, modifica in lista, cancella e soft delete della voce diventano i nomi; `create` include anche `store`, `update` include anche `edit`, `inline` è `{slug}_entity_inline`. Non crea né assegna permessi Spatie.
 
 ## Comando `chikara:doctor`
 

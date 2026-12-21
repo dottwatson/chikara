@@ -4,11 +4,10 @@ namespace Chikara\Tests;
 
 use Chikara\Entities\EntitiesDescriptor;
 use Chikara\Http\Entities\Screen;
-use Illuminate\Support\Facades\Artisan;
 
 class PermissionsCommandTest extends TestCase
 {
-    public function test_it_lists_one_name_for_each_declared_operation(): void
+    public function test_it_tables_each_permission_with_the_entity_it_belongs_to(): void
     {
         $this->app->make(EntitiesDescriptor::class)->write([
             'alpha' => [
@@ -29,16 +28,20 @@ class PermissionsCommandTest extends TestCase
             ],
         ]);
 
-        Artisan::call('chikara:permissions');
-        $output = Artisan::output();
-
-        $this->assertSame(1, substr_count($output, 'alpha_entity_list'));
-        $this->assertStringContainsString('alpha_entity_create', $output);
-        $this->assertStringContainsString('alpha_entity_store', $output);
-        $this->assertStringContainsString('alpha_entity_inline', $output);
-        $this->assertStringContainsString('beta_entity_show', $output);
-        $this->assertStringNotContainsString('alpha_entity_edit', $output);
-        $this->assertStringNotContainsString('beta_entity_list', $output);
+        $this->artisan('chikara:permissions')
+            ->expectsTable(
+                ['Entity', 'Permission'],
+                [
+                    ['alpha', 'alpha_entity_create'],
+                    ['alpha', 'alpha_entity_inline'],
+                    ['alpha', 'alpha_entity_list'],
+                    ['alpha', 'alpha_entity_store'],
+                    ['beta', 'beta_entity_show'],
+                ],
+            )
+            ->doesntExpectOutputToContain('alpha_entity_edit')
+            ->doesntExpectOutputToContain('beta_entity_list')
+            ->assertSuccessful();
     }
 }
 
