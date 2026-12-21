@@ -45,7 +45,7 @@ public function scheme(): array
 | `layout()` | `null` | Choose which attachment boards appear, and in which order |
 | `boards($model)` | boards from the layout, or every slot when `layout()` is `null` | Custom board list |
 
-The Screen show controller builds `$show` with `Form::show(Definition::class, $id)->forScreen()`, puts the edit button in `$actions`, and returns `resources/views/{slug}/show.blade.php`. That view prints `$show`, `$actions`, and the back link. The embed prints label and value, then the attachment boards. Field layout (`FormLayout` rows, tabs, sections) is not used for the values.
+The Screen show controller builds `$show` with `Form::show(Definition::class, $id)->forScreen()`, assigns `$actions = $this->showHeading($id)`, and returns `resources/views/{slug}/show.blade.php`. That group already contains Edit when the route and `canEdit` exist. The view prints `$show`, `{!! $actions !!}`, and the back link. The embed prints label and value, then the attachment boards. Field layout (`FormLayout` rows, tabs, sections) is not used for the values.
 
 `fields()` keeps only attributes with `onForm`. An `id` with `form(false)` does not appear unless you override `fields()`.
 

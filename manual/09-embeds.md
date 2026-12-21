@@ -4,7 +4,7 @@ An embed prints a list or a form: Screen page body, custom view, controller, or 
 
 `Listing` and `Form` implement `Htmlable`: in Blade print them with `{{ $listing }}` or `{!! $form !!}` / `{{ $form }}`.
 
-Use an embed when the list or the form must sit inside another page (a category detail, a modal, a dashboard widget). The Screen pages print the same embeds in `forScreen()` mode: the index uses `Listing::of(...)->adapter(...)->forScreen($context)`, create and edit use `Form::create(...)->forScreen()` and `Form::update(...)->forScreen()`, and show uses `Form::show(...)->forScreen()`. Screen mode keeps inline on the list, sends `rows` without a token, leaves Create and Save on the page `$actions`, and puts no `_chikara_embed` mark on the form.
+Use an embed when the list or the form must sit inside another page (a category detail, a modal, a dashboard widget). The Screen pages print the same embeds in `forScreen()` mode: the index uses `Listing::of(...)->adapter(...)->forScreen($this->listingContext())`, create and edit use `Form::create(...)->forScreen()` and `Form::update(...)->forScreen()`, and show uses `Form::show(...)->forScreen()`. Screen mode keeps inline on the list, sends `rows` without a token, leaves Create and Save on the page `$actions` group, and puts no `_chikara_embed` mark on the form.
 
 ## Create the embed class
 

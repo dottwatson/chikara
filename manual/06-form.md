@@ -49,7 +49,7 @@ class Create extends EntityCreate
 }
 ```
 
-`Edit` has the same shape. The Screen create and edit controllers build the page form with `Form::create(Definition::class)->forScreen()` or `Form::update(Definition::class, $id)->forScreen()`, put the save buttons from `chikara::form.actions` in `$actions`, and return `resources/views/{slug}/create.blade.php` or `edit.blade.php`. Those views print `$form` and `$actions`. The embed renders `chikara::embed.screen-form`, which includes the form component. Heading save buttons use `id()` of the form. The form component also prints save and cancel under the fields. `buildForm($id)` still loads the record for embeds and for `persist()`.
+`Edit` has the same shape. The Screen create and edit controllers build the page form with `Form::create(Definition::class)->forScreen()` or `Form::update(Definition::class, $id)->forScreen()`, assign `$actions = $this->createHeading($form)` or `$this->editHeading($form)`, and return `resources/views/{slug}/create.blade.php` or `edit.blade.php`. Those views print `$form` and `{!! $actions !!}`. The group already contains Cancel and Save. Save uses `id()` of the form. The embed renders `chikara::embed.screen-form`, which includes the form component. The form component also prints save and cancel under the fields. `buildForm($id)` still loads the record for embeds and for `persist()`.
 
 ## Field types
 

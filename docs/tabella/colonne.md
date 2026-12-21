@@ -1,6 +1,6 @@
 # Colonne
 
-Con `listing()` a `null` la pagina Screen costruisce `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($context)` e `rows()` / `inlineRecord()` aprono lo stesso adapter con `forIndex()` su `Definition::getIndexDefinition()`. Il default di `tableAdapter()` è `config('chikara.table')`, di solito `DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno nell'`Index`, non nel controller. `StaticAdapter` usa le stesse colonne e non aggiunge nulla. `listing()` valorizza un motore per `rows()` e `inlineRecord()` di una tabella scritta a mano. L'`index()` generato continua a stampare l'embed lista della definizione. `tableAdapter()` sul controller indice sostituisce la config per quell'entità.
+Con `listing()` a `null` la pagina Screen costruisce `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($this->listingContext())` e `rows()` / `inlineRecord()` aprono lo stesso adapter con `forIndex()` su `Definition::getIndexDefinition()`. Il default di `tableAdapter()` è `config('chikara.table')`, di solito `DatatablesAdapter`: colonne, filtri, export e modifica in cella stanno nell'`Index`, non nel controller. `StaticAdapter` usa le stesse colonne e non aggiunge nulla. `listing()` valorizza un motore per `rows()` e `inlineRecord()` di una tabella scritta a mano. L'`index()` generato continua a stampare l'embed lista della definizione. `tableAdapter()` sul controller indice sostituisce la config per quell'entità.
 
 | Modo | Cosa si implementa |
 | --- | --- |
@@ -189,6 +189,7 @@ Il costruttore non prende argomenti. Ogni campo si legge senza argomenti e si sc
 | `method()` | parte da `GET` | `method('DELETE')`. Solo `GET` o `DELETE`. |
 | `ability()` | parte da `null` | `ability('create-record')`. `null` mostra l'azione a tutti. Stringa vuota solleva `InvalidArgumentException`. `ability()` senza argomenti non la azzera. |
 | `blank()` | parte da `false` | `blank(true)` apre una nuova scheda. |
+| `outline()` | parte da `false` | `outline(true)` disegna il bottone di testata come `btn-outline-secondary`. |
 | `name()` | parte da `null` | `name('print')`. È la chiave di `remove()`. `null` lascia l'azione senza nome: si toglie solo con l'oggetto di `actions()`. Stringa vuota solleva `InvalidArgumentException`. |
 
 Factory predefinite (etichette da `chikara::chikara`):
@@ -199,12 +200,14 @@ Factory predefinite (etichette da `chikara::chikara`):
 | `show($url, $ability)` | `show` | `eye` | GET | `__ID__` sostituito con la chiave riga |
 | `edit($url, $ability)` | `edit` | `pencil` | GET | `__ID__` |
 | `delete($url, $ability)` | `delete` | `trash` | DELETE | `__ID__` |
+| `cancel($url, $ability)` | `cancel` | nessuna | GET | nessuno. In testata usa lo stile outline |
+| `save($formId, $choices)` | `save` | nessuna | submit | nessuno. Il bottone punta al form |
 
 DELETE è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. GET è un link `<a>`. Il confirm in lista usa `data-chikara-confirm` sulla tabella.
 
 ### Pulsanti in intestazione
 
-Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `Action`). L'`index()` generato li mette in `$actions` insieme a Crea. Stanno accanto a Crea e non lo sostituiscono. `blank(true)` mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
+Un controller aggiunge pulsanti accanto al titolo sovrascrivendo `headerActions()` (ritorna una lista di `Action`). `indexHeading()` li mette nel gruppo insieme a Crea. Stanno accanto a Crea e non lo sostituiscono. L'`index()` generato assegna quel gruppo a `$actions`. `blank(true)` mette `target="_blank"` e `rel="noopener noreferrer"` sul link.
 
 ```php
 protected function headerActions(): array
@@ -225,7 +228,7 @@ protected function headerActions(): array
 | nessuna azione di intestazione | — | nessun pulsante accanto al titolo |
 | almeno un'azione di riga visibile | presente | secondo le azioni header |
 
-La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è: l'`index()` generato li stampa da `$actions` nella vista `{slug}.index`.
+La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è: `indexHeading()` li raccoglie, e la vista `{slug}.index` stampa `$actions`.
 
 ### Tabella scritta a mano
 

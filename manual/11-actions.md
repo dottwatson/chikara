@@ -14,9 +14,10 @@ Setters without arguments **read**. With an argument they set and return the act
 | `method($method)` | `GET` or `DELETE` | Any other method: error |
 | `ability($name)` | string or `null` | Ability required to show the action. Empty string: error. `null`: no extra check |
 | `blank($on)` | bool | `true`: opens in a new tab |
+| `outline($on)` | bool | `true`: heading button uses `btn-outline-secondary` |
 | `name($name)` | string or `null` | Name for `remove()` and for recognizing default actions (`show`, `edit`, `delete`) |
 
-An action needs a label or an icon. Both empty: `render()` throws.
+An action needs a label or an icon. Both empty: `render()` throws. `outline(true)` draws a heading button as `btn-outline-secondary`. `ActionGroup` is `Htmlable`: `{!! $actions !!}` prints heading buttons.
 
 Factories:
 
@@ -26,6 +27,8 @@ Factories:
 | `Action::show($url, $ability = null)` | Detail |
 | `Action::edit($url, $ability = null)` | Edit |
 | `Action::delete($url, $ability = null)` | Delete, method `DELETE` |
+| `Action::cancel($url, $ability = null)` | Cancel link, secondary outline in the heading |
+| `Action::save($formId, $choices)` | Save submit bound to the form. `$choices` are `index`, `stay`, `create` |
 
 ```php
 use Chikara\Actions\Action;
@@ -95,7 +98,7 @@ protected function headerActions(): array
 }
 ```
 
-The generated `index()` adds Create to `$actions` when the route and `canCreate` exist. You do not declare Create in `headerActions()`. The `{slug}.index` view prints `$actions` in the page heading.
+The generated `index()` assigns `$actions = $this->indexHeading()`. That group already contains `headerActions()` and Create when the route and `canCreate` exist. You do not declare Create in `headerActions()`. After that line the controller may `$actions->add(...)` or `$actions->remove('create')`. The `{slug}.index` view prints `{!! $actions !!}` in the page heading. `showHeading($id)`, `createHeading($form)`, and `editHeading($form)` fill the same kind of group for the other Screen pages.
 
 Header URLs have no row. Do not use `__ID__` there.
 

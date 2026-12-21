@@ -71,7 +71,7 @@ Runtime lookup:
 
 ## HTTP list
 
-- `Chikara\Http\Controllers\EntityController` — `table()`, `rows()`, `inlineRecord()`, `tableAdapter()`, `headerActions()`, `listingContext()`. Application index controllers write `index()`.
+- `Chikara\Http\Controllers\EntityController` — `table()`, `rows()`, `inlineRecord()`, `tableAdapter()`, `headerActions()`, `listingContext()`, `indexHeading()`, `showHeading()`, `createHeading()`, `editHeading()`. Application index controllers write `index()`.
 - `Chikara\Tables\Adapter` — `page()` renders `chikara::entity.index` for a hand-written engine
 - `Chikara\Tables\StaticAdapter`
 - `Chikara\DataTables\DatatablesAdapter`

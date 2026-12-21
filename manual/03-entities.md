@@ -69,7 +69,7 @@ php artisan chikara:entity remove articles
 | Show | `app/Entities/{Class}/Show.php`, `{Class}ShowController`, and `resources/views/{slug}/show.blade.php` |
 | Delete | `app/Entities/{Class}/Delete.php` and `{Class}DeleteController` |
 
-The index controller writes `index()`, builds `$listing` with `Listing::of(...)->adapter($this->tableAdapter())->forScreen($context)` and `$actions` with the create button, and returns the slug view. Create and edit build `$form` with `Form::create(...)->forScreen()` or `Form::update(...)->forScreen()`, and `$actions` with the save buttons. Show builds `$show` with `Form::show(...)->forScreen()`. Those Blade files print those variables: edit them to change one entity. `chikara:entity` does not rewrite a view that already exists. `remove` deletes the four operation views and leaves other files in that folder.
+The index controller writes `index()`, builds `$listing` with `Listing::of(...)->adapter($this->tableAdapter())->forScreen($this->listingContext())` and `$actions` with `indexHeading()`, and returns the slug view. Create and edit build `$form` with `Form::create(...)->forScreen()` or `Form::update(...)->forScreen()`, and `$actions` with `createHeading($form)` or `editHeading($form)`. Show builds `$show` with `Form::show(...)->forScreen()` and `$actions` with `showHeading($id)`. Those Blade files print those variables: edit them to change one entity. After the heading call, the controller may add or remove actions on the group. `chikara:entity` does not rewrite a view that already exists. `remove` deletes the four operation views and leaves other files in that folder.
 
 Operation classes live in the **same namespace** as the definition. `Definition` resolves `Index`, `Create`, `Edit`, `Show`, and `Delete` by name.
 
@@ -190,10 +190,10 @@ protected function entity(): string
 
 | Controller | Job |
 | --- | --- |
-| Index | `index()` builds the Screen listing embed and returns `{slug}.index`; `rows()` stays on `EntityController`; optional `tableAdapter()`, `headerActions()` |
-| Create | `Form::create(...)->forScreen()`, `$actions` from `chikara::form.actions`, `{slug}.create`; save with `persist()` |
-| Edit | `Form::update(...)->forScreen()`, `$actions`, `{slug}.edit`, `persist()`, `inline()` |
-| Show | `Form::show(...)->forScreen()`, `$actions` with the edit button, `{slug}.show` |
+| Index | `index()` builds the Screen listing embed, `$actions = $this->indexHeading()`, and returns `{slug}.index`; `rows()` stays on `EntityController`; optional `tableAdapter()`, `headerActions()` |
+| Create | `Form::create(...)->forScreen()`, `$actions = $this->createHeading($form)`, `{slug}.create`; save with `persist()` |
+| Edit | `Form::update(...)->forScreen()`, `$actions = $this->editHeading($form)`, `{slug}.edit`, `persist()`, `inline()` |
+| Show | `Form::show(...)->forScreen()`, `$actions = $this->showHeading($id)`, `{slug}.show` |
 | Delete | `remove()` and, when available, `archive()` |
 
 Overridable methods on the index controller:

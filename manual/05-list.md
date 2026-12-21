@@ -1,6 +1,6 @@
 # List
 
-The list is declared in `Index`, which extends `Chikara\EntityIndex`. The index controller builds `$listing` as `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($context)` and returns `resources/views/{slug}/index.blade.php`. That embed uses the Screen context, inline when the gate allows it, and `rows` without an embed token. Heading buttons are `$actions`. The generated view prints `$listing` and `$actions`.
+The list is declared in `Index`, which extends `Chikara\EntityIndex`. The index controller builds `$listing` as `Listing::of(Definition::class)->adapter($this->tableAdapter())->forScreen($this->listingContext())`, assigns `$actions = $this->indexHeading()`, and returns `resources/views/{slug}/index.blade.php`. That embed uses the Screen context, inline when the gate allows it, and `rows` without an embed token. Heading buttons are the `$actions` group. The generated view prints `$listing` and `{!! $actions !!}`.
 
 ```php
 <?php
@@ -308,7 +308,7 @@ public function rowActions(ActionGroup $actions): void
 
 `__ID__` is replaced with the row key. See [Actions](11-actions.md).
 
-The generated `index()` puts Create and `headerActions()` into `$actions`. The `{slug}.index` view prints those buttons in the page heading. Create appears when the route and `canCreate` exist.
+The generated `index()` assigns `$actions = $this->indexHeading()`. That `ActionGroup` already contains `headerActions()` and Create when the route and `canCreate` exist. The `{slug}.index` view prints `{!! $actions !!}` in the page heading.
 
 ## Static adapter
 
