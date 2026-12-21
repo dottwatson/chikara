@@ -2,6 +2,7 @@
 
 namespace Chikara\Actions;
 
+use Illuminate\Contracts\Support\Htmlable;
 use InvalidArgumentException;
 
 /**
@@ -15,9 +16,10 @@ use InvalidArgumentException;
  * group that has nothing left to show. The layout decides the container: Gap separates the
  * buttons, Group joins them into one bar, and Dropdown puts them in the menu of one button. Gap
  * is the starting layout. An empty visible list renders as an empty string. A dropdown with no
- * label is rejected when it still has something to show.
+ * label is rejected when it still has something to show. toHtml() draws the group as page-heading
+ * buttons.
  */
-class ActionGroup
+class ActionGroup implements Htmlable
 {
     private ActionLayout $layout = ActionLayout::Gap;
 
@@ -177,6 +179,26 @@ class ActionGroup
     public function hasVisible(): bool
     {
         return $this->visible($this->items) !== [];
+    }
+
+    /**
+     * Render the group as page-heading buttons.
+     *
+     * @return string The same HTML as render(header: true).
+     */
+    public function toHtml(): string
+    {
+        return $this->render(header: true);
+    }
+
+    /**
+     * Render the group by calling toHtml().
+     *
+     * @return string Rendered HTML. Throws the same exceptions as render().
+     */
+    public function __toString(): string
+    {
+        return $this->toHtml();
     }
 
     /**

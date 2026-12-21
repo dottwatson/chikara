@@ -5,6 +5,7 @@
     'method' => 'GET',
     'header' => false,
     'menu' => false,
+    'outline' => false,
     'target' => null,
 ])
 
@@ -14,7 +15,7 @@
     $class = $menu
         ? ($method === 'DELETE' ? 'dropdown-item text-danger' : 'dropdown-item')
         : ($header
-            ? 'btn btn-primary'
+            ? ($outline ? 'btn btn-outline-secondary' : 'btn btn-primary')
             : ($method === 'DELETE' ? 'btn btn-sm btn-outline-danger' : 'btn btn-sm btn-outline-secondary'));
 @endphp
 

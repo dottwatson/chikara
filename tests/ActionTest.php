@@ -138,6 +138,54 @@ class ActionTest extends TestCase
         $this->assertSame('DELETE', $delete->method());
     }
 
+    public function test_cancel_and_save_presets_set_their_heading_roles(): void
+    {
+        $cancel = Action::cancel('/list');
+        $save = Action::save('chikara-form-1', ['index', 'stay']);
+
+        $this->assertSame('cancel', $cancel->name());
+        $this->assertSame('Cancel', $cancel->label());
+        $this->assertTrue($cancel->outline());
+        $this->assertSame('/list', $cancel->url());
+        $this->assertSame('save', $save->name());
+        $this->assertSame('Save', $save->label());
+    }
+
+    public function test_cancel_renders_a_secondary_header_link(): void
+    {
+        $html = Action::cancel('/list')->render(header: true);
+
+        $this->assertStringContainsString('btn-outline-secondary', $html);
+        $this->assertStringContainsString('href="/list"', $html);
+        $this->assertStringContainsString('Cancel', $html);
+    }
+
+    public function test_save_renders_a_submit_bound_to_the_form(): void
+    {
+        $html = Action::save('chikara-form-1', ['index', 'stay'])->render(header: true);
+
+        $this->assertStringContainsString('data-chikara-save', $html);
+        $this->assertStringContainsString('form="chikara-form-1"', $html);
+        $this->assertStringContainsString('name="after"', $html);
+        $this->assertStringContainsString('Save and back', $html);
+    }
+
+    public function test_save_without_a_form_id_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('L\'id del form è vuoto.');
+
+        Action::save('', ['index']);
+    }
+
+    public function test_save_without_known_choices_is_rejected(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Le scelte di salvataggio sono vuote.');
+
+        Action::save('chikara-form-1', ['later']);
+    }
+
     public function test_an_empty_name_is_rejected(): void
     {
         $this->expectException(InvalidArgumentException::class);

@@ -80,6 +80,19 @@ class ActionGroupTest extends TestCase
         $this->assertSame([], $group->actions());
     }
 
+    public function test_to_html_renders_header_buttons(): void
+    {
+        $group = (new ActionGroup)->add(
+            (new Action)->label('Nuovo')->icon('plus')->url('/new'),
+        );
+
+        $html = $group->toHtml();
+
+        $this->assertSame($group->render(header: true), $html);
+        $this->assertStringContainsString('btn-primary', $html);
+        $this->assertStringContainsString('href="/new"', $html);
+    }
+
     public function test_a_repeated_name_is_rejected(): void
     {
         $group = (new ActionGroup)->add(

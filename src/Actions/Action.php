@@ -10,13 +10,14 @@ use InvalidArgumentException;
  *
  * The constructor stores nothing. Each attribute is read by calling its method with no arguments
  * and written by calling it with a value; a write returns this action. The label and the icon may
- * each be empty. Render requires at least one of them, and it requires a URL. The icon, when set,
- * is a Tabler name. The HTTP method is only GET or DELETE, and
+ * each be empty. Render of a link or a delete button requires at least one of them, and it requires
+ * a URL. The icon, when set, is a Tabler name. The HTTP method is only GET or DELETE, and
  * it starts as GET. $ability is a named ability: null shows the action to anyone who can see its
- * container, and an empty string is rejected. blank(true) makes the link open a new tab. A URL may
- * contain the token __ID__, replaced with the row id when the action is rendered for a row.
- * name() is an optional key. The create, show, edit, and delete factories set create, show, edit,
- * and delete. An empty name is rejected.
+ * container, and an empty string is rejected. blank(true) makes the link open a new tab. outline(true)
+ * draws a header button as btn-outline-secondary. A URL may contain the token __ID__, replaced with
+ * the row id when the action is rendered for a row. name() is an optional key. The create, show, edit,
+ * delete, cancel, and save factories set those names. Save is a submit control bound to a form id and
+ * has no URL. An empty name is rejected.
  */
 final class Action
 {
@@ -33,6 +34,15 @@ final class Action
     private ?string $ability = null;
 
     private bool $blank = false;
+
+    private bool $outline = false;
+
+    private bool $save = false;
+
+    private string $formId = '';
+
+    /** @var list<string> */
+    private array $saveChoices = [];
 
     private ?string $name = null;
 
@@ -153,6 +163,23 @@ final class Action
     }
 
     /**
+     * Read or write whether a header button uses the secondary outline style.
+     *
+     * @param  bool  $outline  True draws btn-outline-secondary in the page heading. Omit the argument to read the stored flag, which starts as false.
+     * @return bool|static The stored flag when called with no arguments, or this action after a write.
+     */
+    public function outline(bool $outline = false): bool|static
+    {
+        if (func_num_args() === 0) {
+            return $this->outline;
+        }
+
+        $this->outline = $outline;
+
+        return $this;
+    }
+
+    /**
      * Read or write the key that identifies this action in a group.
      *
      * @param  string|null  $name  Key used by ActionGroup::remove(). Null clears it. An empty string is rejected. Omit the argument to read the stored key, which starts as null.
@@ -243,6 +270,58 @@ final class Action
     }
 
     /**
+     * Build the standard cancel action.
+     *
+     * @param  string  $url  Destination of the cancel link.
+     * @param  string|null  $ability  Named ability. Null means no extra ability.
+     * @return self A GET action labelled with the cancel translation and the secondary outline style.
+     */
+    public static function cancel(string $url, ?string $ability = null): self
+    {
+        return (new self)
+            ->name('cancel')
+            ->label(__('chikara::chikara.cancel'))
+            ->url($url)
+            ->outline(true)
+            ->ability($ability);
+    }
+
+    /**
+     * Build the standard save action.
+     *
+     * @param  string  $formId  HTML id of the form the submit button targets. Empty is rejected.
+     * @param  list<string>  $choices  After-save destinations among index, stay, and create. Unknown values are dropped. An empty result is rejected.
+     * @return self A submit action named save, bound to that form.
+     */
+    public static function save(string $formId, array $choices): self
+    {
+        if ($formId === '') {
+            throw new InvalidArgumentException('L\'id del form è vuoto.');
+        }
+
+        $kept = [];
+
+        foreach ($choices as $choice) {
+            if (in_array($choice, ['index', 'stay', 'create'], true) && ! in_array($choice, $kept, true)) {
+                $kept[] = $choice;
+            }
+        }
+
+        if ($kept === []) {
+            throw new InvalidArgumentException('Le scelte di salvataggio sono vuote.');
+        }
+
+        $action = new self;
+        $action->name('save');
+        $action->label(__('chikara::chikara.save'));
+        $action->save = true;
+        $action->formId = $formId;
+        $action->saveChoices = $kept;
+
+        return $action;
+    }
+
+    /**
      * Normalize a Tabler icon name.
      *
      * @param  string  $name  Raw icon name. Leading "ti" tokens are removed and the rest is lowercased.
@@ -276,10 +355,17 @@ final class Action
      * @param  string|null  $id  Row id substituted for "__ID__" in the URL. Null leaves the URL unchanged. Defaults to null.
      * @param  bool  $header  True when the action sits in the list header. Defaults to false.
      * @param  bool  $menu  True when the action is a dropdown entry instead of a button. Defaults to false.
-     * @return string The rendered chikara::components.action view.
+     * @return string The rendered action view. Save returns chikara::form.save.
      */
     public function render(?string $id = null, bool $header = false, bool $menu = false): string
     {
+        if ($this->save) {
+            return view('chikara::form.save', [
+                'formId' => $this->formId,
+                'saveChoices' => $this->saveChoices,
+            ])->render();
+        }
+
         if ($this->label === '' && $this->icon === '') {
             throw new InvalidArgumentException('L\'azione non ha etichetta né icona.');
         }
@@ -295,6 +381,7 @@ final class Action
             'method' => $this->method,
             'header' => $header,
             'menu' => $menu,
+            'outline' => $this->outline,
             'target' => $this->blank ? '_blank' : null,
         ])->render();
     }
