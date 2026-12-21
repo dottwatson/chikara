@@ -123,7 +123,7 @@ When columns and query do not go through Index:
 
 1. Adapter that extends `DatatablesAdapter`.
 2. `Screen::listing()` points at that class. `rows()` and `inlineRecord()` use that engine.
-3. Rewrite the index controller `index()` so the page renders that engine. The generated `index()` still prints the definition listing embed.
+3. Rewrite `index()` so it authorizes `list`, assigns `$listing = $this->engine()->page($this->listingContext())` and `$actions = $this->indexHeading()`, and returns `{slug}.index`. The generated `index()` still prints the definition listing embed. `Adapter::page()` returns `chikara::embed.listing`.
 4. Permissions and slug stay on the Screen.
 
 ## 13. Panel on a dedicated guard

@@ -322,7 +322,7 @@ When `Index` is not enough:
 2. point `Screen::listing()` at that class;
 3. `rows()` and `inlineRecord()` use that engine and no longer read `Index`.
 
-The generated `index()` still prints `Listing::of(Definition)` with `tableAdapter()`. To show the hand-written engine on the page, rewrite `index()` so it renders that engine. `Adapter::page()` returns `chikara::entity.index`.
+The generated `index()` still prints `Listing::of(Definition)` with `tableAdapter()`. To show the hand-written engine on the page, rewrite `index()` so it authorizes `list`, assigns `$listing = $this->engine()->page($this->listingContext())` and `$actions = $this->indexHeading()`, and returns `{slug}.index`. `Adapter::page()` returns `chikara::embed.listing`.
 
 Slug, permissions, and menu stay on the screen.
 

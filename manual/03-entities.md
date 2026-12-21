@@ -126,7 +126,7 @@ class ArticleEntity extends EntityScreen
 | `slug()` | URL segment and the middle part of `chikara.{slug}.{action}` |
 | `model()` | Eloquent class |
 | `definition()` | `EntityDefinition` class, or `null` when the list is only a hand-written engine |
-| `listing()` | Hand-written list engine for `rows()` and `inlineRecord()`, or `null` to use `Index`. The generated `index()` still prints the definition listing embed |
+| `listing()` | Hand-written list engine for `rows()` and `inlineRecord()`, or `null` to use `Index`. The generated `index()` still prints the definition listing embed. To show that engine on the page, rewrite `index()` to assign `$listing = $this->engine()->page($this->listingContext())` |
 | `singular()` / `plural()` | Titles of detail, form, and list |
 | `permissionName($operation)` | Default ability name `{slug}_entity_{operation}` in snake case (`softDelete` → `soft_delete`) |
 | `canList` … `canSoftDelete` | Authorization per operation. See [Permissions](12-permissions.md) |
@@ -203,8 +203,6 @@ Overridable methods on the index controller:
 | `tableAdapter()` | `config('chikara.table')` | A different adapter for this list only |
 | `headerActions()` | `[]` | Extra buttons in the header |
 | `listingContext()` | standard context | Advanced cases: title, query, URLs already filtered by permissions |
-
-`permitted('edit')` tells whether the current user may run the operation, without aborting.
 
 ## Scope and record lookup
 

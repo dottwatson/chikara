@@ -41,7 +41,7 @@ Un’operazione conta solo se è in `operations` della voce del direttorio (le r
 
 | Operazione gate | Controller / effetto |
 | --- | --- |
-| `list` | `index`, `table`, `rows`; senza permesso la lista risponde 403. |
+| `list` | `index`, `rows`; senza permesso la lista risponde 403. |
 | `create` | Form di creazione. |
 | `store` | Salvataggio creazione. |
 | `edit` | Form di modifica; embed form `update` usa `edit` in autorizzazione. |

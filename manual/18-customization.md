@@ -81,7 +81,7 @@ Scope, save and delete hooks, form layout, columns, filters, plugins, settings, 
 | Static on one list | `tableAdapter()` on the controller, or `listing()` |
 | Own adapter | class that extends `Adapter`, then config / `tableAdapter()` / `listing()` / `Embed\Listing::adapter()` |
 
-`Screen::listing()` replaces Index for `rows()` and `inlineRecord()`. The generated `index()` still prints the definition listing embed and passes `$this->tableAdapter()`.
+`Screen::listing()` replaces Index for `rows()` and `inlineRecord()`. The generated `index()` still prints the definition listing embed and passes `$this->tableAdapter()`. To show the hand-written engine on the page, rewrite `index()` so `$listing` is `$this->engine()->page($this->listingContext())` and `$actions` stays `$this->indexHeading()`.
 
 ## Inline editor
 
