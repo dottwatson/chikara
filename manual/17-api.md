@@ -88,8 +88,10 @@ Runtime lookup:
 - `Chikara\Menu\Menu`
 - `Chikara\Menu\MenuGroup`
 - `Chikara\Menu\MenuLink`
-- `Chikara\Embed\Listing` — `adapter()`, `forScreen()`, `allowAny()`, `allowAll()`, `allowUntil()`, `isSuperadmin()`, `where()`, `columns()`
-- `Chikara\Embed\Form` — `forScreen()`, `id()`, `returns()`, `record()`
+- `Chikara\Embed\Listing` — `adapter()`, `forScreen()`, `with()`, `allowAny()`, `allowAll()`, `allowUntil()`, `isSuperadmin()`, `where()`, `columns()`
+- `Chikara\Embed\Form` — `forScreen()`, `with()`, `id()`, `returns()`, `record()`
+- `Chikara\EntityContext` — `getWith()` (embed bag on Index, Create, Edit, Delete, Show)
+- `Chikara\Tables\Adapter` — `getWith()` (embed bag on the list adapter)
 - `Chikara\Attachments\AttachmentScheme`
 - `Chikara\Attachments\SchemeRelation`
 - `Chikara\Attachments\AttachmentOutcome`

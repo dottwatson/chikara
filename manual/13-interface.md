@@ -101,7 +101,7 @@ Each entity owns its Screen pages in `resources/views/{slug}/`. Those files prin
 
 After publish, the manifest is `public/vendor/chikara/manifest.json`.
 
-The layout loads the panel style and script. The DataTables view loads the table style and script. Login, dashboard, and forms do **not** load DataTables.
+The layout loads the panel style and script. The DataTables view loads the table style and script. The static table view loads the table script only when the Actions column is shown (delete confirm and `data-chikara-delete`). Login, dashboard, and forms do **not** load DataTables.
 
 The application does not add Chikara entries to its own Vite build. For your own CSS or JS, use the published layout or the application assets.
 

@@ -50,8 +50,8 @@ The four methods `scheme`, `order`, `filters`, and `query` are required.
 | --- | --- | --- |
 | `canExport($user)` | `true` | `false` hides Copy, CSV, Excel, and Print. It does not remove data from the JSON response. |
 | `plugins()` | `null` | `null`: adapter defaults. An array turns on only the known names. |
-| `settings()` | `[]` | Overrides `paging`, `scroll`, `compact`. |
-| `rowActions($actions)` | no change | Changes layout and content of the Actions column. |
+| `settings()` | `[]` | Overrides adapter-known keys: on `DatatablesAdapter`, `paging`, `scroll`, `compact`, and `actions`; on `StaticAdapter`, `actions` only. |
+| `rowActions($actions, $row = null)` | no change | Changes layout and content of the Actions column. The adapter rebuilds a fresh group per row and passes the current record (`null` in the DataTables column probe). |
 | `totalCount($query)` | absent | If the Index class defines it, the adapter uses it as the total count without counting the filtered query. Clone the query if you still need the original. |
 
 `totalCount` is not declared on `EntityIndex`. The DataTables adapter detects it with `method_exists`. Signature: `totalCount(Builder $query): int`.
@@ -193,15 +193,16 @@ public function plugins(): ?array
 
 An unknown name is ignored. The Index array replaces the adapter array.
 
-`StaticAdapter` has no plugins and no settings.
+`StaticAdapter` has no plugins. It accepts only the `actions` setting (`tail` default, `head`).
 
-### Settings
+### Settings (`DatatablesAdapter`)
 
 | Key | Default | Values | Effect |
 | --- | --- | --- | --- |
 | `paging` | `bottom` | `bottom`, `top`, `both` | Position of the page buttons |
 | `scroll` | `false` | `true`, `false` | `true`: the body scrolls vertically |
 | `compact` | `false` | `true`, `false` | `true`: tighter cells |
+| `actions` | `tail` | `tail`, `head` | `tail`: Actions column at the end. `head`: Actions column first. Also on `StaticAdapter`. |
 
 A value outside the list is ignored. Write only the keys you want to change.
 
@@ -285,12 +286,28 @@ A custom editor runs its own `validate()` and `save()` in a transaction. It does
 
 Detail, Edit, and Delete appear when the route and the permission exist. Names are `show`, `edit`, `delete`. Delete points at `soft-delete` when the model uses `SoftDeletes` and `canSoftDelete` is true; otherwise at `delete` when `canDelete` is true.
 
+**Call order:** default `show`, `edit`, `delete` (when their URLs exist), then `EntityIndex::rowActions()`, then `protected Adapter::rowActions()` on the concrete adapter. `DatatablesAdapter` and `StaticAdapter` call the base hook after the Index. The hook receives the same `ActionGroup` API (`layout()`, `add()`, `prepend()`, `remove()`, nested groups). Row actions hidden with `Listing::actions(false)` or `Adapter::useRowActions(false)` skip **both** hooks.
+
+Parent signature on `EntityIndex` and `Adapter`: `rowActions(ActionGroup $actions, ?object $row = null): void`. Both hooks are always called with two arguments. The adapter rebuilds a fresh `ActionGroup` per row and passes the current record in `$row` (`null` in the DataTables column probe). Action URLs may still use `__ID__`, replaced when the row renders. On PHP 8.4, an override that declares only `ActionGroup $actions` is a fatal compatibility error; app overrides must declare `?object $row = null` even when they ignore the record.
+
+**Actions column position:** only from resolved `settings()`. Adapter `settings()` is applied first; Index `settings()` replaces the same keys. Key `actions`: `tail` (default) or `head`. Unknown keys or values are ignored. `Listing` has no placement method. Embeds honor the bound Index `settings()`. Legacy list tokens may still carry `actionsAtStart` or `perRowActions`; decrypt ignores those keys.
+
+**Column visibility:** `StaticAdapter` omits the Actions header unless at least one row in the current payload has a visible action (other rows may be empty). `DatatablesAdapter` decides from a probe group without a record at column build time; the header does not toggle per Ajax page. See [Actions](11-actions.md).
+
+| Hook | Class | Default | Effect |
+| --- | --- | --- | --- |
+| `rowActions($actions, $row = null)` | `EntityIndex` | no change | Changes layout and content of the Actions column for that Index. Receives a fresh group per row and the current record. |
+| `rowActions($actions, $row = null)` | `Chikara\Tables\Adapter` (override on `DatatablesAdapter` / `StaticAdapter`) | no change | Same group and same `$row`, after the Index; use on a custom engine subclass. |
+| `settings()` key `actions` | `EntityIndex` / adapter | `tail` | `head` places the Actions column before the other displayed columns. |
+
+On the Index:
+
 ```php
 use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\ActionLayout;
 
-public function rowActions(ActionGroup $actions): void
+public function rowActions(ActionGroup $actions, ?object $row = null): void
 {
     $actions->layout(ActionLayout::Dropdown)->label('Actions');
 
@@ -312,7 +329,7 @@ The generated `index()` assigns `$actions = $this->indexHeading()`. That `Action
 
 ## Static adapter
 
-`Chikara\Tables\StaticAdapter` prints rows in HTML, with no Ajax, filters, export, or paging. Ceiling: `tables.max_length`. `rows` and `inline` answer 404. Useful for short embeds. Set it with `Embed\Listing::adapter(StaticAdapter::class)` (already the embed default) or with `config('chikara.table')` / `tableAdapter()`.
+`Chikara\Tables\StaticAdapter` prints rows in HTML, with no Ajax, filters, export, or paging. Ceiling: `tables.max_length`. `rows` and `inline` answer 404. Useful for short embeds. Set it with `Embed\Listing::adapter(StaticAdapter::class)` (already the embed default) or with `config('chikara.table')` / `tableAdapter()`. Row actions use the same `ActionGroup` as DataTables, with the same call order and permission gating. Delete still posts the hidden `return` field on the static table. When the Actions column is shown, the static view loads the table script and `data-chikara-confirm` for delete. `Listing::actions(false)` or `useRowActions(false)` hides the column and skips both hooks.
 
 ## Hand-written list
 

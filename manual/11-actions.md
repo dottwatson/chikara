@@ -66,11 +66,20 @@ Duplicate names, cycles, and duplicate objects throw.
 | `Group` | Joined Bootstrap group |
 | `Dropdown` | Dropdown menu |
 
+## Row column
+
+Default row actions (`show`, `edit`, `delete`) are added to the group first when the route and permission exist. **Call order:** those defaults, then `EntityIndex::rowActions()`, then `protected Chikara\Tables\Adapter::rowActions()` (empty by default) on the concrete `DatatablesAdapter` or `StaticAdapter` instance. The adapter hook receives the same `ActionGroup` and may add, remove, or change layout after the Index. `EntityIndex::rowActions()` runs only when an index is bound.
+
+On `EntityIndex` and on `Adapter`, the parent method is `rowActions(ActionGroup $actions, ?object $row = null): void`. The adapter always calls both hooks with two arguments and rebuilds a fresh `ActionGroup` per row, passing the current record in `$row` (`null` in the DataTables column probe). Action URLs may still use `__ID__`, replaced at render. On PHP 8.4, an override with only `ActionGroup $actions` is a fatal compatibility error; declare `?object $row = null` on every override even when unused. Actions column position: only resolved `settings()` — key `actions`, `tail` (default, column at the end) or `head` (column first); adapter `settings()` first, then Index `settings()` on the same keys. `Listing` has no placement method. Legacy tokens may still carry `actionsAtStart` or `perRowActions`; decrypt ignores those keys. `StaticAdapter` drops the Actions column when no current row has a visible action. `DatatablesAdapter` keeps it when the list can have actions (probe without a row); empty cells per row when needed. A hook that adds actions only when `$row` is set can hide the DataTables column even when other rows would show actions.
+
+On `EntityIndex`:
+
 ```php
+use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
 use Chikara\Actions\ActionLayout;
 
-public function rowActions(ActionGroup $actions): void
+public function rowActions(ActionGroup $actions, ?object $row = null): void
 {
     $actions->layout(ActionLayout::Dropdown)->label('More');
     $actions->remove('show');
@@ -80,7 +89,29 @@ public function rowActions(ActionGroup $actions): void
 }
 ```
 
-Default row actions arrive already in the group when the route and the permission exist. `rowActions()` receives them and may change them. An embed with `actions(false)` hides the column; on DataTables the hook still runs.
+On a custom `DatatablesAdapter` or `StaticAdapter` subclass, override with `protected function rowActions(ActionGroup $actions, ?object $row = null): void`.
+
+When an action depends on the record, guard on `$row` (`null` on the DataTables column probe):
+
+```php
+public function rowActions(ActionGroup $actions, ?object $row = null): void
+{
+    if ($row === null) {
+        return;
+    }
+
+    $actions->add(
+        (new Action)
+            ->name('google')
+            ->label('Google')
+            ->icon('brand-google')
+            ->url('https://www.google.com/search?q='.urlencode((string) $row->name))
+            ->blank(true),
+    );
+}
+```
+
+DataTables and the static table both draw that group: Tabler icons, `btn btn-sm btn-outline-secondary` (`btn-outline-danger` for delete), default `Gap` layout. Delete is a POST form with CSRF, `_method=DELETE`, and `data-chikara-delete`. On the static table the form also posts a hidden `return` field with the current URL, so the redirect stays on that page. The static table sets `data-chikara-confirm` on the table and loads the table script when the Actions column is shown. `Listing::actions(false)` and `Adapter::useRowActions(false)` hide the column and do not call either hook.
 
 ## Header
 

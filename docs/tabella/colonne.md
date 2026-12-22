@@ -7,7 +7,7 @@ Con `listing()` a `null` la pagina Screen costruisce `Listing::of(Definition::cl
 | Da definizione | `EntityIndex` (di solito `Index` in `app/Entities/...`): `scheme(Listing)`, `order(Listing)`, `filters(Filters)` e `query(Builder)`. `EntityList::fromIndex()` invoca questi metodi e produce colonne, filtri e query. Le azioni di riga sono il default CRUD. |
 | Scritta a mano | Una sottoclasse adapter con `columns()` e `query()`, indicata da `Screen::listing()`. `rows()` e `inlineRecord()` usano quel motore. La pagina lista resta quella del controller indice: `index()` assegna `$listing = $this->engine()->page($this->listingContext())` e `$actions = $this->indexHeading()`. Filtri, render e azioni si dichiarano con `column()` come sotto. |
 
-`plugins()` e `settings()` sono opzionali sull’`Index` e sull’adapter. L’elenco di ciò che si può usare è `availablePlugins()` e `availableSettings()` sull’adapter. `Adapter` e `StaticAdapter` ritornano liste vuote. `DatatablesAdapter` elenca `filters`, `columns` ed `export`, tutti accesi di default, `paging` con valori `bottom` (default), `top` e `both`, e `scroll` e `compact` come booleani con default `false`. Le viste della lista leggono prima una variabile `scroll` o `compact` passata a quella vista, poi il valore in `settings`. Sulla pagina Screen la tabella sta in `chikara::embed.listing`: una variabile messa solo su `{slug}.index` non arriva all'embed. Il dettaglio, compresi gli effetti, sta nel manuale, sezione «Plugin e impostazioni». `null` da `plugins()` e `[]` da `settings()` lasciano quei default. Un array di `plugins()` accende solo i nomi elencati che contiene. `settings()` sovrascrive solo le chiavi elencate, con un valore tra quelli accettati. L’indice, quando ritorna un array, sostituisce l’elenco plugin dell’adapter; le chiavi di `settings()` che scrive sostituiscono le stesse chiavi dell’adapter.
+`plugins()` e `settings()` sono opzionali sull’`Index` e sull’adapter. L’elenco di ciò che si può usare è `availablePlugins()` e `availableSettings()` sull’adapter. `Adapter` ritorna liste vuote. `StaticAdapter` non ha plugin e accetta solo `actions` (`tail` default, `head`). `DatatablesAdapter` elenca `filters`, `columns` ed `export`, tutti accesi di default, `paging` con valori `bottom` (default), `top` e `both`, `scroll` e `compact` come booleani con default `false`, e `actions` con valori `tail` (default) e `head`. Le viste della lista leggono prima una variabile `scroll` o `compact` passata a quella vista, poi il valore in `settings`. Sulla pagina Screen la tabella sta in `chikara::embed.listing`: una variabile messa solo su `{slug}.index` non arriva all'embed. Il dettaglio, compresi gli effetti, sta nel manuale, sezione «Plugin e impostazioni». `null` da `plugins()` e `[]` da `settings()` lasciano quei default. Un array di `plugins()` accende solo i nomi elencati che contiene. `settings()` sovrascrive solo le chiavi elencate, con un valore tra quelli accettati. L’indice, quando ritorna un array, sostituisce l’elenco plugin dell’adapter; le chiavi di `settings()` che scrive sostituiscono le stesse chiavi dell’adapter.
 
 ```php
 public function plugins(): ?array
@@ -147,16 +147,44 @@ Il totale vive solo nella cella. Non si modifica dalla lista, e la lingua dell�
 
 ## Azioni
 
-`DatatablesAdapter` ricava le azioni dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Sulla pagina Screen, Crea sta in `$actions` della vista `{slug}.index`. Scheda, Modifica ed Elimina stanno nella colonna Azioni, con i nomi `show`, `edit` e `delete`.
+`DatatablesAdapter` e `StaticAdapter` ricavano le azioni dagli URL che il controller mette nel contesto (`create`, `show`, `edit`, `delete`). Un URL assente perché l'operazione non è abilitata o non è consentita (vedi [Permessi](permessi.md)) toglie la voce. Sulla pagina Screen, Crea sta in `$actions` della vista `{slug}.index`. Scheda, Modifica ed Elimina stanno nella colonna Azioni, con i nomi `show`, `edit` e `delete`. I due adapter disegnano lo stesso `ActionGroup`: icone Tabler, `btn btn-sm btn-outline-secondary` e, per Elimina, `btn-outline-danger`.
 
-`Index::rowActions(ActionGroup $actions)` riceve quel gruppo di colonna già riempito. `layout()` cambia come si disegna. `add()` accoda, `prepend()` mette in cima, `remove('delete')` toglie Elimina. Il default non tocca il gruppo. Un embed legato allo stesso indice usa lo stesso metodo. `Listing::actions(false)` nasconde l'intera colonna e non chiama `rowActions`. `StaticAdapter` non usa questo gruppo: stampa gli URL show, edit e destroy nella sua vista.
+**Ordine delle chiamate:** Scheda, Modifica ed Elimina (se gli URL ci sono), poi `EntityIndex::rowActions()`, poi il metodo protetto `Chikara\Tables\Adapter::rowActions()` sul concreto `DatatablesAdapter` o `StaticAdapter`.
+
+Firma su `EntityIndex` e sulla base `Chikara\Tables\Adapter`: `rowActions(ActionGroup $actions, ?object $row = null): void`. L'adapter chiama sempre entrambi gli hook con due argomenti. Ricostruisce un gruppo nuovo per ogni record e passa quel record in `$row`. Nella probe DataTables (senza record) `$row` è `null`. Negli URL di azione può restare `__ID__`, sostituito al render della riga. Su PHP 8.4 un override che dichiara ancora solo `ActionGroup $actions` non è compatibile con il genitore e termina con errore fatale: negli override dell'app va sempre dichiarato `?object $row = null`, anche se il metodo ignora il record.
+
+`EntityIndex::rowActions()` riceve il gruppo già riempito. `layout()` cambia come si disegna. `add()` accoda, `prepend()` mette in cima, `remove('delete')` toglie Elimina. Il default non tocca il gruppo. Un embed legato allo stesso indice usa lo stesso metodo. L'hook dell'Index non parte senza indice legato.
+
+`Adapter::rowActions()` (protetto, sul `DatatablesAdapter` o `StaticAdapter` concreto) riceve lo stesso gruppo e lo stesso `$row` **dopo** l'Index. Il default dell'adapter non tocca il gruppo. Una tabella scritta a mano che estende `DatatablesAdapter` o `StaticAdapter` può sovrascrivere questo metodo per cambiare le azioni di riga di tutte le liste che usano quell'engine, anche dopo quanto ha fatto l'Index.
+
+`Listing::actions(false)` e `Adapter::useRowActions(false)` nascondono l'intera colonna e non chiamano né l'hook dell'Index né quello dell'adapter.
+
+### Gruppo per riga e posizione colonna
+
+| API | Tipo / default | Effetto |
+| --- | --- | --- |
+| `EntityIndex::settings()` chiave `actions` | `tail` (default adapter) | `tail`: colonna Azioni in coda. `head`: colonna in testa. Solo se l’adapter concreto elenca `actions` in `availableSettings()`. |
+| `settings()` su adapter o Index | `[]` / assente | Override parziale: si scrivono solo le chiavi da cambiare. L’adapter applica prima il proprio `settings()`; l’Index sostituisce le stesse chiavi. |
+
+**Posizione colonna Azioni:** solo da `settings()` risolti (`actions` → `tail` o `head`). Nessun metodo su `Listing`. Screen ed embed con lo stesso adapter e Index usano lo stesso `settings()`. Token vecchi con chiave `actionsAtStart` o `perRowActions` si decifrano comunque; quelle chiavi si ignorano.
+
+**Visibilità della colonna**
+
+| Motore | Quando compare l'intestazione Azioni |
+| --- | --- |
+| `StaticAdapter` | Solo se almeno una riga del payload corrente ha almeno un'azione visibile dopo permessi. Righe senza azioni hanno cella vuota. |
+| `DatatablesAdapter` | Se la lista può avere azioni: probe del gruppo senza record al build colonne (prima delle righe Ajax). L'intestazione non dipende dalla pagina Ajax corrente; righe senza azioni hanno cella vuota. |
+
+La probe DataTables chiama gli hook senza record: un'azione aggiunta solo quando il record è presente può far mancare la colonna anche se altre righe ne avrebbero una.
 
 Le classi sono `Chikara\Actions\Action` e `Chikara\Actions\ActionGroup`. Il gruppo ha una sola lista: non distingue titolo e riga. Chi lo disegna sceglie lo stile. `add()` e `prepend()` accettano più argomenti, e ogni argomento è un'`Action` o un altro `ActionGroup`, nell'ordine passato. `actions()` ritorna la lista com'è memorizzata, prima del controllo permessi. `remove('nome')` cerca quel nome anche nei gruppi annidati; un nome assente non fa nulla. `remove($oggetto)` toglie l'azione o il gruppo restituito da `actions()`. Un nome ripetuto, un'azione già presente, o un gruppo che contiene se stesso sono rifiutati. Zero voci visibili non stampano nulla.
 
 `layout()` parte da `ActionLayout::Gap`: bottoni staccati, con spazio in mezzo. `Group` li unisce in una barra (`btn-group`). `Dropdown` li mette nel menu di un solo bottone, la cui etichetta è `label()` sul gruppo: senza etichetta, e con almeno una voce visibile, il render solleva `InvalidArgumentException`. Un gruppo `Dropdown` messo dentro un `Gap` o un `Group` è un bottone della barra che apre il menu, come Colonne. Un `Group` messo dentro un `Dropdown` è una barra nella voce di menu, e quella voce ha `text-center`. Un gruppo annidato segue lo stesso stile della pagina (intestazione o riga) in cui sta il gruppo esterno.
 
+Sull'`EntityIndex` dell'app:
+
 ```php
-public function rowActions(ActionGroup $actions): void
+public function rowActions(ActionGroup $actions, ?object $row = null): void
 {
     $actions->layout(ActionLayout::Group);
     $actions->remove('delete');
@@ -167,6 +195,35 @@ public function rowActions(ActionGroup $actions): void
         (new ActionGroup)->layout(ActionLayout::Dropdown)->label('Altro')->add(
             (new Action)->name('print')->label('Stampa')->icon('printer')->url('/stampa/__ID__'),
         ),
+    );
+}
+```
+
+Su un adapter custom che estende `DatatablesAdapter` o `StaticAdapter`, lo stesso metodo è `protected` sulla sottoclasse e gira per ultimo:
+
+```php
+protected function rowActions(ActionGroup $actions, ?object $row = null): void
+{
+    $actions->remove('delete');
+}
+```
+
+Per un'azione che dipende dal record, controlla `$row`; nella probe DataTables `$row` è `null`:
+
+```php
+public function rowActions(ActionGroup $actions, ?object $row = null): void
+{
+    if ($row === null) {
+        return;
+    }
+
+    $actions->add(
+        (new Action)
+            ->name('google')
+            ->label('Google')
+            ->icon('brand-google')
+            ->url('https://www.google.com/search?q='.urlencode((string) $row->name))
+            ->blank(true),
     );
 }
 ```
@@ -203,7 +260,7 @@ Factory predefinite (etichette da `chikara::chikara`):
 | `cancel($url, $ability)` | `cancel` | nessuna | GET | nessuno. In testata usa lo stile outline |
 | `save($formId, $choices)` | `save` | nessuna | submit | nessuno. Il bottone punta al form |
 
-DELETE è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. GET è un link `<a>`. Il confirm in lista usa `data-chikara-confirm` sulla tabella.
+DELETE è un form `POST` con `_token`, `_method=DELETE` e `data-chikara-delete`. Sulla tabella statica il form porta anche il campo nascosto `return` con l'URL corrente, così dopo Elimina si torna alla stessa pagina. GET è un link `<a>`. Il confirm in lista usa `data-chikara-confirm` sulla tabella. Con `StaticAdapter`, quando la colonna Azioni è attiva, la vista carica solo `TABLE_SCRIPT` (non `TABLE_STYLE`).
 
 ### Pulsanti in intestazione
 
@@ -222,13 +279,15 @@ protected function headerActions(): array
 }
 ```
 
-| Caso | Colonna Azioni | Pulsante in titolo |
-| --- | --- | --- |
-| nessuna azione di riga visibile | assente | — |
-| nessuna azione di intestazione | — | nessun pulsante accanto al titolo |
-| almeno un'azione di riga visibile | presente | secondo le azioni header |
+| Caso | Colonna Azioni (StaticAdapter) | Colonna Azioni (DatatablesAdapter) | Pulsante in titolo |
+| --- | --- | --- | --- |
+| `actions(false)` o `useRowActions(false)` | assente | assente | — |
+| nessuna riga corrente con azione visibile (static) | assente | — | — |
+| probe senza azioni visibili (DataTables) | — | assente | — |
+| almeno una riga con azione visibile (static) o probe positiva (DataTables) | presente (celle vuote dove serve) | presente (celle vuote dove serve) | secondo le azioni header |
+| nessuna azione di intestazione | — | — | nessun pulsante accanto al titolo |
 
-La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è: `indexHeading()` li raccoglie, e la vista `{slug}.index` stampa `$actions`.
+La colonna Azioni ha `searchable`, `orderable`, `exportable` e `printable` a `false`, classe `chikara-actions`, e non entra in export né in stampa. L'insieme di quella colonna si cambia con `Index::rowActions()` e, dopo, con `Adapter::rowActions()`. I pulsanti accanto al titolo restano `headerActions()` sul controller, più Crea quando l'URL create c'è: `indexHeading()` li raccoglie, e la vista `{slug}.index` stampa `$actions`.
 
 ### Tabella scritta a mano
 
