@@ -25,14 +25,20 @@ use InvalidArgumentException;
  * authorizes the operation and renders the matching embed view. show has no refresh().
  * allowAny(), allowAll(), allowUntil(), and isSuperadmin() add an extra Allowable check in OR
  * with the Screen gate. Create, update, and delete put a signed mark on the form so later writes
- * can honor that declaration. forScreen() renders the same operation as the Screen page: no mark,
- * no fragment, and show includes the attachment boards.
+ * can honor that declaration. with() stores a JSON-safe bag that toHtml() injects into the
+ * operation context, and that the form Sign restores on persist. forScreen() renders the same
+ * operation as the Screen page: no mark, no fragment, and show includes the attachment boards.
+ * A Screen POST without a Sign sees an empty getWith() bag. Show embed has no Sign, so the bag
+ * is available only during that render.
  */
 final class Form implements Htmlable
 {
     private ?string $refresh = null;
 
     private ?Allow $allow = null;
+
+    /** @var array<string, mixed> */
+    private array $with = [];
 
     private bool $screen = false;
 
@@ -204,6 +210,23 @@ final class Form implements Htmlable
     }
 
     /**
+     * Store a JSON-safe bag that Create, Edit, Delete, and Show can read with getWith().
+     *
+     * A second call merges keys. The later value wins on the same key. Objects, resources, and
+     * closures are rejected. The cached form is dropped so the next render reads the bag.
+     *
+     * @param  array<mixed>  $data  Associative bag of scalars, null, and nested arrays.
+     * @return self This embed.
+     */
+    public function with(array $data): static
+    {
+        $this->with = Bag::merge($this->with, $data);
+        $this->entityForm = null;
+
+        return $this;
+    }
+
+    /**
      * Render this operation as the Screen page body.
      *
      * The signed mark, the fragment fields, and any extra allow declaration are left off. Create
@@ -279,6 +302,20 @@ final class Form implements Htmlable
     public function restoreAllow(?Allow $allow): self
     {
         $this->allow = $allow;
+
+        return $this;
+    }
+
+    /**
+     * Restore the with() bag from a verified form mark.
+     *
+     * @param  array<string, mixed>  $with  Bag from the mark. An empty array leaves getWith() empty.
+     * @return self This embed.
+     */
+    public function restoreWith(array $with): self
+    {
+        $this->with = $with;
+        $this->entityForm = null;
 
         return $this;
     }
@@ -393,6 +430,7 @@ final class Form implements Htmlable
             operation: $this->operation,
             id: $this->id,
             allow: $this->allow,
+            with: $this->with,
         ))->token();
     }
 
@@ -409,13 +447,17 @@ final class Form implements Htmlable
     {
         $definition = $this->definition();
 
-        return match ($this->operation) {
+        $context = match ($this->operation) {
             'create' => $this->createContext($definition),
             'update' => $this->updateContext($definition),
             'delete' => $this->deleteContext($definition),
             'show' => $this->showContext($definition),
             default => throw new InvalidArgumentException('Operazione sconosciuta.'),
         };
+
+        $context->useWith($this->with);
+
+        return $context;
     }
 
     /**
@@ -495,6 +537,7 @@ final class Form implements Htmlable
     {
         $model = $this->find($definition);
         $show = $this->showContext($definition);
+        $show->useWith($this->with);
 
         return view('chikara::embed.show', [
             'model' => $model,
@@ -561,7 +604,10 @@ final class Form implements Htmlable
     private function createContext(EntityDefinition $definition): EntityCreate
     {
         try {
-            return $definition->getCreateDefinition();
+            $create = $definition->getCreateDefinition();
+            $create->useWith($this->with);
+
+            return $create;
         } catch (InvalidArgumentException $exception) {
             throw new InvalidArgumentException($definition::class.' non ha l\'operazione create.', previous: $exception);
         }
@@ -576,7 +622,10 @@ final class Form implements Htmlable
     private function updateContext(EntityDefinition $definition): EntityEdit
     {
         try {
-            return $definition->getEditDefinition();
+            $edit = $definition->getEditDefinition();
+            $edit->useWith($this->with);
+
+            return $edit;
         } catch (InvalidArgumentException $exception) {
             throw new InvalidArgumentException($definition::class.' non ha l\'operazione update.', previous: $exception);
         }
@@ -591,7 +640,10 @@ final class Form implements Htmlable
     private function deleteContext(EntityDefinition $definition): EntityDelete
     {
         try {
-            return $definition->getDeleteDefinition();
+            $delete = $definition->getDeleteDefinition();
+            $delete->useWith($this->with);
+
+            return $delete;
         } catch (InvalidArgumentException $exception) {
             throw new InvalidArgumentException($definition::class.' non ha l\'operazione delete.', previous: $exception);
         }
@@ -606,7 +658,10 @@ final class Form implements Htmlable
     private function showContext(EntityDefinition $definition): EntityShow
     {
         try {
-            return $definition->getShowDefinition();
+            $show = $definition->getShowDefinition();
+            $show->useWith($this->with);
+
+            return $show;
         } catch (InvalidArgumentException $exception) {
             throw new InvalidArgumentException($definition::class.' non ha l\'operazione show.', previous: $exception);
         }

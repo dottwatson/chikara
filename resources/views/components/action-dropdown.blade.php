@@ -3,6 +3,7 @@
     'label',
     'header' => false,
     'joined' => false,
+    'start' => false,
 ])
 
 @php
@@ -16,7 +17,7 @@
         <button type="button" class="{{ $toggle }}" data-bs-toggle="dropdown" aria-expanded="false">
             {{ $label }}
         </button>
-        <ul class="dropdown-menu dropdown-menu-end">
+        <ul @class(['dropdown-menu', 'dropdown-menu-end' => ! $start])>
             @foreach ($actions as $action)
                 @if ($action['center'])
                     <li class="text-center">{!! $action['html'] !!}</li>

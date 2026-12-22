@@ -29,6 +29,10 @@ class AdapterCatalogTest extends TestCase
                 'default' => false,
                 'values' => [false, true],
             ],
+            'actions' => [
+                'default' => 'tail',
+                'values' => ['tail', 'head'],
+            ],
         ], DatatablesAdapter::availableSettings());
     }
 
@@ -38,9 +42,14 @@ class AdapterCatalogTest extends TestCase
         $this->assertSame([], Adapter::availableSettings());
     }
 
-    public function test_the_static_table_lists_no_plugins_or_settings(): void
+    public function test_the_static_table_lists_no_plugins_and_the_actions_setting(): void
     {
         $this->assertSame([], StaticAdapter::availablePlugins());
-        $this->assertSame([], StaticAdapter::availableSettings());
+        $this->assertSame([
+            'actions' => [
+                'default' => 'tail',
+                'values' => ['tail', 'head'],
+            ],
+        ], StaticAdapter::availableSettings());
     }
 }

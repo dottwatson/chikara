@@ -17,8 +17,10 @@ use Illuminate\Database\Eloquent\Builder;
  * settings array leave the table adapter's defaults. The adapter applies a name or a key only
  * when it knows it. canExport() only decides whether the page shows Copy, CSV, Excel, and Print
  * while the export plugin stays on. The export is the same rows JSON, so anyone who can see the
- * list can copy the data. rowActions() receives the row-column group after show, edit, and delete
- * are added, and may change its layout or its list. The default leaves that group as it arrived.
+ * list can copy the data. rowActions() receives a fresh row-column group for each record, after
+ * show, edit, and delete are added, and may change its layout or its list. The default leaves
+ * that group as it arrived. settings() may place the Actions column with the actions key: tail
+ * keeps it at the end, head puts it first.
  */
 abstract class EntityIndex extends EntityContext
 {
@@ -80,7 +82,8 @@ abstract class EntityIndex extends EntityContext
      *
      * An empty array leaves every setting at the adapter default, including values from the
      * adapter's own settings(). A key the adapter knows replaces that default. A key it does not
-     * know is ignored.
+     * know is ignored. The actions key, when the adapter lists it, accepts tail or head and
+     * places the Actions column.
      *
      * @return array<string, mixed> Setting values keyed by name. The default is an empty array.
      */
@@ -98,7 +101,11 @@ abstract class EntityIndex extends EntityContext
      * actions() returned. The default leaves the group unchanged. An embed that binds this Index
      * uses the same method. An embed with row actions turned off does not call it.
      *
+     * The adapter rebuilds a fresh group for each record and passes that record. A DataTables
+     * column probe calls this method with null so the Actions header can be decided without a row.
+     *
      * @param  ActionGroup  $actions  Row-column group. The method may change its layout and its list.
+     * @param  object|null  $row  Current record. Null in a DataTables column probe.
      */
-    public function rowActions(ActionGroup $actions): void {}
+    public function rowActions(ActionGroup $actions, ?object $row = null): void {}
 }

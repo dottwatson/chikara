@@ -58,6 +58,7 @@ abstract class EntityCreate extends EntityContext
      */
     public function persist(Request $request): RedirectResponse
     {
+        $this->bindSignWith();
         $this->guardReturn($request);
 
         try {

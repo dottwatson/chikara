@@ -63,6 +63,7 @@ abstract class EntityEdit extends EntityContext
      */
     public function persist(Request $request, string $id): RedirectResponse
     {
+        $this->bindSignWith();
         $this->guardReturn($request);
 
         $model = $this->find($id);

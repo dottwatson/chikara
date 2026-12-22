@@ -13,6 +13,7 @@
         :editor-assets="$editorAssets ?? ''"
         :export="$export ?? false"
         :actions="$actions ?? true"
+        :actions-at-start="$actionsAtStart ?? false"
         :colvis="$colvis ?? true"
         :paging="$paging ?? 'bottom'"
         :scroll="$scroll ?? ($settings['scroll'] ?? false)"

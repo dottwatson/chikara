@@ -29,6 +29,7 @@ abstract class EntityDelete extends EntityContext
      */
     public function remove(Request $request, string $id): RedirectResponse
     {
+        $this->bindSignWith();
         $this->guardReturn($request);
 
         if (Fragment::checking($request)) {
@@ -55,6 +56,7 @@ abstract class EntityDelete extends EntityContext
     {
         abort_unless($this->definition->isSoftDelete(), 404);
 
+        $this->bindSignWith();
         $this->guardReturn($request);
 
         if (Fragment::checking($request)) {

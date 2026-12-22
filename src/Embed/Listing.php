@@ -20,17 +20,25 @@ use InvalidArgumentException;
  *
  * of() binds a definition class. The fluent methods then limit columns, add where clauses, choose
  * an adapter, bind an Index context, and turn row actions on or off. Those calls change this
- * instance. toHtml() authorizes list, applies the constraint to the adapter, and renders the
- * listing embed. fromToken() restores the same constraint from the encrypted token the rows
- * request carries. A new listing shows the Index columns, shows row actions, adds no where
- * clauses, uses StaticAdapter, and has no extra declaration. allowAny(), allowAll(), allowUntil(),
- * and isSuperadmin() add an extra Allowable check in OR with the Screen list gate. The last of
- * those calls replaces the previous declaration. forScreen() binds the Screen list context: the
- * rows URL has no token, inline follows that context, and create stays on the page heading.
+ * instance. Row-action groups are rebuilt for each record.
+ * toHtml() authorizes list, applies the constraint to the adapter, and renders the listing embed.
+ * fromToken() restores the same constraint from the encrypted token the rows request carries. A
+ * new listing shows the Index columns, shows row actions, adds no where clauses, uses
+ * StaticAdapter, and has no extra declaration. Actions column placement follows adapter and Index
+ * settings(). allowAny(),
+ * allowAll(), allowUntil(), and isSuperadmin()
+ * add an extra Allowable check in OR with the Screen list gate. The last of those calls replaces
+ * the previous declaration. with() stores a JSON-safe bag that toHtml() injects into Index and
+ * Adapter, and that the rows token restores. forScreen() binds the Screen list context: the rows
+ * URL has no token, inline follows that context, and create stays on the page heading. Screen
+ * DataTables Ajax without a token sees an empty getWith() bag.
  */
 final class Listing implements Htmlable
 {
     private ?Allow $allow = null;
+
+    /** @var array<string, mixed> */
+    private array $with = [];
 
     private ?Context $pageContext = null;
 
@@ -95,6 +103,7 @@ final class Listing implements Htmlable
         $listing->wheres = $constraint->wheres;
         $listing->contextClass = $constraint->context;
         $listing->allow = Allow::fromToken($constraint->allow);
+        $listing->with = $constraint->with;
 
         if ($constraint->columns !== null) {
             $listing->columns = $constraint->columns;
@@ -165,6 +174,22 @@ final class Listing implements Htmlable
     public function isSuperadmin(): static
     {
         $this->allow = Allow::superadmin();
+
+        return $this;
+    }
+
+    /**
+     * Store a JSON-safe bag that Index, Adapter, and later rows requests can read with getWith().
+     *
+     * A second call merges keys. The later value wins on the same key. Objects, resources, and
+     * closures are rejected.
+     *
+     * @param  array<mixed>  $data  Associative bag of scalars, null, and nested arrays.
+     * @return self This listing.
+     */
+    public function with(array $data): static
+    {
+        $this->with = Bag::merge($this->with, $data);
 
         return $this;
     }
@@ -330,6 +355,8 @@ final class Listing implements Htmlable
             $adapter->forIndex(app()->make($this->contextClass, ['definition' => $definition]));
         }
 
+        $adapter->useWith($this->with);
+
         $query = $adapter->query();
 
         foreach ($this->wheres as $where) {
@@ -368,6 +395,7 @@ final class Listing implements Htmlable
             adapter: $this->adapterClass,
             context: $this->contextClass,
             allow: $this->allow?->payload(),
+            with: $this->with,
         );
         $token = $constraint->token();
         $context = new Context(

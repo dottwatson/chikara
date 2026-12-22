@@ -17,10 +17,12 @@ use JsonException;
  *
  * The token carries the definition class, an optional column list, where clauses, whether row
  * actions are shown, the adapter class, an optional Index context class, an optional allow list,
- * and an expiry 24 hours ahead. decrypt() rejects a bad, expired, or inconsistent token with 404.
- * A missing allow key is treated as no extra access. A malformed allow key is 404. apply() adds
- * each where to the query. Column names are a bare identifier or a relation.column pair. Operators
- * are =, !=, <>, <, >, <=, >=, like, and not like.
+ * the optional with() bag, and an expiry 24 hours ahead. decrypt() rejects a bad, expired, or
+ * inconsistent token with 404. A missing allow key is treated as no extra access. A malformed
+ * allow key is 404. A missing with key is an empty bag. A malformed with key is 404. A leftover
+ * actionsAtStart or perRowActions key from an older token is ignored. apply() adds each where to
+ * the query. Column names are a bare identifier or a relation.column pair. Operators are =, !=,
+ * <>, <, >, <=, >=, like, and not like.
  */
 final class Constraint
 {
@@ -39,6 +41,7 @@ final class Constraint
      * @param  class-string<Adapter>  $adapter  Adapter that renders the list.
      * @param  class-string<EntityIndex>|null  $context  Index class to bind, or null to use the definition Index. Defaults to null.
      * @param  array{method: string, permissions: list<string>, roles: list<string>}|null  $allow  Extra declaration from allowAny(), allowAll(), allowUntil(), or isSuperadmin(), or null when none was called. Defaults to null.
+     * @param  array<string, mixed>  $with  JSON-safe bag from Listing::with(). Defaults to an empty bag.
      * @return void
      */
     public function __construct(
@@ -49,6 +52,7 @@ final class Constraint
         public string $adapter,
         public ?string $context = null,
         public ?array $allow = null,
+        public array $with = [],
     ) {}
 
     /**
@@ -66,6 +70,7 @@ final class Constraint
             'adapter' => $this->adapter,
             'context' => $this->context,
             'allow' => $this->allow,
+            'with' => $this->with,
             'exp' => now()->addHours(24)->getTimestamp(),
         ], JSON_THROW_ON_ERROR);
 
@@ -105,6 +110,7 @@ final class Constraint
         $wheres = $payload['wheres'] ?? null;
         $context = array_key_exists('context', $payload) ? $payload['context'] : null;
         $allow = array_key_exists('allow', $payload) ? $payload['allow'] : null;
+        $with = array_key_exists('with', $payload) ? $payload['with'] : null;
 
         if (! is_string($definition) || ! is_a($definition, EntityDefinition::class, true)) {
             abort(404);
@@ -126,6 +132,7 @@ final class Constraint
             $normalized = self::wheres($wheres);
             $names = self::columns($columns);
             $lists = Allow::fromToken($allow);
+            $bag = Bag::fromToken($with);
         } catch (InvalidArgumentException) {
             abort(404);
         }
@@ -134,7 +141,7 @@ final class Constraint
             abort(404);
         }
 
-        return new self($definition, $names, $normalized, $actions, $adapter, $context, $lists?->payload());
+        return new self($definition, $names, $normalized, $actions, $adapter, $context, $lists?->payload(), $bag);
     }
 
     /**

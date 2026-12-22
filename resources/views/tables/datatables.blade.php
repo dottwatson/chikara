@@ -22,6 +22,7 @@
     data-chikara-delete-label="{{ __('chikara::chikara.delete') }}"
     data-chikara-confirm="{{ __('chikara::chikara.delete_confirm') }}"
     data-chikara-actions-label="{{ __('chikara::chikara.actions') }}"
+    @if ($actionsAtStart ?? false) data-chikara-actions-start="1" @endif
     data-chikara-reset-label="{{ __('chikara::chikara.reset_filters') }}"
     @if (($inlineUrl ?? null) !== null)
         data-chikara-inline="{{ $inlineUrl }}"

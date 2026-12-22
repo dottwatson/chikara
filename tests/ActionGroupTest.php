@@ -113,6 +113,26 @@ class ActionGroupTest extends TestCase
         (new ActionGroup)->remove('');
     }
 
+    public function test_a_row_group_aligns_to_the_start_when_asked(): void
+    {
+        $html = (new ActionGroup)
+            ->add((new Action)->label('Apri')->icon('eye')->url('/open'))
+            ->render('1', start: true);
+
+        $this->assertStringContainsString('justify-content-start', $html);
+        $this->assertStringNotContainsString('justify-content-end', $html);
+    }
+
+    public function test_a_header_group_keeps_the_end_alignment_when_start_is_asked(): void
+    {
+        $html = (new ActionGroup)
+            ->add((new Action)->label('Crea')->icon('plus')->url('/new'))
+            ->render(header: true, start: true);
+
+        $this->assertStringContainsString('justify-content-end', $html);
+        $this->assertStringNotContainsString('justify-content-start', $html);
+    }
+
     public function test_the_same_action_cannot_be_stored_twice(): void
     {
         $action = (new Action)->label('Nota')->icon('note')->url('/nota');

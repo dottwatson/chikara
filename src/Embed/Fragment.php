@@ -107,6 +107,7 @@ final class Fragment
             $expected = $operation === 'create' ? 'create' : ($operation === 'update' ? 'update' : 'delete');
             $sign->assertFits($definition::class, $expected, $operation === 'create' ? null : (string) $id);
             $form->restoreAllow($sign->allow);
+            $form->restoreWith($sign->with);
         }
 
         if ($request->exists(self::REFRESH_FIELD)) {
@@ -208,6 +209,16 @@ final class Fragment
 
         $context = app()->make($class, ['definition' => $definition]);
 
-        return $context instanceof EntityContext ? $context : null;
+        if (! $context instanceof EntityContext) {
+            return null;
+        }
+
+        $sign = Sign::fromRequest();
+
+        if ($sign instanceof Sign && $sign->definition === $definition::class) {
+            $context->useWith($sign->with);
+        }
+
+        return $context;
     }
 }

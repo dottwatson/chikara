@@ -141,9 +141,10 @@ class ActionGroup implements Htmlable
      * @param  string|null  $id  Row id passed to each action so "__ID__" in its URL can be replaced. Null leaves the token in place.
      * @param  bool  $header  True draws header buttons. False draws row buttons. Defaults to false.
      * @param  bool  $joined  True when this group is one segment of a parent Group layout. Defaults to false.
+     * @param  bool  $start  True aligns a row Gap group to the start. Header groups stay at the end. Defaults to false.
      * @return string Rendered HTML, or an empty string when nothing is visible.
      */
-    public function render(?string $id = null, bool $header = false, bool $joined = false): string
+    public function render(?string $id = null, bool $header = false, bool $joined = false, bool $start = false): string
     {
         $visible = $this->visible($this->items);
 
@@ -163,11 +164,12 @@ class ActionGroup implements Htmlable
 
         return view($view, [
             'actions' => $this->layout === ActionLayout::Dropdown
-                ? $this->menuItems($visible, $id, $header)
-                : $this->renderChildren($visible, $id, $header),
+                ? $this->menuItems($visible, $id, $header, $start)
+                : $this->renderChildren($visible, $id, $header, $start),
             'label' => $this->label,
             'header' => $header,
             'joined' => $joined,
+            'start' => $start && ! $header,
         ])->render();
     }
 
@@ -370,9 +372,10 @@ class ActionGroup implements Htmlable
      * @param  list<Action|self>  $items  Items already filtered.
      * @param  string|null  $id  Row id forwarded to each action, or null when the token stays in the URL.
      * @param  bool  $header  True when the items are drawn as header buttons.
+     * @param  bool  $start  True aligns nested row groups to the start.
      * @return list<array{html: string, center: bool}> One entry per item, in the same order.
      */
-    private function menuItems(array $items, ?string $id, bool $header): array
+    private function menuItems(array $items, ?string $id, bool $header, bool $start): array
     {
         $entries = [];
 
@@ -380,7 +383,7 @@ class ActionGroup implements Htmlable
             $entries[] = [
                 'html' => $item instanceof Action
                     ? $item->render($id, $header, true)
-                    : $item->render($id, $header, false),
+                    : $item->render($id, $header, false, $start),
                 'center' => $item instanceof self && $item->layout() === ActionLayout::Group,
             ];
         }
@@ -394,9 +397,10 @@ class ActionGroup implements Htmlable
      * @param  list<Action|self>  $items  Items already filtered.
      * @param  string|null  $id  Row id forwarded to each action, or null when the token stays in the URL.
      * @param  bool  $header  True when the items are drawn as header buttons.
+     * @param  bool  $start  True aligns nested row groups to the start.
      * @return list<string> Rendered HTML fragments, in the same order as $items.
      */
-    private function renderChildren(array $items, ?string $id, bool $header): array
+    private function renderChildren(array $items, ?string $id, bool $header, bool $start): array
     {
         $menu = $this->layout === ActionLayout::Dropdown;
         $joined = $this->layout === ActionLayout::Group;
@@ -409,7 +413,7 @@ class ActionGroup implements Htmlable
                 continue;
             }
 
-            $html[] = $item->render($id, $header, $joined);
+            $html[] = $item->render($id, $header, $joined, $start);
         }
 
         return $html;

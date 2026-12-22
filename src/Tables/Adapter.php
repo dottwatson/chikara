@@ -2,6 +2,7 @@
 
 namespace Chikara\Tables;
 
+use Chikara\Actions\ActionGroup;
 use Chikara\Embed\Constraint;
 use Chikara\EntityDefinition;
 use Chikara\EntityIndex;
@@ -9,6 +10,7 @@ use Chikara\EntityList;
 use Chikara\Http\Lists\Context;
 use Chikara\Http\Lists\Engine;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 use InvalidArgumentException;
 
@@ -18,12 +20,16 @@ use InvalidArgumentException;
  * open() builds an adapter for a definition and binds its Index. forIndex() replaces that Index
  * and clears the cached list and query. useBuilder() makes query() clone the given builder instead
  * of the Index query. limitColumns() restricts the displayed columns. useRowActions() forces row
- * actions on or off. plugins() and settings() are the optional overrides a subclass may return.
- * availablePlugins() and availableSettings() list the names that subclass accepts. This class
- * returns empty lists and does not know plugin names or setting keys. An embed token in the
- * request can constrain the query, the columns, and the
- * actions, and can bind a different Index context. page() renders chikara::embed.listing with the
- * table payload.
+ * actions on or off. rowActions() is the hook a subclass may override after Index::rowActions().
+ * The adapter rebuilds a fresh row group for each record. plugins() and settings() are the
+ * optional overrides a subclass may return. availablePlugins() and availableSettings() list the
+ * names that subclass accepts. This class returns empty lists and does not know plugin names or
+ * setting keys. Settings resolution applies adapter settings() first, then Index settings()
+ * replace the same keys. The Actions column sits at the end unless the resolved actions setting
+ * is head. An embed token in the request can constrain the query, the columns, and the
+ * actions, and can bind a different Index context. getWith() returns the embed bag bound for this
+ * list. Screen DataTables Ajax without a token sees an empty Collection. page() renders
+ * chikara::embed.listing with the table payload.
  */
 abstract class Adapter implements Engine
 {
@@ -44,9 +50,19 @@ abstract class Adapter implements Engine
 
     private bool $rowActions = true;
 
+    private bool $settingsResolved = false;
+
+    /** @var array<string, mixed> */
+    private array $appliedSettings = [];
+
     private bool $constraintResolved = false;
 
     private ?Constraint $constraint = null;
+
+    private bool $withResolved = false;
+
+    /** @var array<string, mixed> */
+    private array $with = [];
 
     /**
      * Build an adapter and bind the definition Index.
@@ -64,6 +80,7 @@ abstract class Adapter implements Engine
         }
 
         $adapter->forIndex($definition->getIndexDefinition());
+        $adapter->hydrateWith();
 
         return $adapter;
     }
@@ -78,6 +95,38 @@ abstract class Adapter implements Engine
         $this->boundIndex = $index;
         $this->entityList = null;
         $this->baseQuery = null;
+        $this->settingsResolved = false;
+        $this->appliedSettings = [];
+
+        if ($this->withResolved) {
+            $index->useWith($this->with);
+        }
+    }
+
+    /**
+     * Bind the embed bag used by getWith() on this adapter and on the bound Index.
+     *
+     * Listing::toHtml() calls this before the table is rendered. App code does not call this method.
+     *
+     * @param  array<string, mixed>  $bag  JSON-safe associative bag already accepted by the embed.
+     */
+    public function useWith(array $bag): void
+    {
+        $this->with = $bag;
+        $this->withResolved = true;
+        $this->index()?->useWith($bag);
+    }
+
+    /**
+     * Return the embed bag bound to this list.
+     *
+     * @return Collection<string, mixed> The bag from Listing::with(). Empty when with() was never called and the request has no listing token.
+     */
+    public function getWith(): Collection
+    {
+        $this->hydrateWith();
+
+        return collect($this->with);
     }
 
     /**
@@ -112,6 +161,24 @@ abstract class Adapter implements Engine
         $this->rowActionsSet = true;
         $this->rowActions = $actions;
     }
+
+    /**
+     * Adjust the actions shown in the row column.
+     *
+     * DatatablesAdapter and StaticAdapter call this after the default show, edit, and delete
+     * actions and after Index::rowActions(), so a subclass can still change what the Index did.
+     * layout() changes how the column draws them. add() and prepend() append or insert actions
+     * and nested groups. remove() drops one by name. The default leaves the group unchanged.
+     * Hidden row actions do not build the group and do not call this method.
+     *
+     * The adapter rebuilds a fresh group for each record and passes that record. An override
+     * declares `?object $row = null` to stay compatible with this signature. A DataTables column
+     * probe calls this method with null.
+     *
+     * @param  ActionGroup  $actions  Row-column group. The method may change its layout and its list.
+     * @param  object|null  $row  Current record. Null in a DataTables column probe.
+     */
+    protected function rowActions(ActionGroup $actions, ?object $row = null): void {}
 
     /**
      * Name the plugins this adapter should keep on.
@@ -268,6 +335,102 @@ abstract class Adapter implements Engine
     }
 
     /**
+     * Decide whether the Actions column sits before the other displayed columns.
+     *
+     * @return bool True when the resolved actions setting is head. tail and an adapter that does not list the setting keep the column at the end.
+     */
+    protected function actionsAtStart(): bool
+    {
+        return $this->resolvedSetting('actions') === 'head';
+    }
+
+    /**
+     * Store the recognized setting overrides.
+     *
+     * Adapter settings() is applied first. Index settings() then replace the same keys. The cache
+     * lasts until forIndex().
+     *
+     * @return void The cache is filled once.
+     */
+    protected function resolveSettings(): void
+    {
+        if ($this->settingsResolved) {
+            return;
+        }
+
+        $this->settingsResolved = true;
+        $this->appliedSettings = $this->acceptedSettings($this->settings());
+        $index = $this->index();
+
+        if ($index instanceof EntityIndex) {
+            $this->appliedSettings = array_replace(
+                $this->appliedSettings,
+                $this->acceptedSettings($index->settings()),
+            );
+        }
+    }
+
+    /**
+     * Keep the setting keys this adapter knows.
+     *
+     * A key is kept when availableSettings() lists it and the value is one of that setting's values.
+     * Every other key, and any other value, is dropped.
+     *
+     * @param  array<mixed>  $settings  Values returned by settings().
+     * @return array<string, mixed> The recognized keys.
+     */
+    protected function acceptedSettings(array $settings): array
+    {
+        $accepted = [];
+
+        foreach (static::availableSettings() as $name => $setting) {
+            $value = $settings[$name] ?? null;
+
+            if (in_array($value, $setting['values'], true)) {
+                $accepted[$name] = $value;
+            }
+        }
+
+        return $accepted;
+    }
+
+    /**
+     * Return one resolved setting, or its catalog default.
+     *
+     * @param  string  $name  A key of availableSettings(). An adapter that does not list the key returns null.
+     * @return mixed The accepted override, or the catalog default when the key was omitted or rejected.
+     */
+    protected function resolvedSetting(string $name): mixed
+    {
+        $this->resolveSettings();
+
+        if (array_key_exists($name, $this->appliedSettings)) {
+            return $this->appliedSettings[$name];
+        }
+
+        return static::availableSettings()[$name]['default'] ?? null;
+    }
+
+    /**
+     * Call Index::rowActions() and then Adapter::rowActions().
+     *
+     * Both hooks receive the current record. A DataTables column probe passes null.
+     *
+     * @param  ActionGroup  $group  Fresh row group for this call.
+     * @param  object|null  $row  Current record. Null in a DataTables column probe.
+     */
+    protected function applyRowActionHooks(ActionGroup $group, ?object $row = null): void
+    {
+        $index = $this->index();
+
+        if ($index !== null) {
+            $index->rowActions($group, $row);
+        }
+
+        $this->rowActions($group, $row);
+    }
+
+    /**
      * Return the column-name limit, from the adapter or from the embed token.
      *
      * @return list<string>|null The names, or null when neither source limited the columns. An explicit empty list is returned as an empty list.
@@ -320,6 +483,22 @@ abstract class Adapter implements Engine
         }
 
         return $this->constraint = $constraint;
+    }
+
+    /**
+     * Bind the bag from an explicit useWith() call, or from the listing token on the request.
+     *
+     * A Screen rows request without a token leaves the bag empty. The bound Index receives the
+     * same bag so Index::rowActions() can call getWith().
+     */
+    private function hydrateWith(): void
+    {
+        if (! $this->withResolved) {
+            $this->with = $this->requestConstraint()?->with ?? [];
+            $this->withResolved = true;
+        }
+
+        $this->index()?->useWith($this->with);
     }
 
     /**
@@ -398,6 +577,7 @@ abstract class Adapter implements Engine
         }
 
         $this->bindTokenContext();
+        $this->hydrateWith();
         $index = $this->index();
 
         if (! $index instanceof EntityIndex) {

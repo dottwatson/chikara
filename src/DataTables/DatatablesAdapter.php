@@ -44,8 +44,8 @@ use Yajra\DataTables\Html\Column;
  * view payload, rows() and ajax() return the JSON rows, and saveCell() writes one inline cell.
  * forIndex() binds an entity index. availablePlugins() and availableSettings() list what this
  * table accepts. plugins() from the Index, or from this adapter when the Index returns null,
- * turns filters, columns, and export on or off. settings() overrides paging, scroll, and compact.
- * Unknown names and keys are ignored.
+ * turns filters, columns, and export on or off. settings() overrides paging, scroll, compact,
+ * and actions. Unknown names and keys are ignored.
  */
 class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
 {
@@ -83,6 +83,8 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * the upper ones. Vertical scrolling hides the buttons either way. scroll turns that vertical
      * scroller on. compact tightens the cells. Both default to false, and only a boolean replaces
      * that default. The page views read an explicit scroll or compact variable before these values.
+     * actions places the Actions column. tail is the default, at the end of the displayed columns.
+     * head puts it at the start.
      *
      * @return array<string, array{default: string|bool, values: list<string>|list<bool>}> Setting name, its default, and the accepted values.
      */
@@ -100,6 +102,10 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'compact' => [
                 'default' => false,
                 'values' => [false, true],
+            ],
+            'actions' => [
+                'default' => 'tail',
+                'values' => ['tail', 'head'],
             ],
         ];
     }
@@ -143,8 +149,6 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     private array $globalColumns = [];
 
-    private ?ActionGroup $rowGroup = null;
-
     private ?string $screenShow = null;
 
     private ?string $screenEdit = null;
@@ -167,16 +171,12 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     /** @var array<string, bool> */
     private array $enabledPlugins = [];
 
-    private bool $settingsResolved = false;
-
-    /** @var array<string, mixed> */
-    private array $appliedSettings = [];
-
     /**
      * Build the Yajra columns for the list.
      *
      * Display columns and the entity list filters are passed to ListedColumns::translate(). Each
-     * result is registered through column(), then withActionColumn() may append the actions column.
+     * result is registered through column(), then withActionColumn() may add the actions column
+     * at the start or at the end.
      *
      * @return list<Column> The registered columns, including the actions column when one was added.
      */
@@ -230,7 +230,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Store the screen row URLs and forget the cached row action group.
+     * Store the screen row URLs used when a row-action group is built.
      *
      * @param  string|null  $show  Detail URL, or null when show is absent.
      * @param  string|null  $edit  Edit URL, or null when edit is absent.
@@ -241,15 +241,14 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->screenShow = $show;
         $this->screenEdit = $edit;
         $this->screenDelete = $delete;
-        $this->rowGroup = null;
     }
 
     /**
-     * Bind an entity index and clear the edit-scheme cache and the action groups.
+     * Bind an entity index and clear the edit-scheme cache.
      *
      * The stored scheme flag and names are reset before parent::forIndex() runs, so the next edit
-     * check reads the new index. Plugin and setting resolution, and the stored column filters, are
-     * cleared with them. The cached row group is dropped after that call.
+     * check reads the new index. Plugin resolution and the stored column filters are cleared with
+     * them. Parent forIndex() clears setting resolution.
      *
      * @param  EntityContext  $index  Index passed to the parent binding.
      */
@@ -259,12 +258,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         $this->editSchemeNames = null;
         $this->pluginsResolved = false;
         $this->enabledPlugins = [];
-        $this->settingsResolved = false;
-        $this->appliedSettings = [];
         $this->columnFilters = [];
         $this->columnFilterLogics = [];
         parent::forIndex($index);
-        $this->rowGroup = null;
     }
 
     /**
@@ -351,66 +347,15 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Store the recognized setting overrides.
-     *
-     * Adapter settings() is applied first. Index settings() then replace the same keys. The cache
-     * lasts until forIndex().
-     *
-     * @return void The cache is filled once.
-     */
-    private function resolveSettings(): void
-    {
-        if ($this->settingsResolved) {
-            return;
-        }
-
-        $this->settingsResolved = true;
-        $this->appliedSettings = $this->acceptedSettings($this->settings());
-        $index = $this->index();
-
-        if ($index instanceof EntityIndex) {
-            $this->appliedSettings = array_replace(
-                $this->appliedSettings,
-                $this->acceptedSettings($index->settings()),
-            );
-        }
-    }
-
-    /**
-     * Keep the setting keys this adapter knows.
-     *
-     * A key is kept when availableSettings() lists it and the value is one of that setting's values.
-     * Every other key, and any other value, is dropped.
-     *
-     * @param  array<mixed>  $settings  Values returned by settings().
-     * @return array<string, mixed> The recognized keys.
-     */
-    private function acceptedSettings(array $settings): array
-    {
-        $accepted = [];
-
-        foreach (self::availableSettings() as $name => $setting) {
-            $value = $settings[$name] ?? null;
-
-            if (in_array($value, $setting['values'], true)) {
-                $accepted[$name] = $value;
-            }
-        }
-
-        return $accepted;
-    }
-
-    /**
      * Return where the page buttons sit.
      *
      * @return string bottom, top, or both. bottom is the default.
      */
     private function paging(): string
     {
-        $this->resolveSettings();
-        $paging = $this->appliedSettings['paging'] ?? self::availableSettings()['paging']['default'];
+        $paging = $this->resolvedSetting('paging');
 
-        return is_string($paging) ? $paging : self::availableSettings()['paging']['default'];
+        return is_string($paging) ? $paging : 'bottom';
     }
 
     /**
@@ -421,10 +366,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      */
     private function booleanSetting(string $name): bool
     {
-        $this->resolveSettings();
-        $value = $this->appliedSettings[$name] ?? self::availableSettings()[$name]['default'];
-
-        return $value === true;
+        return $this->resolvedSetting($name) === true;
     }
 
     /**
@@ -508,7 +450,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * resolves the editors again.
      *
      * @param  Context  $context  Title and row URLs for this list.
-     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, settings: array{scroll: bool, compact: bool}, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
+     * @return array{title: string, columns: list<array<string, mixed>>, filters: list<array{name: string, label: string, type: string, placeholder: string, options: list<array{value: string, label: string}>}>, dataUrl: string|null, export: bool, colvis: bool, paging: string, settings: array{scroll: bool, compact: bool}, showUrl: string|null, editUrl: string|null, destroyUrl: string|null, actionsAtStart: bool, editors: list<array<string, mixed>>, editorAssets: string, inlineUrl: string|null} The view payload. editors and editorAssets are empty when inlineUrl ends up null.
      */
     public function table(Context $context): array
     {
@@ -553,6 +495,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             'showUrl' => $context->showUrl,
             'editUrl' => $context->editUrl,
             'destroyUrl' => $context->destroyUrl,
+            'actionsAtStart' => $this->showsRowActions() && $this->actionsAtStart(),
             'editors' => $inlineUrl === null ? [] : $editors,
             'editorAssets' => $inlineUrl === null ? '' : $this->editorAssets(),
             'inlineUrl' => $inlineUrl,
@@ -627,7 +570,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         }
 
         if ($definition !== null && $attribute instanceof EntityBlueprintAttribute) {
-            $definition->getEditDefinition()->writeAttribute($request, $model, $attribute, $request->input('value'));
+            $edit = $definition->getEditDefinition();
+            $edit->useWith($this->getWith()->all());
+            $edit->writeAttribute($request, $model, $attribute, $request->input('value'));
         } else {
             $inline = $this->inlineEditor($name);
 
@@ -1224,7 +1169,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
         }
 
         try {
-            $attributes = $index->definition()->getEditDefinition()->scheme();
+            $edit = $index->definition()->getEditDefinition();
+            $edit->useWith($this->getWith()->all());
+            $attributes = $edit->scheme();
         } catch (InvalidArgumentException) {
             return null;
         }
@@ -1282,55 +1229,76 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
     }
 
     /**
-     * Append the actions column when the row has actions to render.
+     * Add the actions column when the list can have actions to render.
      *
-     * The list is returned unchanged when row actions are hidden or the row group has nothing left
-     * to show. Otherwise an actions column is added with the translated actions label, search, order,
-     * export, and print turned off, and the chikara-actions classes. Its render closure returns the
-     * row group's HTML for the model key.
+     * The list is returned unchanged when row actions are hidden or the probe group has nothing
+     * left to show. The probe runs without a record, so the header stays even when the current
+     * Ajax page has no visible action. Otherwise an actions column is added with the translated
+     * actions label, search, order, export, and print turned off, and the chikara-actions classes.
+     * The column is prepended when the resolved actions setting is head, and appended when it
+     * is tail. Its render closure rebuilds a fresh group for that record and returns its HTML.
      *
      * @param  list<Column>  $columns  Columns already built.
      * @return list<Column> The same list, plus the actions column when one was added.
      */
     private function withActionColumn(array $columns): array
     {
-        if (! $this->showsRowActions() || ! $this->rowGroup()->hasVisible()) {
+        if (! $this->showsRowActions() || ! $this->probeRowGroup()->hasVisible()) {
             return $columns;
         }
 
-        $columns[] = $this->column('actions', [
+        $column = $this->column('actions', [
             'label' => __('chikara::chikara.actions'),
             'searchable' => false,
             'orderable' => false,
             'exportable' => false,
             'printable' => false,
-            'addClass' => 'text-end text-nowrap chikara-actions',
+            'addClass' => ($this->actionsAtStart() ? 'text-start' : 'text-end').' text-nowrap chikara-actions',
             'render' => function (Model $row): HtmlString {
-                return new HtmlString($this->rowGroup()->render(
+                return new HtmlString($this->makeRowGroup($row)->render(
                     (string) $row->getKey(),
+                    start: $this->actionsAtStart(),
                 ));
             },
         ]);
+
+        if ($this->actionsAtStart()) {
+            array_unshift($columns, $column);
+
+            return $columns;
+        }
+
+        $columns[] = $column;
 
         return $columns;
     }
 
     /**
-     * Build the row actions once for this screen.
+     * Build the probe group used to decide whether the Actions column is present.
+     *
+     * The probe runs without a record, so a hook that adds actions only when the record is
+     * present can hide the column. The Ajax page does not change this decision.
+     *
+     * @return ActionGroup The probe group.
+     */
+    private function probeRowGroup(): ActionGroup
+    {
+        return $this->makeRowGroup(null);
+    }
+
+    /**
+     * Build a fresh row-action group.
      *
      * Show, edit, and delete are added when their URLs are set and an index is bound. Each URL
      * may contain __ID__, replaced per row when the row is rendered. The index then receives the
-     * group through rowActions(), so it can change the layout or the list. A later call returns
-     * the same instance until the screen or the index changes.
+     * group through rowActions(), and this adapter receives it after that, so a subclass can
+     * still change what the Index did. Hidden row actions do not call this method.
      *
-     * @return ActionGroup The cached row group.
+     * @param  object|null  $row  Current record. Null builds the DataTables column probe.
+     * @return ActionGroup A new group. The caller does not reuse it across records.
      */
-    private function rowGroup(): ActionGroup
+    private function makeRowGroup(?object $row): ActionGroup
     {
-        if ($this->rowGroup instanceof ActionGroup) {
-            return $this->rowGroup;
-        }
-
         $group = new ActionGroup;
 
         if ($this->index() !== null) {
@@ -1351,11 +1319,9 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
             if ($items !== []) {
                 $group->add(...$items);
             }
-
-            $this->index()->rowActions($group);
         }
 
-        $this->rowGroup = $group;
+        $this->applyRowActionHooks($group, $row);
 
         return $group;
     }

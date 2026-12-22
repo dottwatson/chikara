@@ -61,7 +61,8 @@ class RelationController
             abort(404);
         }
 
-        $attribute = $this->searchableAttribute(app()->make($definition), $column);
+        $entity = app()->make($definition);
+        $attribute = $this->searchableAttribute($entity, $column, $sign instanceof Sign ? $sign->with : []);
 
         abort_unless($attribute instanceof EntityBlueprintAttribute, 404);
 
@@ -86,19 +87,24 @@ class RelationController
      *
      * @param  EntityDefinition  $definition  Definition of the calling Screen.
      * @param  string  $column  Attribute name to find.
+     * @param  array<string, mixed>  $bag  Bag from the form Sign, bound before scheme() is read.
      * @return EntityBlueprintAttribute|null The matching relation attribute, or null when neither scheme has it. A missing Create or Edit class is skipped.
      */
-    private function searchableAttribute(EntityDefinition $definition, string $column): ?EntityBlueprintAttribute
+    private function searchableAttribute(EntityDefinition $definition, string $column, array $bag): ?EntityBlueprintAttribute
     {
         $namespace = substr($definition::class, 0, (int) strrpos($definition::class, '\\'));
         $schemes = [];
 
         if (is_subclass_of($namespace.'\\Create', EntityCreate::class)) {
-            $schemes[] = $definition->getCreateDefinition()->scheme();
+            $create = $definition->getCreateDefinition();
+            $create->useWith($bag);
+            $schemes[] = $create->scheme();
         }
 
         if (is_subclass_of($namespace.'\\Edit', EntityEdit::class)) {
-            $schemes[] = $definition->getEditDefinition()->scheme();
+            $edit = $definition->getEditDefinition();
+            $edit->useWith($bag);
+            $schemes[] = $edit->scheme();
         }
 
         foreach ($schemes as $attributes) {

@@ -2,6 +2,8 @@
 
 namespace Chikara\Tables;
 
+use Chikara\Actions\Action;
+use Chikara\Actions\ActionGroup;
 use Chikara\Http\Lists\Context;
 use Chikara\Support\TableLimit;
 use Closure;
@@ -12,11 +14,15 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Renders every row of a list in one HTML table.
  *
- * There is no Ajax, no column filter, no export, and no pagination. availablePlugins() and
- * availableSettings() are empty. The query is capped by
+ * There is no Ajax, no column filter, no export, and no pagination. availablePlugins() is empty.
+ * availableSettings() lists actions: tail is the default, and head puts the Actions column first.
+ * The query is capped by
  * TableLimit. Hidden columns are omitted. A cell with a render closure prints that result, and an
  * Htmlable result is marked raw so the view does not escape it. Other cells print the scalar
- * attribute or an empty string. Row links are included only when row actions are shown.
+ * attribute or an empty string. Row actions use the same ActionGroup as DatatablesAdapter, and
+ * they are included only when row actions are shown and at least one current row still has
+ * something to show. The Actions column sits at the end unless the resolved actions setting is
+ * head.
  */
 class StaticAdapter extends Adapter
 {
@@ -41,20 +47,34 @@ class StaticAdapter extends Adapter
     }
 
     /**
-     * List the settings this table reads.
+     * List the settings this table reads, with the values it accepts.
      *
-     * @return array<string, array{default: string, values: list<string>}> Empty. This table has no settings.
+     * actions places the Actions column. tail is the default, at the end of the displayed
+     * columns. head puts it at the start. Any other value is ignored.
+     *
+     * @return array<string, array{default: string, values: list<string>}> Setting name, its default, and the accepted values.
      */
     public static function availableSettings(): array
     {
-        return [];
+        return [
+            'actions' => [
+                'default' => 'tail',
+                'values' => ['tail', 'head'],
+            ],
+        ];
     }
 
     /**
      * Build the static table payload.
      *
+     * When row actions are hidden, show, edit, and destroy are treated as absent and neither
+     * Index::rowActions() nor Adapter::rowActions() is called. Otherwise a fresh row group is
+     * built for each record from those URLs, the bound index may change it, this adapter may
+     * change it after that, and the Actions column is kept only when at least one current row
+     * still has a visible item. Each row then carries the rendered group HTML.
+     *
      * @param  Context  $context  Title and row URLs.
-     * @return array<string, mixed> title, actions, columns, and rows. Each row has cells plus show, edit, and destroy URLs.
+     * @return array<string, mixed> title, actions, actionsAtStart, columns, and rows. Each row has cells and the actions HTML. actionsAtStart is true when the resolved actions setting is head.
      */
     public function table(Context $context): array
     {
@@ -62,24 +82,113 @@ class StaticAdapter extends Adapter
             $this->displayColumns(),
             fn (array $column): bool => ($column['hidden'] ?? false) !== true,
         ));
-        $actions = $this->showsRowActions();
+        $models = $this->limitedQuery()->get();
+        $showActions = $this->showsRowActions();
+        $rows = [];
+        $visible = false;
+
+        foreach ($models as $model) {
+            $html = '';
+
+            if ($showActions) {
+                $group = $this->rowGroup($context->showUrl, $context->editUrl, $context->destroyUrl, $model);
+
+                if ($group->hasVisible()) {
+                    $html = $this->withReturnField($group->render(
+                        (string) $model->getKey(),
+                        start: $this->actionsAtStart(),
+                    ));
+                    $visible = $visible || $html !== '';
+                }
+            }
+
+            $rows[] = [
+                'cells' => array_map(fn (array $column): array => $this->cell($model, $column), $columns),
+                'actions' => $html,
+            ];
+        }
+
+        if (! $visible) {
+            foreach ($rows as $index => $row) {
+                $rows[$index]['actions'] = '';
+            }
+        }
 
         return [
             'title' => $context->title,
-            'actions' => $actions,
+            'actions' => $visible,
+            'actionsAtStart' => $visible && $this->actionsAtStart(),
             'columns' => array_map(fn (array $column): array => [
                 'name' => $column['name'],
                 'label' => $column['label'],
             ], $columns),
-            'rows' => $this->limitedQuery()->get()->map(function (Model $model) use ($columns, $context, $actions): array {
-                return [
-                    'cells' => array_map(fn (array $column): array => $this->cell($model, $column), $columns),
-                    'showUrl' => $actions ? $this->url($context->showUrl, $model) : null,
-                    'editUrl' => $actions ? $this->url($context->editUrl, $model) : null,
-                    'destroyUrl' => $actions ? $this->url($context->destroyUrl, $model) : null,
-                ];
-            })->all(),
+            'rows' => $rows,
         ];
+    }
+
+    /**
+     * Build the row actions for one record.
+     *
+     * Show, edit, and delete are added when their URLs are a non-empty string and an index is bound.
+     * Each URL may contain __ID__, replaced per row when the row is rendered. The index then
+     * receives the group through rowActions(), and this adapter receives it after that, so a
+     * subclass can still change what the Index did. Hidden row actions do not call this method.
+     * The current record is passed to those hooks.
+     *
+     * @param  string|null  $show  Detail URL, or null when show is absent.
+     * @param  string|null  $edit  Edit URL, or null when edit is absent.
+     * @param  string|null  $delete  Delete URL, or null when delete is absent.
+     * @param  object  $row  Current record passed to the row-action hooks.
+     * @return ActionGroup The row group for this record.
+     */
+    private function rowGroup(?string $show, ?string $edit, ?string $delete, object $row): ActionGroup
+    {
+        $group = new ActionGroup;
+        $index = $this->index();
+
+        if ($index !== null) {
+            $items = [];
+
+            if (is_string($show) && $show !== '') {
+                $items[] = Action::show($show, null);
+            }
+
+            if (is_string($edit) && $edit !== '') {
+                $items[] = Action::edit($edit, null);
+            }
+
+            if (is_string($delete) && $delete !== '') {
+                $items[] = Action::delete($delete, null);
+            }
+
+            if ($items !== []) {
+                $group->add(...$items);
+            }
+        }
+
+        $this->applyRowActionHooks($group, $row);
+
+        return $group;
+    }
+
+    /**
+     * Keep the current page as the delete redirect target.
+     *
+     * Action delete forms do not carry a return URL. Static tables sit on embeds and Screen
+     * pages, so each delete form posts the current URL and EntityDelete can redirect back here.
+     *
+     * @param  string  $html  Rendered row actions.
+     * @return string The same HTML, with a hidden return field in every delete form.
+     */
+    private function withReturnField(string $html): string
+    {
+        if ($html === '' || ! str_contains($html, 'data-chikara-delete')) {
+            return $html;
+        }
+
+        $field = '<input type="hidden" name="return" value="'.e(url()->current()).'">';
+
+        return str_replace('</form>', $field.'</form>', $html);
     }
 
     /**
@@ -131,21 +240,5 @@ class StaticAdapter extends Adapter
         $query->limit(is_int($existing) ? min($existing, $cap) : $cap);
 
         return $query;
-    }
-
-    /**
-     * Substitute the row id into a URL template.
-     *
-     * @param  string|null  $url  URL that may contain __ID__. Null or an empty string stays null.
-     * @param  Model  $model  Row whose key replaces __ID__.
-     * @return string|null The URL, or null when there was none.
-     */
-    private function url(?string $url, Model $model): ?string
-    {
-        if ($url === null || $url === '') {
-            return null;
-        }
-
-        return str_replace('__ID__', rawurlencode((string) $model->getKey()), $url);
     }
 }

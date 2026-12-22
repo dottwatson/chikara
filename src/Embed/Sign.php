@@ -14,9 +14,10 @@ use JsonException;
  * the listing constraint token that uses the same name on the rows query.
  *
  * The payload carries the definition class, the operation, the optional record id, the optional
- * allow lists, and an expiry 24 hours ahead. decrypt() and a present but unreadable mark abort
- * with 404. fromRequest() returns null when the field is absent. hold() keeps the mark of the
- * form being rendered so relation and attachment URLs can carry it.
+ * allow lists, the optional with() bag, and an expiry 24 hours ahead. decrypt() and a present but
+ * unreadable mark abort with 404. A missing with key is an empty bag. A malformed with key is 404.
+ * fromRequest() returns null when the field is absent. hold() keeps the mark of the form being
+ * rendered so relation and attachment URLs can carry it.
  */
 final class Sign
 {
@@ -31,12 +32,14 @@ final class Sign
      * @param  string  $operation  create, update, or delete.
      * @param  string|null  $id  Record id for update and delete. Null for create.
      * @param  Allow|null  $allow  Extra declaration from the embed, or null when none was called.
+     * @param  array<string, mixed>  $with  JSON-safe bag from Form::with(). Defaults to an empty bag.
      */
     public function __construct(
         public string $definition,
         public string $operation,
         public ?string $id,
         public ?Allow $allow,
+        public array $with = [],
     ) {}
 
     /**
@@ -51,6 +54,7 @@ final class Sign
             'operation' => $this->operation,
             'id' => $this->id,
             'allow' => $this->allow?->payload(),
+            'with' => $this->with,
             'exp' => now()->addHours(24)->getTimestamp(),
         ], JSON_THROW_ON_ERROR);
 
@@ -85,6 +89,7 @@ final class Sign
         $operation = $decoded['operation'] ?? null;
         $id = array_key_exists('id', $decoded) ? $decoded['id'] : null;
         $allow = array_key_exists('allow', $decoded) ? $decoded['allow'] : null;
+        $with = array_key_exists('with', $decoded) ? $decoded['with'] : null;
 
         if (! is_string($definition) || ! is_a($definition, EntityDefinition::class, true)) {
             abort(404);
@@ -108,11 +113,12 @@ final class Sign
 
         try {
             $lists = Allow::fromToken($allow);
+            $bag = Bag::fromToken($with);
         } catch (\InvalidArgumentException) {
             abort(404);
         }
 
-        return new self($definition, $operation, $id === null ? null : (string) $id, $lists);
+        return new self($definition, $operation, $id === null ? null : (string) $id, $lists, $bag);
     }
 
     /**

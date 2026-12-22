@@ -1,21 +1,36 @@
 @php
     $showActions = $actions ?? true;
+    $actionsAtStart = $actionsAtStart ?? false;
+    $actionsAlign = $actionsAtStart ? 'text-start' : 'text-end';
 @endphp
+@if ($showActions)
+    @once
+        {!! \Chikara\Support\Assets::render([\Chikara\Support\Assets::TABLE_SCRIPT]) !!}
+    @endonce
+@endif
 <div class="table-responsive">
-    <table class="table table-striped mb-0">
+    <table class="table table-striped mb-0" @if ($showActions) data-chikara-confirm="{{ __('chikara::chikara.delete_confirm') }}" @endif>
         <thead>
             <tr>
+                @if ($showActions && $actionsAtStart)
+                    <th class="{{ $actionsAlign }}">{{ __('chikara::chikara.actions') }}</th>
+                @endif
                 @foreach ($columns as $column)
                     <th>{{ $column['label'] }}</th>
                 @endforeach
-                @if ($showActions)
-                    <th class="text-end">{{ __('chikara::chikara.actions') }}</th>
+                @if ($showActions && ! $actionsAtStart)
+                    <th class="{{ $actionsAlign }}">{{ __('chikara::chikara.actions') }}</th>
                 @endif
             </tr>
         </thead>
         <tbody>
             @foreach ($rows as $row)
                 <tr>
+                    @if ($showActions && $actionsAtStart)
+                        <td class="{{ $actionsAlign }} text-nowrap chikara-actions">
+                            {!! $row['actions'] !!}
+                        </td>
+                    @endif
                     @foreach ($row['cells'] as $cell)
                         <td>
                             @if ($cell['raw'])
@@ -25,22 +40,9 @@
                             @endif
                         </td>
                     @endforeach
-                    @if ($showActions)
-                        <td class="text-end text-nowrap">
-                            @if ($row['showUrl'])
-                                <a href="{{ $row['showUrl'] }}">{{ __('chikara::chikara.show') }}</a>
-                            @endif
-                            @if ($row['editUrl'])
-                                <a href="{{ $row['editUrl'] }}">{{ __('chikara::chikara.edit') }}</a>
-                            @endif
-                            @if ($row['destroyUrl'])
-                                <form class="d-inline" method="POST" action="{{ $row['destroyUrl'] }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <input type="hidden" name="return" value="{{ url()->current() }}">
-                                    <button class="btn btn-link p-0 align-baseline" type="submit">{{ __('chikara::chikara.delete') }}</button>
-                                </form>
-                            @endif
+                    @if ($showActions && ! $actionsAtStart)
+                        <td class="{{ $actionsAlign }} text-nowrap chikara-actions">
+                            {!! $row['actions'] !!}
                         </td>
                     @endif
                 </tr>

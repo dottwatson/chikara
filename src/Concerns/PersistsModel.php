@@ -53,6 +53,8 @@ trait PersistsModel
      */
     public function writeAttribute(Request $request, Model $model, EntityBlueprintAttribute $attribute, mixed $value): void
     {
+        $this->bindListingWith();
+
         if ($value === '') {
             $value = null;
         }

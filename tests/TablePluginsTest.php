@@ -8,11 +8,14 @@ use Chikara\Actions\ActionLayout;
 use Chikara\DataTables\DatatablesAdapter;
 use Chikara\Http\Lists\Context;
 use Chikara\Tests\Fixtures\TablePlugins\ActionNoteTable;
+use Chikara\Tests\Fixtures\TablePlugins\CustomActionNoteTable;
 use Chikara\Tests\Fixtures\TablePlugins\Note;
 use Chikara\Tests\Fixtures\TablePlugins\NoteDefinition;
 use Chikara\Tests\Fixtures\TablePlugins\NoteIndex;
 use Chikara\Tests\Fixtures\TablePlugins\NoteTable;
 use Chikara\Tests\Fixtures\TablePlugins\PagingTable;
+use Chikara\Tests\Fixtures\TablePlugins\RecordingActionNoteTable;
+use Chikara\Tests\Fixtures\TablePlugins\RemovingPrintNoteTable;
 use Chikara\Tests\Fixtures\TablePlugins\ScrollTable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
@@ -51,6 +54,7 @@ class TablePluginsTest extends TestCase
         NoteIndex::$settings = [];
         NoteIndex::$rowActions = null;
         NoteIndex::$declareColumns = false;
+        RecordingActionNoteTable::$called = false;
     }
 
     public function test_a_list_keeps_filters_columns_export_and_bottom_paging(): void
@@ -271,6 +275,38 @@ class TablePluginsTest extends TestCase
         $this->assertStringContainsString('data-chikara-compact="1"', $html);
     }
 
+    public function test_index_actions_head_puts_the_column_first_and_an_unknown_value_is_ignored(): void
+    {
+        NoteIndex::$declareColumns = true;
+        NoteIndex::$settings = ['actions' => 'head'];
+        $table = new ActionNoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $head = $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+
+        $this->assertSame('actions', $head['columns'][0]['name']);
+
+        NoteIndex::$settings = ['actions' => 'start'];
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $tail = $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+
+        $this->assertSame('name', $tail['columns'][0]['name']);
+        $this->assertSame('actions', $tail['columns'][array_key_last($tail['columns'])]['name']);
+    }
+
     public function test_index_scroll_and_compact_override_the_adapter_settings(): void
     {
         NoteIndex::$plugins = null;
@@ -377,6 +413,104 @@ class TablePluginsTest extends TestCase
         $this->assertFalse(collect($payload['columns'])->contains('name', 'actions'));
     }
 
+    public function test_hidden_row_actions_skip_the_adapter_hook(): void
+    {
+        NoteIndex::$declareColumns = true;
+        $table = new RecordingActionNoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $table->useRowActions(false);
+        $payload = $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+
+        $this->assertFalse(RecordingActionNoteTable::$called);
+        $this->assertFalse(collect($payload['columns'])->contains('name', 'actions'));
+    }
+
+    public function test_default_datatables_row_actions_keep_the_current_buttons(): void
+    {
+        Note::query()->create(['name' => 'Ada']);
+        NoteIndex::$declareColumns = true;
+        $table = new ActionNoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+        $rows = $this->rows($table, []);
+        $html = (string) ($rows['data'][0]['actions'] ?? '');
+
+        $this->assertStringContainsString('gap-1', $html);
+        $this->assertStringContainsString('btn btn-sm btn-outline-secondary', $html);
+        $this->assertStringContainsString('ti ti-eye', $html);
+        $this->assertStringContainsString('ti ti-pencil', $html);
+        $this->assertStringContainsString('ti ti-trash', $html);
+        $this->assertStringContainsString('href="/show/1"', $html);
+        $this->assertStringContainsString('href="/edit/1"', $html);
+        $this->assertStringContainsString('btn btn-sm btn-outline-danger', $html);
+        $this->assertStringContainsString('data-chikara-delete', $html);
+    }
+
+    public function test_an_adapter_changes_the_row_actions_layout_and_list(): void
+    {
+        Note::query()->create(['name' => 'Ada']);
+        NoteIndex::$declareColumns = true;
+        $table = new CustomActionNoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+        $rows = $this->rows($table, []);
+        $html = (string) ($rows['data'][0]['actions'] ?? '');
+
+        $this->assertStringContainsString('btn-group', $html);
+        $this->assertStringContainsString('href="/copia/1"', $html);
+        $this->assertStringContainsString('href="/show/1"', $html);
+        $this->assertStringContainsString('href="/edit/1"', $html);
+        $this->assertStringNotContainsString('data-chikara-delete', $html);
+        $this->assertTrue(strpos($html, 'href="/copia/1"') < strpos($html, 'href="/show/1"'));
+    }
+
+    public function test_the_adapter_row_actions_hook_runs_after_the_index_hook(): void
+    {
+        Note::query()->create(['name' => 'Ada']);
+        NoteIndex::$declareColumns = true;
+        NoteIndex::$rowActions = function (ActionGroup $actions): void {
+            $actions->add(
+                (new Action)->name('print')->label('Stampa')->icon('printer')->url('/stampa/__ID__'),
+            );
+        };
+        $table = new RemovingPrintNoteTable;
+        $table->forIndex(new NoteIndex(new NoteDefinition));
+        $table->table(new Context(
+            'Note',
+            '/show/__ID__',
+            '/edit/__ID__',
+            '/delete/__ID__',
+            '/rows',
+            null,
+        ));
+        $rows = $this->rows($table, []);
+        $html = (string) ($rows['data'][0]['actions'] ?? '');
+
+        $this->assertStringContainsString('href="/show/1"', $html);
+        $this->assertStringNotContainsString('href="/stampa/1"', $html);
+    }
+
     /**
      * @param  array<string, mixed>  $extra
      * @return array<string, mixed>
@@ -433,7 +567,9 @@ class TablePluginsTest extends TestCase
 
 namespace Chikara\Tests\Fixtures\TablePlugins;
 
+use Chikara\Actions\Action;
 use Chikara\Actions\ActionGroup;
+use Chikara\Actions\ActionLayout;
 use Chikara\DataTables\DatatablesAdapter;
 use Chikara\Entities\EntityBlueprint;
 use Chikara\Entities\Filters;
@@ -521,7 +657,7 @@ class NoteIndex extends EntityIndex
         return self::$export;
     }
 
-    public function rowActions(ActionGroup $actions): void
+    public function rowActions(ActionGroup $actions, ?object $row = null): void
     {
         if (self::$rowActions instanceof Closure) {
             (self::$rowActions)($actions);
@@ -552,6 +688,36 @@ class ActionNoteTable extends DatatablesAdapter
     public function query(): Builder
     {
         return Note::query();
+    }
+}
+
+class CustomActionNoteTable extends ActionNoteTable
+{
+    protected function rowActions(ActionGroup $actions, ?object $row = null): void
+    {
+        $actions->layout(ActionLayout::Group);
+        $actions->remove('delete');
+        $actions->prepend(
+            (new Action)->name('copy')->label('Copia')->icon('copy')->url('/copia/__ID__'),
+        );
+    }
+}
+
+class RemovingPrintNoteTable extends ActionNoteTable
+{
+    protected function rowActions(ActionGroup $actions, ?object $row = null): void
+    {
+        $actions->remove('print');
+    }
+}
+
+class RecordingActionNoteTable extends ActionNoteTable
+{
+    public static bool $called = false;
+
+    protected function rowActions(ActionGroup $actions, ?object $row = null): void
+    {
+        self::$called = true;
     }
 }
 

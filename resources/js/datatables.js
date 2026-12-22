@@ -582,7 +582,7 @@ function initChikaraTable(element) {
             title: element.dataset.chikaraActionsLabel,
             orderable: false,
             searchable: false,
-            className: 'text-end text-nowrap chikara-actions chikara-no-export chikara-no-print',
+            className: `${element.dataset.chikaraActionsStart === '1' ? 'text-start' : 'text-end'} text-nowrap chikara-actions chikara-no-export chikara-no-print`,
             render: (_data, _type, row) => actions(element, row),
         });
     }
@@ -862,7 +862,9 @@ function actions(element, row) {
         parts.push(`<form data-chikara-delete method="POST" action="${element.dataset.chikaraDestroy.replace('__ID__', id)}" class="d-inline"><input type="hidden" name="_token" value="${token}"><input type="hidden" name="_method" value="DELETE"><button class="btn btn-sm btn-outline-danger" type="submit">${element.dataset.chikaraDeleteLabel}</button></form>`);
     }
 
-    return `<div class="d-flex justify-content-end flex-nowrap gap-1">${parts.join('')}</div>`;
+    const justify = element.dataset.chikaraActionsStart === '1' ? 'justify-content-start' : 'justify-content-end';
+
+    return `<div class="d-flex ${justify} flex-nowrap gap-1">${parts.join('')}</div>`;
 }
 
 function escapeInline(value) {

@@ -10,7 +10,9 @@ use Chikara\Attachments\DraftStore;
 use Chikara\Embed\Allow;
 use Chikara\Embed\Sign;
 use Chikara\EntityAttachment;
+use Chikara\EntityCreate;
 use Chikara\EntityDefinition;
+use Chikara\EntityEdit;
 use Chikara\Http\Entities\Screens;
 use Chikara\Support\Allowable;
 use Chikara\Support\OperationGate;
@@ -903,7 +905,41 @@ class AttachmentController
             ];
         }
 
+        $this->bindFormWith($definition, $operation, $sign instanceof Sign ? $sign->with : []);
+
         return null;
+    }
+
+    /**
+     * Bind the form bag onto Create or Edit when a later read uses that scheme.
+     *
+     * @param  class-string<EntityDefinition>  $definition  Definition named by the draft.
+     * @param  string  $operation  create or edit.
+     * @param  array<string, mixed>  $bag  Bag from the form Sign, or an empty bag.
+     */
+    private function bindFormWith(string $definition, string $operation, array $bag): void
+    {
+        $instance = app($definition);
+
+        if (! $instance instanceof EntityDefinition) {
+            return;
+        }
+
+        $namespace = substr($definition, 0, (int) strrpos($definition, '\\'));
+        $class = $operation === 'edit' ? $namespace.'\\Edit' : $namespace.'\\Create';
+        $expected = $operation === 'edit' ? EntityEdit::class : EntityCreate::class;
+
+        if (! class_exists($class) || ! is_subclass_of($class, $expected)) {
+            return;
+        }
+
+        if ($operation === 'edit') {
+            $instance->getEditDefinition()->useWith($bag);
+
+            return;
+        }
+
+        $instance->getCreateDefinition()->useWith($bag);
     }
 
     /**

@@ -3,12 +3,15 @@
 namespace Chikara;
 
 use Chikara\Attachments\DraftStore;
+use Chikara\Embed\Constraint;
+use Chikara\Embed\Sign;
 use Chikara\Entities\EntityBlueprintAttribute;
 use Chikara\Entities\FormLayout;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\Validator;
 
@@ -20,9 +23,14 @@ use Illuminate\Validation\Validator;
  * manageable attributes. fillValidated() rejects a scheme attribute that is not in the model
  * $fillable. The redirect after a save follows the return input only when that URL is on the same
  * host. layout() is null until a form overrides it. formView() is chikara::form.
+ * getWith() returns the embed bag bound for this request. An unbound context returns an empty
+ * Collection. App code reads the bag through getWith() and does not decrypt Sign or Constraint.
  */
 abstract class EntityContext
 {
+    /** @var array<string, mixed> */
+    private array $with = [];
+
     /**
      * Store the definition this operation belongs to.
      *
@@ -30,6 +38,72 @@ abstract class EntityContext
      * @return void
      */
     public function __construct(protected EntityDefinition $definition) {}
+
+    /**
+     * Return the embed bag bound to this context.
+     *
+     * @return Collection<string, mixed> The bag from with(). Empty when with() was never called or no bag was bound.
+     */
+    public function getWith(): Collection
+    {
+        return collect($this->with);
+    }
+
+    /**
+     * Bind the embed bag used by getWith().
+     *
+     * Listing and Form call this before scheme() and rowActions(). persist(), remove(), and
+     * archive() bind the bag from the request Sign. App code does not call this method.
+     *
+     * @param  array<string, mixed>  $bag  JSON-safe associative bag already accepted by the embed.
+     */
+    public function useWith(array $bag): void
+    {
+        $this->with = $bag;
+    }
+
+    /**
+     * Bind the bag from the form Sign on the current request, when one is present.
+     *
+     * A missing Sign leaves the bag unchanged, so a Screen POST without a mark keeps an empty
+     * Collection. A Sign for another definition is ignored here: authorization already rejected it.
+     */
+    protected function bindSignWith(): void
+    {
+        $sign = Sign::fromRequest();
+
+        if ($sign instanceof Sign && $sign->definition === $this->definition()::class) {
+            $this->useWith($sign->with);
+        }
+    }
+
+    /**
+     * Bind the bag from the listing token on the current request, when one is present.
+     *
+     * Screen DataTables rows and inline requests without a token leave the bag empty.
+     */
+    protected function bindListingWith(): void
+    {
+        if (! app()->bound('request')) {
+            return;
+        }
+
+        $token = request()->query(Constraint::QUERY);
+
+        if (! is_string($token) || $token === '') {
+            $token = request()->input(Constraint::QUERY);
+        }
+
+        if (! is_string($token) || $token === '') {
+            return;
+        }
+
+        $constraint = Constraint::decrypt($token);
+
+        if ($constraint->definition === $this->definition()::class) {
+            $this->useWith($constraint->with);
+        }
+    }
 
     /**
      * Return the definition this operation was built with.
