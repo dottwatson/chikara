@@ -100,7 +100,7 @@ Prints entity slug and ability name, sorted by entity then name. No database wri
 php artisan chikara:doctor
 ```
 
-Checks that package routes are registered exactly once, directory operations match classes and controllers, a model with `deleted_at` uses `SoftDeletes`, and registered model/definition/listing match the Screen (including the definition's model). Exits successfully only when all four checks report no issues.
+Checks that package routes are registered exactly once, directory operations match classes and controllers, a model with `deleted_at` uses `SoftDeletes`, registered model/definition/listing match the Screen (including the definition's model), and the configured ACL adapter does not accept ten random users as superadmin. Exits successfully only when every check reports no issues.
 
 ## `chikara:man`
 

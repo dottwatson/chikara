@@ -10,7 +10,7 @@ php artisan chikara:entity list
 php artisan route:list --name=chikara
 ```
 
-`doctor` checks registered routes, directory/class consistency, and soft-delete setup. The entity list shows the directory's slugs, models, and operations. `php artisan about` includes the Chikara prefix, guard, and log level after installation. Check `storage/logs/chikara.log` when the package channel is enabled, or `storage/logs/laravel.log` for exceptions. A custom [`logging.channels.chikara`](configuration.md#logging-and-attachments) may use a different destination.
+`doctor` checks registered routes, directory/class consistency, soft-delete setup, and an ACL adapter whose `superadmin()` accepts ten random users. The entity list shows the directory's slugs, models, and operations. `php artisan about` includes the Chikara prefix, guard, and log level after installation. Check `storage/logs/chikara.log` when the package channel is enabled, or `storage/logs/laravel.log` for exceptions. A custom [`logging.channels.chikara`](configuration.md#logging-and-attachments) may use a different destination.
 
 ### Package code and local verification
 
@@ -60,8 +60,9 @@ For frontend source changes, run `npm run build` in the package checkout after i
 | Sign-in returns to sign-in | Check session cookie, domain, `APP_URL`, and `SESSION_DOMAIN`; the prefix must be reachable on the same host. |
 | Too many attempts or wrong reset destination | Wait for the 60-second limiter; successful reset-email sends count. Verify that `Chikara::routes()` registers the reset URL. |
 | Account change rejected | Email and password changes require `current_password`; a new password must be confirmed and satisfy app rules. |
-| Every resource returns 403 | Register and grant the [screen abilities](permissions.md#grant-screen-abilities). For roles, check `hasRole()` or the bound checker. |
+| Every resource returns 403 | Register and grant the [screen abilities](permissions.md#grant-screen-abilities). For roles, check `hasRole()` or the configured [ACL adapter](permissions.md#replace-the-acl-adapter). |
 | Superadmin still gets panel-wide 403 | The entry gate is Laravel `can:`. Assign its ability or leave `gate` unset and use screen permissions. |
+| `doctor` reports that `superadmin()` accepted 10 random users | The install stub, or another open adapter, still treats every sampled user as superadmin. Restrict `superadmin()` in the configured ACL adapter. |
 | Menu hidden but URL works, or vice versa | Review the [menu checks](navigation.md#visibility) separately from route authorization. |
 
 ### Lists and forms

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\Test;
-use Spatie\Permission\Exceptions\RoleDoesNotExist;
+use RuntimeException;
 
 class MenuLoaderTest extends TestCase
 {
@@ -417,7 +417,7 @@ class MenuLoaderMissingRole implements Authenticatable
     public function hasRole(string $role): bool
     {
         if ($role === 'missing') {
-            throw new RoleDoesNotExist;
+            throw new RuntimeException('missing role');
         }
 
         return $role === 'admin';
@@ -454,10 +454,4 @@ class MenuLoaderMissingRole implements Authenticatable
     {
         return 'remember';
     }
-}
-
-namespace Spatie\Permission\Exceptions;
-
-if (! class_exists(RoleDoesNotExist::class, false)) {
-    class RoleDoesNotExist extends \RuntimeException {}
 }

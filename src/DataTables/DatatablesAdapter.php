@@ -847,7 +847,7 @@ class DatatablesAdapter extends Adapter implements EditsCells, ServesRows
      * current guard user: a superadmin, one named role, or one named permission.
      *
      * @param  array{roles: list<string>, permissions: list<string>}  $rules  Role and permission names, as returned by permissionRules().
-     * @return bool True when the lists are empty, the user holds a superadmin role, or the user matches a role or a permission.
+     * @return bool True when the lists are empty, the user is a panel superadmin, or the user matches a role or a permission.
      */
     protected function allowsColumn(array $rules): bool
     {

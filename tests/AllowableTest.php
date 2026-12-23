@@ -2,6 +2,7 @@
 
 namespace Chikara\Tests;
 
+use Chikara\Support\AclAdapter;
 use Chikara\Support\Allowable;
 use Chikara\Tests\Access\PermitScreen;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -73,7 +74,7 @@ class AllowableTest extends TestCase
     #[Test]
     public function test_a_guest_an_empty_list_and_a_superadmin_follow_access(): void
     {
-        config(['chikara.superadmin_roles' => ['developer']]);
+        config(['chikara.acl' => AllowableDeveloperAclAdapter::class]);
         $gate = new AllowableGate;
         $developer = new AllowableUser(1, ['developer']);
         $editor = new AllowableUser(2, ['editor']);
@@ -129,6 +130,24 @@ class AllowableTest extends TestCase
         $this->assertFalse($screen->canList($other));
         $this->assertFalse($screen->canList(null));
         $this->assertTrue($screen->allowAny(permissions: $screen->permissionName('list'), user: $holder));
+    }
+}
+
+class AllowableDeveloperAclAdapter extends AclAdapter
+{
+    public static function role(string $role, ?Authenticatable $user): bool
+    {
+        return $user instanceof AllowableUser && $user->hasRole($role);
+    }
+
+    public static function permission(string $permission, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function superadmin(?Authenticatable $user): bool
+    {
+        return static::role('developer', $user);
     }
 }
 

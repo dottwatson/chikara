@@ -1,6 +1,6 @@
 # Authorize operators and protect routes
 
-Chikara uses Laravel Gate for abilities and a separate role checker for roles. Set the [entry gate](configuration.md#guard-and-entry-gate) if the entire panel is restricted, then authorize each screen and any custom routes.
+Chikara asks an ACL adapter for one role, one permission, and the superadmin answer. The default adapter uses Laravel Gate for abilities and `hasRole()` for roles. Set the [entry gate](configuration.md#guard-and-entry-gate) if the entire panel is restricted, then authorize each screen and any custom routes.
 
 ## Grant screen abilities
 
@@ -51,9 +51,9 @@ On the screen, this keeps the pencil off even if the inline ability is granted. 
 
 | Method on `Access` | Inputs | Result |
 | --- | --- | --- |
-| `permission($user, $ability)` | User, ability name | Panel superadmin or Gate; null user or empty ability denies |
-| `role($user, $role)` | User, role name | Panel superadmin or role checker; empty role denies |
-| `superadmin($user)` | User | Matches a role from `chikara.superadmin_roles` |
+| `permission($user, $ability)` | User, ability name | Panel superadmin or the ACL adapter; null user or empty ability denies |
+| `role($user, $role)` | User, role name | Panel superadmin or the ACL adapter; empty role denies |
+| `superadmin($user)` | User | Asks the ACL adapter; built-in adapters deny, the application adapter decides |
 | `anyPermission($user, $abilities)`, `anyRole($user, $roles)` | User, list | OR; empty list denies |
 | `allPermission($user, $abilities)`, `allRole($user, $roles)` | User, list | AND; empty list denies |
 | `allowsPermission($ability)` | Ability for the panel guard user | `null` or `''` means no extra check and allows |
@@ -63,21 +63,40 @@ On the screen, this keeps the pencil off even if the inline ability is granted. 
 | `allowAny($permissions, $roles, $user)` | OR across named permissions and roles; guest or both lists absent denies |
 | `allowAll($permissions, $roles, $user)` | Every named permission and every named role; guest or both lists absent denies |
 | `allowUntil($permissions, $roles, $user)` | Allows when both lists are absent, even for a guest; otherwise uses `allowAny()` |
-| `isSuperadmin($user)` | Checks the panel role list |
+| `isSuperadmin($user)` | Asks the ACL adapter whether the user is a panel superadmin |
 | `allowDeclared($method, $permissions, $roles, $user)` | Runs one of the declarations by name |
 
 Omitting the user or passing `user: false` uses the panel guard user; passing `user: null` denotes a guest. With at least one named check, panel superadmin passes the internal `allowAny()` and `allowAll()` checks. Empty lists for both arguments still deny. This is not a global `Gate::before`. It does not skip Laravel's panel entry middleware or arbitrary logic in your own `can*` overrides.
 
-### Replace role lookup
+### Replace the ACL adapter
 
 ```php
-use App\Auth\DirectoryRoleChecker;
-use Chikara\Support\RoleChecker;
+use App\Acl\AclAdapter;
+use Chikara\Support\SpatieAclAdapter;
 
-$this->app->singleton(RoleChecker::class, DirectoryRoleChecker::class);
+// config/chikara.php
+'acl' => AclAdapter::class,
+// or, when spatie/laravel-permission is installed:
+// 'acl' => SpatieAclAdapter::class,
 ```
 
-Use this in a provider when roles come from your own directory. The contract is `hasRole(?Authenticatable $user, string $role): bool`, with `Illuminate\Contracts\Auth\Authenticatable`. The default checker calls the user's `hasRole()` if present, treats `RoleDoesNotExist` as a denial, and rethrows other exceptions. A custom checker should return `false` for null users, empty names, and unknown roles. Without either role mechanism, role checks deny and Gate permissions still work.
+`Chikara\Support\AclAdapter` is the bridge to the real authorization system. Each method takes one name and the user, and returns a boolean:
+
+| Method | Result |
+| --- | --- |
+| `role($role, $user)` | Whether `$user` holds that one role |
+| `permission($permission, $user)` | Whether `$user` passes that one permission |
+| `superadmin($user)` | Whether `$user` is a panel superadmin |
+
+`Access` applies the superadmin bypass after `superadmin()` returns. Adapter `role()` and `permission()` answer only the named check. `allowAny()`, `allowAll()`, and `allowUntil()` stay on `Allowable` and loop over those single-name answers.
+
+The default `GateAclAdapter` checks permissions with `Gate::forUser($user)->check()`. Roles call `$user->hasRole($role)` when that method exists. A missing role, a missing permission, or a failed lookup is a denial: `role()` and `permission()` return `false` and do not throw. Superadmin is false. Without `hasRole()`, role checks deny and Gate permissions still work.
+
+`SpatieAclAdapter` is a convenience adapter. It calls Spatie `hasRole()` and `hasPermissionTo()`, and passes the panel guard when one is configured. A missing grant is a denial and does not throw. Superadmin is false. Chikara does not require `spatie/laravel-permission`. Selecting this adapter without that package throws.
+
+`chikara:install` writes `app/Acl/AclAdapter.php`. That class extends `GateAclAdapter` and returns `true` from `superadmin()` so the panel is usable immediately. A newly published `config/chikara.php` points `acl` at `App\Acl\AclAdapter`. Restrict `superadmin()` to the accounts that should bypass panel role and permission checks. `chikara:doctor` reports an adapter whose `superadmin()` accepts ten random users.
+
+A custom adapter extends `AclAdapter`, `GateAclAdapter`, or `SpatieAclAdapter`. Return `false` for a null user, an empty name, and an unknown grant. Do not throw for a missing role or permission.
 
 ## Protect a custom route
 

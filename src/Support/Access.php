@@ -5,15 +5,16 @@ namespace Chikara\Support;
 use Chikara\Chikara;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 
 /**
  * Single permission, role, and superadmin check inside the panel.
  *
  * Permission aliases stay Laravel Gate abilities. define() registers them with Gate::define().
- * permission() grants a configured superadmin role, otherwise it asks Gate::forUser()->check().
- * Roles are not Gate abilities: role() grants a superadmin, otherwise it asks RoleChecker.
- * Superadmin is a panel rule from config('chikara.superadmin_roles'), not a Gate::before hook.
- * A null user is a denial. This class does not extend Gate and does not import a permissions package.
+ * permission() and role() grant a panel superadmin first, then ask the configured AclAdapter.
+ * The adapter answers one name at a time and does not apply the bypass. Superadmin is whatever
+ * AclAdapter::superadmin() returns, not a Gate::before hook. A null user is a denial. The
+ * default adapter is GateAclAdapter. This class does not extend Gate.
  */
 final class Access
 {
@@ -33,7 +34,7 @@ final class Access
      *
      * @param  Authenticatable|null  $user  Guard user, or null when nobody is signed in.
      * @param  string  $ability  Ability name. An empty name is a denial.
-     * @return bool True when $user is a superadmin, or Gate accepts the ability for $user.
+     * @return bool True when $user is a superadmin, or the ACL adapter accepts the ability.
      */
     public static function permission(?Authenticatable $user, string $ability): bool
     {
@@ -45,7 +46,7 @@ final class Access
             return true;
         }
 
-        return Gate::forUser($user)->check($ability);
+        return self::adapter()::permission($ability, $user);
     }
 
     /**
@@ -53,7 +54,7 @@ final class Access
      *
      * @param  Authenticatable|null  $user  Guard user, or null when nobody is signed in.
      * @param  string  $role  Role name. An empty name is a denial.
-     * @return bool True when $user is a superadmin, or RoleChecker accepts the role.
+     * @return bool True when $user is a superadmin, or the ACL adapter accepts the role.
      */
     public static function role(?Authenticatable $user, string $role): bool
     {
@@ -65,14 +66,14 @@ final class Access
             return true;
         }
 
-        return self::checker()->hasRole($user, $role);
+        return self::adapter()::role($role, $user);
     }
 
     /**
-     * Decide whether $user holds one configured superadmin role.
+     * Decide whether $user is a panel superadmin.
      *
      * @param  Authenticatable|null  $user  Guard user, or null when nobody is signed in.
-     * @return bool True when RoleChecker accepts one name from superadmin_roles.
+     * @return bool True when the ACL adapter accepts $user as superadmin.
      */
     public static function superadmin(?Authenticatable $user): bool
     {
@@ -80,13 +81,7 @@ final class Access
             return false;
         }
 
-        foreach (self::superadminRoles() as $role) {
-            if (self::checker()->hasRole($user, $role)) {
-                return true;
-            }
-        }
-
-        return false;
+        return self::adapter()::superadmin($user);
     }
 
     /**
@@ -189,36 +184,24 @@ final class Access
     }
 
     /**
-     * Resolve the bound RoleChecker.
+     * Resolve the configured ACL adapter class.
      *
-     * @return RoleChecker The container RoleChecker.
-     */
-    private static function checker(): RoleChecker
-    {
-        return app(RoleChecker::class);
-    }
-
-    /**
-     * Read the configured superadmin role names.
+     * A missing or empty value uses GateAclAdapter. The class must extend AclAdapter.
      *
-     * @return list<string> Non-empty strings from superadmin_roles. Any other config shape yields an empty list.
+     * @return class-string<AclAdapter> Adapter class that answers role, permission, and superadmin.
      */
-    private static function superadminRoles(): array
+    public static function adapter(): string
     {
-        $roles = config('chikara.superadmin_roles');
+        $adapter = config('chikara.acl', GateAclAdapter::class);
 
-        if (! is_array($roles)) {
-            return [];
+        if ($adapter === null || $adapter === '') {
+            $adapter = GateAclAdapter::class;
         }
 
-        $names = [];
-
-        foreach ($roles as $role) {
-            if (is_string($role) && $role !== '') {
-                $names[] = $role;
-            }
+        if (! is_string($adapter) || ! is_a($adapter, AclAdapter::class, true)) {
+            throw new InvalidArgumentException('chikara.acl must be a class that extends '.AclAdapter::class.'.');
         }
 
-        return $names;
+        return $adapter;
     }
 }

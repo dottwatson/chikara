@@ -4,6 +4,7 @@ namespace Chikara\Tests;
 
 use Chikara\Chikara;
 use Chikara\Entities\EntitiesDescriptor;
+use Chikara\Support\AclAdapter;
 use Chikara\Tests\Doctor\BrokenScreen;
 use Chikara\Tests\Doctor\Entities\MissingEntity;
 use Chikara\Tests\Doctor\Entities\OrphanEntity;
@@ -12,6 +13,7 @@ use Chikara\Tests\Doctor\KeptScreen;
 use Chikara\Tests\Doctor\MismatchScreen;
 use Chikara\Tests\Doctor\OpenNote;
 use Chikara\Tests\Doctor\OpenScreen;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -120,9 +122,66 @@ class DoctorCommandTest extends TestCase
             ->assertFailed();
     }
 
+    public function test_an_adapter_that_always_accepts_superadmin_fails_the_command(): void
+    {
+        Chikara::routes();
+        config(['chikara.acl' => DoctorOpenSuperadminAclAdapter::class]);
+
+        $this->artisan('chikara:doctor')
+            ->expectsOutputToContain('superadmin() accepted 10 random users')
+            ->assertFailed();
+    }
+
+    public function test_an_adapter_that_denies_superadmin_does_not_fail_that_check(): void
+    {
+        Chikara::routes();
+        $this->screens(OpenScreen::class, KeptScreen::class);
+        config(['chikara.acl' => DoctorClosedSuperadminAclAdapter::class]);
+
+        $this->artisan('chikara:doctor')
+            ->doesntExpectOutputToContain('superadmin() accepted')
+            ->assertSuccessful();
+    }
+
     private function screens(string ...$screens): void
     {
         $this->registerScreens(...$screens);
+    }
+}
+
+class DoctorOpenSuperadminAclAdapter extends AclAdapter
+{
+    public static function role(string $role, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function permission(string $permission, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function superadmin(?Authenticatable $user): bool
+    {
+        return true;
+    }
+}
+
+class DoctorClosedSuperadminAclAdapter extends AclAdapter
+{
+    public static function role(string $role, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function permission(string $permission, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function superadmin(?Authenticatable $user): bool
+    {
+        return false;
     }
 }
 

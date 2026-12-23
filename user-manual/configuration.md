@@ -38,7 +38,7 @@ With this example, anyone entering the authenticated panel must pass the applica
 | `middleware` | array | `[]` | No | Extra middleware after `web` and the panel locale middleware; non-arrays act as `[]` |
 | `auth.guard` | string or `null` | `null` | No | Login, logout, and authenticated middleware guard; `null` or empty uses the app default |
 | `locale` | string or `null` | `null` | No | Fallback panel language between a valid user locale and the app locale |
-| `superadmin_roles` | list of strings | `['developer']` | No | Internal bypass for matching roles; not Laravel's `can:` entry middleware. Empty or non-array values disable the bypass. |
+| `acl` | class-string | `GateAclAdapter::class` until install publishes the file | No | Adapter that answers one role, one permission, and superadmin. Must extend `Chikara\Support\AclAdapter`. Install writes `App\Acl\AclAdapter` and points a newly published config at that class. Built-in adapters deny superadmin. |
 
 Locale format: `^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})?$`. The locale middleware reads the user from the current request (`$request->user()`), then falls back to panel config and the application locale. The panel formats dates, times, and numbers on columns without a custom renderer; stored values, filtering, and sorting remain in machine format. If the Intl formatter is unavailable or cannot format the value, the presenter falls back to a plain scalar string or an empty string.
 

@@ -132,7 +132,7 @@ trait Allowable
     }
 
     /**
-     * Decide whether the user holds a configured superadmin role.
+     * Decide whether the user is a panel superadmin.
      *
      * @param  Authenticatable|false|null  $user  false uses the panel guard user. Null is a guest.
      * @return bool True when Access::superadmin() accepts the resolved user.

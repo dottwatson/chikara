@@ -8,35 +8,40 @@ use Chikara\Entities\EntityEntry;
 use Chikara\EntityDefinition;
 use Chikara\Http\Entities\Screen;
 use Chikara\Http\Entities\Screens;
+use Chikara\Support\SuperadminProbe;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Route;
+use InvalidArgumentException;
 use Throwable;
 
 /**
  * Artisan command chikara:doctor.
  *
- * Reports four problems: a package route from Chikara::packageRouteNames() that is missing or
+ * Reports five problems: a package route from Chikara::packageRouteNames() that is missing or
  * registered more than once, a directory operation that EntityRoutes::problems() rejects, a model
- * that has a deleted_at column without the SoftDeletes trait, and a Screen whose model(), definition(),
- * or listing() differs from its directory entry. The command returns success only when all four
- * lists are empty. A schema lookup that throws is treated as a model without deleted_at.
+ * that has a deleted_at column without the SoftDeletes trait, a Screen whose model(), definition(),
+ * or listing() differs from its directory entry, and an ACL adapter whose superadmin() accepts
+ * ten random users. The command returns success only when every list is empty. A schema lookup
+ * that throws is treated as a model without deleted_at. An invalid adapter or a superadmin()
+ * failure is reported as an ACL problem.
  */
 class DoctorCommand extends Command
 {
     protected $signature = 'chikara:doctor';
 
-    protected $description = 'Lists models with deleted_at and no SoftDeletes, Screens that differ from the directory, missing or duplicate package routes, and directory operations that do not match the classes';
+    protected $description = 'Lists models with deleted_at and no SoftDeletes, Screens that differ from the directory, missing or duplicate package routes, directory operations that do not match the classes, and an ACL adapter whose superadmin check is always open';
 
     /**
-     * Run the four checks and print every problem.
+     * Run the checks and print every problem.
      *
      * @param  Screens  $screens  Screen map that supplies the models and the entity route checks.
      * @param  EntitiesDescriptor  $entities  Directory entries compared with each Screen class.
+     * @param  SuperadminProbe  $superadmin  Samples the configured adapter superadmin() answer.
      * @return int Command::SUCCESS when nothing is wrong, otherwise Command::FAILURE.
      */
-    public function handle(Screens $screens, EntitiesDescriptor $entities): int
+    public function handle(Screens $screens, EntitiesDescriptor $entities, SuperadminProbe $superadmin): int
     {
         $broken = [];
         $mismatched = [];
@@ -73,6 +78,7 @@ class DoctorCommand extends Command
             $screenRoutes = array_merge($screenRoutes, EntityRoutes::problems($screen));
         }
 
+        $acl = $this->aclProblems($superadmin);
         $routes = $this->routeProblems();
 
         if ($routes !== []) {
@@ -107,7 +113,36 @@ class DoctorCommand extends Command
             }
         }
 
-        return $routes === [] && $screenRoutes === [] && $broken === [] && $mismatched === [] ? self::SUCCESS : self::FAILURE;
+        if ($acl !== []) {
+            $this->components->error('ACL adapter problems:');
+
+            foreach ($acl as $line) {
+                $this->line('  '.$line);
+            }
+        }
+
+        return $routes === [] && $screenRoutes === [] && $broken === [] && $mismatched === [] && $acl === [] ? self::SUCCESS : self::FAILURE;
+    }
+
+    /**
+     * Sample the configured adapter and report an always-open or broken superadmin check.
+     *
+     * @param  SuperadminProbe  $superadmin  Runs the ten random superadmin() samples.
+     * @return list<string> One message per problem. Empty when the adapter is usable and not always open.
+     */
+    private function aclProblems(SuperadminProbe $superadmin): array
+    {
+        try {
+            if ($superadmin->alwaysAccepts()) {
+                return ['superadmin() accepted '.SuperadminProbe::SAMPLES.' random users. Restrict the ACL adapter before production.'];
+            }
+        } catch (InvalidArgumentException $exception) {
+            return [$exception->getMessage()];
+        } catch (Throwable $exception) {
+            return ['superadmin() failed: '.$exception->getMessage()];
+        }
+
+        return [];
     }
 
     /**

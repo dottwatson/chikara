@@ -106,7 +106,7 @@ To pass a CSP nonce, bind `csp-nonce` in the container as a non-empty string. Th
 
 - For one resource, edit the application's screen, generated controller methods, or [operation classes](resources.md). Use [form and delete hooks](forms.md) for transactional application logic.
 - For list behavior, prefer [Index configuration](lists.md). Use a controller's `tableAdapter()` for one adapter override or `Screen::listing()` for an alternative engine. Use [a custom editor](commands.md#chikarainline-editor) when the default editor is insufficient.
-- For a custom sidebar link or toolbar button, use [Menus and actions](navigation.md). For an independent role provider, rebind [`RoleChecker`](permissions.md#replace-role-lookup).
+- For a custom sidebar link or toolbar button, use [Menus and actions](navigation.md). For an independent role or permission store, set [`chikara.acl`](permissions.md#replace-the-acl-adapter).
 - For shared middleware, add entries through [`chikara.middleware`](configuration.md#identity-and-access). For package logging, define `logging.channels.chikara` or use the package defaults, then call, for example, `Chikara::logInfo('...')`.
 
 Config does not change the `email` login field, numeric route ids, package route names, embed token lifetime, login throttle, or assistant message rate limit. See [maintenance and troubleshooting](troubleshooting.md) for diagnostics and upgrade checks.

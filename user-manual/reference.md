@@ -95,7 +95,7 @@ The `Chikara\Entities\Form` constructor stores the required `FormOperation $oper
 
 | Class or contract | Purpose / methods |
 | --- | --- |
-| `Chikara\Support\Access`, `Allowable`, `OperationGate`, `RoleChecker` | [Ability, role, and operation checks](permissions.md) |
+| `Chikara\Support\Access`, `Allowable`, `OperationGate`, `AclAdapter`, `GateAclAdapter`, `SpatieAclAdapter` | [Ability, role, and operation checks](permissions.md) |
 | `Chikara\Actions\Action`, `ActionGroup`, `ActionLayout` | [Action builders, factories, and groups](navigation.md#build-an-action) |
 | `Chikara\Menu\Menu`, `MenuGroup`, `MenuLink` | [Programmatic menu API](navigation.md#register-links-in-a-provider) |
 | `Chikara\Embed\Listing`, `Form` | [Embed methods, tokens, and fragment flags](embeds.md) |

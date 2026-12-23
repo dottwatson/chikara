@@ -1,6 +1,7 @@
 <?php
 
 use Chikara\DataTables\DatatablesAdapter;
+use Chikara\Support\GateAclAdapter;
 
 return [
 
@@ -89,12 +90,14 @@ return [
     'entities' => null,
 
     /*
-    | Role names that pass every check in the panel: screens, menu entries, and columns.
-    | Access::superadmin() asks RoleChecker for these names. The default checker calls
-    | hasRole() when that method exists. Rebind RoleChecker for another role store.
-    | The package does not create the role. An empty list leaves each check on its own permission.
+    | ACL adapter that answers one role, one permission, and the superadmin check.
+    | GateAclAdapter uses Laravel Gate for permissions and hasRole() for roles.
+    | SpatieAclAdapter is a convenience adapter for spatie/laravel-permission.
+    | Built-in adapters deny superadmin. chikara:install writes App\Acl\AclAdapter and
+    | points a newly published config at that class. Replace this class with any adapter
+    | that extends Chikara\Support\AclAdapter.
     */
-    'superadmin_roles' => ['developer'],
+    'acl' => GateAclAdapter::class,
 
     /*
     | Disk used when an attachment class does not choose its own.

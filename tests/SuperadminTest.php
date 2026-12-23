@@ -7,10 +7,11 @@ use Chikara\DataTables\DatatablesAdapter;
 use Chikara\Http\Entities\EntityScreen;
 use Chikara\Menu\MenuLoader;
 use Chikara\Support\Access;
+use Chikara\Support\AclAdapter;
+use Chikara\Support\GateAclAdapter;
 use Illuminate\Contracts\Auth\Authenticatable;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
-use Spatie\Permission\Exceptions\RoleDoesNotExist;
 
 class SuperadminTest extends TestCase
 {
@@ -19,15 +20,16 @@ class SuperadminTest extends TestCase
         parent::setUp();
 
         Chikara::flush();
-        config(['chikara.superadmin_roles' => ['developer']]);
+        config(['chikara.acl' => SuperadminDeveloperAclAdapter::class]);
     }
 
     #[Test]
-    public function test_the_package_config_names_developer(): void
+    public function test_the_package_config_defaults_to_the_gate_adapter(): void
     {
         $config = require dirname(__DIR__).'/config/chikara.php';
 
-        $this->assertSame(['developer'], $config['superadmin_roles']);
+        $this->assertArrayNotHasKey('superadmin_roles', $config);
+        $this->assertSame(GateAclAdapter::class, $config['acl']);
     }
 
     #[Test]
@@ -49,9 +51,9 @@ class SuperadminTest extends TestCase
     }
 
     #[Test]
-    public function test_an_empty_list_leaves_the_permission_in_charge(): void
+    public function test_the_gate_adapter_leaves_the_permission_in_charge(): void
     {
-        config(['chikara.superadmin_roles' => []]);
+        config(['chikara.acl' => GateAclAdapter::class]);
 
         $this->assertFalse((new SuperadminScreen)->canList(new SuperadminUser(true)));
     }
@@ -88,21 +90,33 @@ class SuperadminTest extends TestCase
     }
 
     #[Test]
-    public function test_a_missing_configured_role_does_not_open_the_screen(): void
+    public function test_a_missing_role_does_not_open_the_screen(): void
     {
-        config(['chikara.superadmin_roles' => ['missing']]);
-
         $this->assertFalse((new SuperadminScreen)->canList(new SuperadminMissingRole));
     }
 
     #[Test]
-    public function test_a_role_lookup_error_is_not_swallowed(): void
+    public function test_a_role_lookup_error_does_not_open_the_screen(): void
     {
-        config(['chikara.superadmin_roles' => ['broken']]);
+        $this->assertFalse((new SuperadminScreen)->canList(new SuperadminBrokenRole));
+    }
+}
 
-        $this->expectException(RuntimeException::class);
+class SuperadminDeveloperAclAdapter extends AclAdapter
+{
+    public static function role(string $role, ?Authenticatable $user): bool
+    {
+        return GateAclAdapter::role($role, $user);
+    }
 
-        (new SuperadminScreen)->canList(new SuperadminBrokenRole);
+    public static function permission(string $permission, ?Authenticatable $user): bool
+    {
+        return GateAclAdapter::permission($permission, $user);
+    }
+
+    public static function superadmin(?Authenticatable $user): bool
+    {
+        return static::role('developer', $user);
     }
 }
 
@@ -201,7 +215,7 @@ class SuperadminMissingRole implements Authenticatable
 {
     public function hasRole(string $role): bool
     {
-        throw new RoleDoesNotExist;
+        throw new RuntimeException('missing role');
     }
 
     public function can(string $ability): bool
@@ -285,10 +299,4 @@ class SuperadminBrokenRole implements Authenticatable
     {
         return 'remember';
     }
-}
-
-namespace Spatie\Permission\Exceptions;
-
-if (! class_exists(RoleDoesNotExist::class, false)) {
-    class RoleDoesNotExist extends \RuntimeException {}
 }

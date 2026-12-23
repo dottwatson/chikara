@@ -5,8 +5,8 @@ namespace Chikara\Tests;
 use Chikara\Chikara;
 use Chikara\Embed\Listing;
 use Chikara\Http\Middleware\Authenticate;
+use Chikara\Support\GateAclAdapter;
 use Chikara\Support\OperationGate;
-use Chikara\Support\RoleChecker;
 use Chikara\Tests\Fixtures\User;
 use Chikara\Tests\Gate\GuardedWidget;
 use Chikara\Tests\Gate\OpenNote;
@@ -142,9 +142,9 @@ class OperationGateTest extends TestCase
         );
     }
 
-    public function test_the_role_checker_is_resolved_from_the_container(): void
+    public function test_the_default_acl_adapter_is_the_gate_adapter(): void
     {
-        $this->assertTrue($this->app->bound(RoleChecker::class));
+        $this->assertSame(GateAclAdapter::class, config('chikara.acl'));
         $this->permit(1, 'notes_entity_list');
         $this->actingAs($this->user(1));
 

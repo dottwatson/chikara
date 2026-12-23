@@ -11,12 +11,14 @@ use Chikara\Embed\Constraint;
 use Chikara\Embed\Form;
 use Chikara\Embed\Listing;
 use Chikara\Embed\Sign;
+use Chikara\Support\AclAdapter;
 use Chikara\Tests\AllowEmbed\Definition;
 use Chikara\Tests\AllowEmbed\Item;
 use Chikara\Tests\AllowEmbed\ItemController;
 use Chikara\Tests\AllowEmbed\ItemEntity;
 use Chikara\Tests\AllowEmbed\Related;
 use Chikara\Tests\Fixtures\User;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -364,7 +366,7 @@ class EmbedAllowTest extends TestCase
 
     public function test_superadmin_passes_allow(): void
     {
-        config(['chikara.superadmin_roles' => ['developer']]);
+        config(['chikara.acl' => EmbedAllowDeveloperAclAdapter::class]);
         $user = new class extends User
         {
             public function hasRole(string $role): bool
@@ -551,6 +553,24 @@ class EmbedAllowTest extends TestCase
         } catch (InvalidArgumentException) {
             $this->assertTrue(true);
         }
+    }
+}
+
+class EmbedAllowDeveloperAclAdapter extends AclAdapter
+{
+    public static function role(string $role, ?Authenticatable $user): bool
+    {
+        return $user !== null && method_exists($user, 'hasRole') && $user->hasRole($role);
+    }
+
+    public static function permission(string $permission, ?Authenticatable $user): bool
+    {
+        return false;
+    }
+
+    public static function superadmin(?Authenticatable $user): bool
+    {
+        return static::role('developer', $user);
     }
 }
 

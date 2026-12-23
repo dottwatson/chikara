@@ -10,9 +10,9 @@ use Illuminate\Support\Str;
  * Base class of an application screen. It adds one authorization method per operation.
  *
  * Each can*() asks $this->allowAny() for {slug}_entity_{operation}. The operation is snake-cased, so
- * softDelete becomes soft_delete. allowAny() asks Access: a user who holds a role from
- * config('chikara.superadmin_roles') passes every operation. No user, or a user without that role
- * and without the permission, is a denial. canStore() delegates to canCreate() and canUpdate()
+ * softDelete becomes soft_delete. allowAny() asks Access: a panel superadmin passes every
+ * operation. No user, or a user who is not a superadmin and lacks the permission, is a denial.
+ * canStore() delegates to canCreate() and canUpdate()
  * delegates to canEdit(), so saving a form uses the same permission as opening it unless a screen
  * overrides the method. canInline() checks its own permission and does not follow canEdit(). A
  * screen overrides one method to use a different check or to return true.
