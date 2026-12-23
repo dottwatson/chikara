@@ -13,7 +13,7 @@ CHIKARA_AI_PERMISSION=
 DEEPSEEK_API_KEY=...
 ```
 
-Configure the provider in Laravel AI's `config/ai.php` and set its key. Clear cached application config with `php artisan config:clear` after changes.
+Configure the provider in Laravel AI's `config/ai.php` and set its key. Clear cached application config with `php artisan config:clear` after changes. Conversation storage needs `agent_conversations` and `agent_conversation_messages`. `chikara:install` copies the Laravel AI migrations when they are absent; run `php artisan migrate` if those tables are still missing.
 
 | Key | Environment variable | Type | Default | Required / effect |
 | --- | --- | --- | --- | --- |

@@ -30,7 +30,7 @@ The repository has no release tags yet, so `dev-main` is the version to require.
 php artisan chikara:install --no-interaction
 ```
 
-The installer creates missing configuration, route, and menu files. It appends the route include unless `routes/web.php` mentions `chikara.php` or `bootstrap/app.php` mentions `routes/chikara.php`. This is a text check, so confirm the file is actually loaded. If the installed package contains `dist/`, the installer invokes asset publishing. See [installer options and failure cases](commands.md#chikarainstall).
+The installer creates missing configuration, route, menu, and `app/Acl/AclAdapter.php` files. A newly published config points `acl` at that adapter. The install stub returns `true` from `superadmin()`, so every signed-in user currently bypasses panel role and permission checks. Restrict that method before production. It appends the route include unless `routes/web.php` mentions `chikara.php` or `bootstrap/app.php` mentions `routes/chikara.php`. This is a text check, so confirm the file is actually loaded. If the installed package contains `dist/`, the installer invokes asset publishing. It also copies the Laravel AI conversation migrations when they are absent. On an interactive terminal it then checks required tables, including `agent_conversations` and `agent_conversation_messages`, offers `php artisan migrate` when they are missing, and offers to create the first account when the users table is empty. `--no-interaction` skips those two prompts. After install it runs `chikara:doctor` on the same terminal. See [installer options and failure cases](commands.md#chikarainstall).
 
 ### Manual setup
 
@@ -114,6 +114,19 @@ php artisan chikara:entity create
 
 The command is interactive. It generates the `Article` model with `title` fillable, the `ArticleEntity` screen, operation classes and controllers, pages in `resources/views/articles/`, and a menu entry. It also writes `bootstrap/chikara-entities.php`.
 
+### Restrict the install superadmin
+
+Open `app/Acl/AclAdapter.php` and replace the install stub so `superadmin()` is true only for the accounts that should bypass panel checks. For this walkthrough, deny every user and keep the Gate abilities below:
+
+```php
+use Illuminate\Contracts\Auth\Authenticatable;
+
+public static function superadmin(?Authenticatable $user): bool
+{
+    return false;
+}
+```
+
 ### Authorize one local account
 
 Import `App\Models\User` and `Illuminate\Support\Facades\Gate` in `app/Providers/AppServiceProvider.php`. Add inside `boot()`:
@@ -138,7 +151,6 @@ The demo command requires Laravel Tinker in the host app; Chikara does not insta
 ## Try the CRUD workflow
 
 ```sh
-php artisan chikara:doctor --no-interaction
 php artisan route:list --path=admin/articles --no-interaction
 php artisan serve --no-interaction
 ```

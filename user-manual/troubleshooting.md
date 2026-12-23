@@ -10,7 +10,7 @@ php artisan chikara:entity list
 php artisan route:list --name=chikara
 ```
 
-`doctor` checks registered routes, directory/class consistency, soft-delete setup, and an ACL adapter whose `superadmin()` accepts ten random users. The entity list shows the directory's slugs, models, and operations. `php artisan about` includes the Chikara prefix, guard, and log level after installation. Check `storage/logs/chikara.log` when the package channel is enabled, or `storage/logs/laravel.log` for exceptions. A custom [`logging.channels.chikara`](configuration.md#logging-and-attachments) may use a different destination.
+`chikara:install` runs `doctor` at the end of a real install. `doctor` checks registered routes, directory/class consistency, soft-delete setup, and an ACL adapter whose `superadmin()` accepts ten random users. The entity list shows the directory's slugs, models, and operations. `php artisan about` includes the Chikara prefix, guard, and log level after installation. Check `storage/logs/chikara.log` when the package channel is enabled, or `storage/logs/laravel.log` for exceptions. A custom [`logging.channels.chikara`](configuration.md#logging-and-attachments) may use a different destination.
 
 ### Package code and local verification
 
@@ -37,6 +37,7 @@ For frontend source changes, run `npm run build` in the package checkout after i
 | Missing styles, scripts, or Vite manifest error | Publish `chikara-assets` from a checkout with `dist/`. Check `public/vendor/chikara/manifest.json`; don't add Chikara entries to the app's Vite build. |
 | Installer leaves existing config untouched | Expected. Compare the published config with the package copy; use `--force` only if you intend to overwrite the published file. |
 | Missing attachment tables | Run `php artisan migrate`; the package loads its own migration. |
+| Missing assistant conversation tables | Run `php artisan chikara:install` so the Laravel AI migrations are copied, then `php artisan migrate`. `laravel/ai` does not load those migrations on its own. |
 | Composer rejects PHP or Laravel | Compare the [requirements](quickstart.md#prerequisites) and the application lock. |
 | Old prefix still in use | Clear config cache and use the new prefix. |
 

@@ -15,7 +15,7 @@ php artisan chikara:install
 | --- | --- | --- | --- | --- |
 | `--dry-run` | flag | Off | No | Print the plan without writing |
 
-It creates missing config, route, and menu files and adds the route include when needed. It does not change `bootstrap/app.php`, `vite.config.js`, or `package.json`, install a permission package, or create application tables. If `routes/web.php` is missing, it stops before publishing assets; config, routes, or menu files may already have been created. See [setup](quickstart.md#guided-setup).
+It creates missing config, route, menu, and `app/Acl/AclAdapter.php` files and adds the route include when needed. A newly published config points `acl` at `App\Acl\AclAdapter`. The install stub returns `true` from `superadmin()`. It also copies the Laravel AI conversation migrations into `database/migrations` when they are absent: `laravel/ai` publishes those files and does not load them. After the files, it checks the guard user table, the password-reset table, `sessions` when the session driver is `database`, `entity_attachments`, `entity_attachment_refs`, `agent_conversations`, and `agent_conversation_messages`. On an interactive terminal it offers `php artisan migrate` when those tables are missing, then offers to create the first account when the users table is empty. Superadmin is not stored on that account: `superadmin()` in the application adapter decides who bypasses panel checks. `--no-interaction` skips migrate and account creation. `--dry-run` prints the plan and does not migrate, create a user, or run doctor. After a real install it runs `chikara:doctor` and writes that command's messages on the same terminal. A doctor failure does not change the install exit code. It does not change `bootstrap/app.php`, `vite.config.js`, or `package.json`, or install a permission package. If `routes/web.php` is missing, it stops before publishing assets; config, routes, menu, or ACL files may already have been created. If migrate fails, install stops before doctor. See [setup](quickstart.md#guided-setup).
 
 ## `chikara:entity`
 
@@ -100,7 +100,7 @@ Prints entity slug and ability name, sorted by entity then name. No database wri
 php artisan chikara:doctor
 ```
 
-Checks that package routes are registered exactly once, directory operations match classes and controllers, a model with `deleted_at` uses `SoftDeletes`, registered model/definition/listing match the Screen (including the definition's model), and the configured ACL adapter does not accept ten random users as superadmin. Exits successfully only when every check reports no issues.
+Checks that package routes are registered exactly once, directory operations match classes and controllers, a model with `deleted_at` uses `SoftDeletes`, registered model/definition/listing match the Screen (including the definition's model), and the configured ACL adapter does not accept ten random users as superadmin. Exits successfully only when every check reports no issues. `chikara:install` runs this command after a real install and prints the same messages.
 
 ## `chikara:man`
 

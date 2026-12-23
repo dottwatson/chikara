@@ -36,4 +36,49 @@ PHP;
         $this->assertTrue($installer->loadsPanel($routesOnly));
         $this->assertSame($routesOnly, $installer->withWebRequire($routesOnly));
     }
+
+    public function test_assistant_migrations_are_copied_once_into_the_application(): void
+    {
+        $installer = new Installer;
+        $directory = database_path('migrations');
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        foreach (glob($directory.'/*create_agent_conversations_table.php') ?: [] as $migration) {
+            unlink($migration);
+        }
+
+        $this->assertFalse($installer->assistantMigrationsPublished());
+        $this->assertTrue($installer->publishAssistantMigrations());
+        $this->assertTrue($installer->assistantMigrationsPublished());
+        $published = glob($directory.'/*create_agent_conversations_table.php') ?: [];
+        $this->assertCount(1, $published);
+        $this->assertTrue($installer->publishAssistantMigrations());
+        $this->assertCount(1, glob($directory.'/*create_agent_conversations_table.php') ?: []);
+
+        foreach (glob($directory.'/*create_agent_conversations_table.php') ?: [] as $migration) {
+            unlink($migration);
+        }
+    }
+
+    public function test_published_config_points_acl_at_the_application_adapter(): void
+    {
+        $config = (new Installer)->publishedConfig();
+
+        $this->assertStringContainsString('use App\\Acl\\AclAdapter;', $config);
+        $this->assertStringContainsString("'acl' => AclAdapter::class,", $config);
+        $this->assertStringNotContainsString('superadmin_roles', $config);
+        $this->assertStringNotContainsString('use Chikara\\Support\\GateAclAdapter;', $config);
+        $this->assertStringNotContainsString("'acl' => GateAclAdapter::class,", $config);
+    }
+
+    public function test_acl_stub_opens_superadmin(): void
+    {
+        $stub = (new Installer)->aclStub();
+
+        $this->assertStringContainsString('namespace App\\Acl;', $stub);
+        $this->assertStringContainsString('return true;', $stub);
+    }
 }
