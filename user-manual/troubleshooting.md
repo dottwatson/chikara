@@ -39,6 +39,7 @@ For frontend source changes, run `npm run build` in the package checkout after i
 | Missing attachment tables | Run `php artisan migrate`; the package loads its own migration. |
 | Missing assistant conversation tables | Run `php artisan chikara:install` so the Laravel AI migrations are copied, then `php artisan migrate`. `laravel/ai` does not load those migrations on its own. |
 | Composer rejects PHP or Laravel | Compare the [requirements](quickstart.md#prerequisites) and the application lock. |
+| IDE assistant does not use the Chikara skills | Confirm `vendor/dottwatson/chikara/resources/boost/skills/chikara-development/SKILL.md` exists, then run `php artisan boost:update` and include `dottwatson/chikara`. See [IDE assistant skill](quickstart.md#ide-assistant-skill). |
 | Old prefix still in use | Clear config cache and use the new prefix. |
 
 ### Directory, routes, and records

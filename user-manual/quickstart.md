@@ -71,6 +71,23 @@ php artisan route:clear
 
 Check that `public/vendor/chikara/manifest.json` exists. If it is missing, publish `chikara-assets` again from a package install that includes the built `dist/`. `/admin/login` should show the login page; after sign-in, `/admin` shows the dashboard. Before adding any resources, the default sidebar has **Pannello** and the top bar is empty.
 
+### IDE assistant skill
+
+Chikara ships Agent Skills in the open `SKILL.md` format:
+
+| Skill | Directory | Use |
+| --- | --- | --- |
+| `chikara-development` | `resources/boost/skills/chikara-development/` | Application screens, install, ACL, lists, forms, menus |
+| `chikara-package` | `resources/boost/skills/chikara-package/` | Package source, tests, stubs, and `user-manual/` |
+
+Each skill directory contains `SKILL.md` and `references/manual.md`. The map names the `user-manual/` page to read for the task. Laravel Boost discovers these directories from a direct Composer dependency. After Boost is installed in the application, run:
+
+```sh
+php artisan boost:update
+```
+
+When Boost asks for newly discovered packages, include `dottwatson/chikara`. Boost then copies the skills into the configured agent directories, such as `.cursor/skills`, `.claude/skills`, `.agents/skills`, and `.github/skills`. The application does not copy the files by hand. These IDE skills are separate from the optional [panel assistant](assistant.md).
+
 ## Scaffold Articles
 
 ### Create the database table

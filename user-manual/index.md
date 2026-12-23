@@ -19,7 +19,7 @@ The package declares PHP `^8.3` and Laravel `^13.0`. Your application's Composer
 
 ### Set up the panel
 
-- [Quickstart](quickstart.md): install from GitHub, scaffold Articles, and try all four CRUD operations.
+- [Quickstart](quickstart.md): install from GitHub, scaffold Articles, try all four CRUD operations, and give the IDE assistant the Chikara skill.
 - [Configuration and sign-in](configuration.md): defaults, environment variables, skins, guards, account behavior, and session handling.
 
 ### Build and secure resources
