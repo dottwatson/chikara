@@ -12,11 +12,12 @@ use Throwable;
  * Artisan command chikara:install.
  *
  * Publishes config/chikara.php, routes/chikara.php, config/menu/top.php,
- * config/menu/sidebar.php, and app/Acl/AclAdapter.php when those files are absent, appends the
- * panel require to routes/web.php when it is not already loaded, and publishes the
- * chikara-assets tag when the package dist directory exists. It also copies the Laravel AI
- * conversation migrations, which that package does not load on its own. An existing file is left
- * as it is. A newly published config points acl at App\Acl\AclAdapter. After the files, the
+ * config/menu/sidebar.php, app/Acl/AclAdapter.php, and bootstrap/chikara-entities.php when those
+ * files are absent, appends the panel require to routes/web.php when it is not already loaded,
+ * and publishes the chikara-assets tag when the package dist directory exists. It also copies
+ * the Laravel AI conversation migrations, which that package does not load on its own. An
+ * existing file is left as it is. A newly published config points acl at App\Acl\AclAdapter.
+ * After the files, the
  * command checks required tables and, on an interactive terminal, offers migrate and the first
  * account. It then runs chikara:doctor on the same output. --dry-run prints the writes without
  * performing them. --no-interaction skips migrate and account creation. A missing routes/web.php
@@ -26,7 +27,7 @@ class InstallCommand extends Command
 {
     protected $signature = 'chikara:install {--dry-run : Print the operations without writing files}';
 
-    protected $description = 'Publish Chikara config, routes, ACL adapter, and assets';
+    protected $description = 'Publish Chikara config, routes, ACL adapter, entity directory, and assets';
 
     /**
      * Publish the panel files, offer migrations and the first account, then run the doctor.
@@ -41,6 +42,7 @@ class InstallCommand extends Command
 
         $this->publishConfig($installer, $dry);
         $this->publishAcl($installer, $dry);
+        $this->publishEntities($installer, $dry);
         $this->publishRoutes($installer, $dry);
         $this->publishMenu($installer, $dry);
 
@@ -124,6 +126,38 @@ class InstallCommand extends Command
 
         file_put_contents($target, $installer->aclStub());
         $this->components->twoColumnDetail('ACL', 'app/Acl/AclAdapter.php written');
+    }
+
+    /**
+     * Write the empty entity directory when bootstrap/chikara-entities.php does not exist.
+     *
+     * @param  Installer  $installer  Source of the stub.
+     * @param  bool  $dry  True prints the planned write and does not write.
+     */
+    private function publishEntities(Installer $installer, bool $dry): void
+    {
+        $target = base_path('bootstrap/chikara-entities.php');
+
+        if (is_file($target)) {
+            $this->components->twoColumnDetail('Entities', 'already present');
+
+            return;
+        }
+
+        if ($dry) {
+            $this->components->twoColumnDetail('Entities', 'would write bootstrap/chikara-entities.php');
+
+            return;
+        }
+
+        $directory = dirname($target);
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        file_put_contents($target, $installer->entitiesStub());
+        $this->components->twoColumnDetail('Entities', 'bootstrap/chikara-entities.php written');
     }
 
     /**

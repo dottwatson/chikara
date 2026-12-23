@@ -9,11 +9,11 @@ use ReflectionClass;
  * Paths and route-file edits used by chikara:install.
  *
  * The route stub lives in stubs/routes. The menu stubs live in stubs/config/menu. The ACL stub
- * lives in stubs/acl. withWebRequire() appends a require for routes/chikara.php when the web
- * routes file does not already mention it. The menu is configuration and is not required from
- * the routes file. publishedConfig() copies the package config and points acl at App\Acl\AclAdapter.
- * publishAssistantMigrations() copies the laravel/ai conversation migrations, which that package
- * does not load on its own.
+ * lives in stubs/acl. The empty entity directory lives in stubs/bootstrap. withWebRequire()
+ * appends a require for routes/chikara.php when the web routes file does not already mention it.
+ * The menu is configuration and is not required from the routes file. publishedConfig() copies
+ * the package config and points acl at App\Acl\AclAdapter. publishAssistantMigrations() copies
+ * the laravel/ai conversation migrations, which that package does not load on its own.
  */
 class Installer
 {
@@ -57,6 +57,16 @@ class Installer
     public function aclStub(): string
     {
         return $this->stub('acl/AclAdapter.php');
+    }
+
+    /**
+     * Read the empty entity directory stub.
+     *
+     * @return string Contents of stubs/bootstrap/chikara-entities.php.
+     */
+    public function entitiesStub(): string
+    {
+        return $this->stub('bootstrap/chikara-entities.php');
     }
 
     /**

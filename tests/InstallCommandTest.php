@@ -14,7 +14,7 @@ class InstallCommandTest extends TestCase
     {
         parent::setUp();
 
-        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php'), app_path('Acl/AclAdapter.php')] as $path) {
+        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php'), app_path('Acl/AclAdapter.php'), base_path('bootstrap/chikara-entities.php')] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }
@@ -38,7 +38,7 @@ class InstallCommandTest extends TestCase
             unlink(base_path('routes/web.php'));
         }
 
-        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php'), app_path('Acl/AclAdapter.php')] as $path) {
+        foreach ([base_path('routes/chikara.php'), config_path('menu/top.php'), config_path('menu/sidebar.php'), config_path('chikara.php'), app_path('Acl/AclAdapter.php'), base_path('bootstrap/chikara-entities.php')] as $path) {
             if (is_file($path)) {
                 unlink($path);
             }
@@ -61,6 +61,7 @@ class InstallCommandTest extends TestCase
             ->expectsOutputToContain('would write config/menu/sidebar.php')
             ->expectsOutputToContain('would publish config/chikara.php')
             ->expectsOutputToContain('would write app/Acl/AclAdapter.php')
+            ->expectsOutputToContain('would write bootstrap/chikara-entities.php')
             ->expectsOutputToContain("would add require __DIR__.'/chikara.php'")
             ->expectsOutputToContain('would publish laravel/ai conversation migrations')
             ->expectsOutputToContain('would check required tables, including assistant conversations')
@@ -73,6 +74,7 @@ class InstallCommandTest extends TestCase
         $this->assertFileDoesNotExist(config_path('menu/sidebar.php'));
         $this->assertFileDoesNotExist(config_path('chikara.php'));
         $this->assertFileDoesNotExist(app_path('Acl/AclAdapter.php'));
+        $this->assertFileDoesNotExist(base_path('bootstrap/chikara-entities.php'));
         $this->assertFalse(Schema::hasTable('entity_attachments'));
         $this->assertSame([], glob(database_path('migrations/*create_agent_conversations_table.php')) ?: []);
     }
@@ -95,6 +97,11 @@ class InstallCommandTest extends TestCase
             'return true;',
             (string) file_get_contents(app_path('Acl/AclAdapter.php')),
         );
+        $this->assertFileExists(base_path('bootstrap/chikara-entities.php'));
+        $this->assertSame(
+            "<?php\n\nreturn [];\n",
+            (string) file_get_contents(base_path('bootstrap/chikara-entities.php')),
+        );
         $this->assertStringContainsString(
             'Chikara::routes(',
             (string) file_get_contents(base_path('routes/chikara.php')),
@@ -113,6 +120,25 @@ class InstallCommandTest extends TestCase
         $this->assertFalse(Schema::hasTable('users'));
         $this->assertNotSame([], glob(database_path('migrations/*create_agent_conversations_table.php')) ?: []);
         $this->assertFalse(Schema::hasTable('agent_conversations'));
+    }
+
+    public function test_existing_entity_directory_is_left_untouched(): void
+    {
+        $path = base_path('bootstrap/chikara-entities.php');
+        $directory = dirname($path);
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        $original = "<?php\n\nreturn ['kept' => true];\n";
+        file_put_contents($path, $original);
+
+        $this->artisan('chikara:install', ['--no-interaction' => true])
+            ->expectsOutputToContain('already present')
+            ->assertSuccessful();
+
+        $this->assertSame($original, (string) file_get_contents($path));
     }
 
     public function test_no_interaction_does_not_migrate_or_create_a_user(): void

@@ -38,7 +38,7 @@ composer require dottwatson/chikara:dev-main --no-interaction
 php artisan chikara:install --no-interaction
 ```
 
-Install copies the Laravel AI conversation migrations when they are absent. Interactive install offers migrate when required tables are missing, including `agent_conversations` and `agent_conversation_messages`, and offers the first account when the users table is empty. `--no-interaction` skips those prompts. After install the command runs `chikara:doctor` on the same terminal.
+Install writes `bootstrap/chikara-entities.php` with an empty `return [];` when that file is absent. Install copies the Laravel AI conversation migrations when they are absent. Interactive install offers migrate when required tables are missing, including `agent_conversations` and `agent_conversation_messages`, and offers the first account when the users table is empty. `--no-interaction` skips those prompts. After install the command runs `chikara:doctor` on the same terminal.
 
 3. Confirm `routes/chikara.php` is loaded and calls `Chikara::routes()`.
 4. Confirm `public/vendor/chikara/manifest.json` exists. Do not add Chikara entries to the application Vite build.

@@ -39,6 +39,7 @@ Use this skill when changing the Chikara package. For application screens, model
 - Adapters answer one role, one permission, and superadmin. Missing grants return `false` and do not throw.
 - Built-in adapters deny superadmin. The application adapter decides the bypass.
 - Install writes `app/Acl/AclAdapter.php` with `superadmin()` returning `true`.
+- Install writes `bootstrap/chikara-entities.php` with an empty `return [];` when that file is absent.
 - `chikara:doctor` reports an adapter that accepts ten random users as superadmin.
 - Interactive install can migrate and create the first user. `--no-interaction` skips those prompts. A real install then runs doctor.
 - Install copies the Laravel AI conversation migrations, which `laravel/ai` does not load, and treats `agent_conversations` and `agent_conversation_messages` as required tables.

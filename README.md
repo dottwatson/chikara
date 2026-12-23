@@ -31,7 +31,7 @@ Then set up the panel:
 php artisan chikara:install
 ```
 
-The installer creates missing configuration, route, menu, and `app/Acl/AclAdapter.php` files, publishes the compiled frontend from `dist/`, and copies the Laravel AI conversation migrations when they are absent. `laravel/ai` publishes those files and does not load them.
+The installer creates missing configuration, route, menu, `app/Acl/AclAdapter.php`, and `bootstrap/chikara-entities.php` files, publishes the compiled frontend from `dist/`, and copies the Laravel AI conversation migrations when they are absent. `laravel/ai` publishes those files and does not load them. The entity directory starts as an empty `return [];`.
 
 On an interactive terminal, install then checks the required tables, including `agent_conversations` and `agent_conversation_messages`, offers `php artisan migrate` when they are missing, and offers the first account when the users table is empty. `--no-interaction` skips those prompts. `--dry-run` prints the plan and writes nothing.
 

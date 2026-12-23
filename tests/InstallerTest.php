@@ -81,4 +81,11 @@ PHP;
         $this->assertStringContainsString('namespace App\\Acl;', $stub);
         $this->assertStringContainsString('return true;', $stub);
     }
+
+    public function test_entities_stub_returns_an_empty_directory(): void
+    {
+        $stub = (new Installer)->entitiesStub();
+
+        $this->assertSame("<?php\n\nreturn [];\n", $stub);
+    }
 }
