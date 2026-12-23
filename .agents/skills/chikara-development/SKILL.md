@@ -54,7 +54,7 @@ Panel strings ship for the locales in `user-manual/customization.md`. Override t
 Read `user-manual/resources.md` and `user-manual/commands.md`.
 
 1. Create the database table first. Resource primary keys must be numeric.
-2. Prefer `php artisan chikara:entity create`.
+2. Prefer `php artisan chikara:entity create`. The table prompt lists only the tables of the current connection database.
 3. After writing or moving classes by hand, run `php artisan chikara:refresh`, then `php artisan chikara:doctor`.
 4. Runtime routes come only from the entity directory, default `bootstrap/chikara-entities.php`.
 5. Register Gate abilities named `{slug}_entity_{operation}`. `php artisan chikara:permissions` lists names and does not assign them.

@@ -8,7 +8,7 @@ A screen gives a resource its identity, routes, and permissions; a definition de
 php artisan chikara:entity create
 ```
 
-The table must exist first. Create writes missing files and updates the entity directory and top menu. Review warnings for schema columns it cannot map. See [command arguments](commands.md#chikaraentity).
+The table must exist first. Create lists only the tables of the current connection database, then writes missing files and updates the entity directory and top menu. Review warnings for schema columns it cannot map. See [command arguments](commands.md#chikaraentity).
 
 | File or class | Responsibility |
 | --- | --- |

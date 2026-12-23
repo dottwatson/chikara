@@ -35,7 +35,7 @@ php artisan chikara:entity remove articles
 | `edit` | Required | Changes which operations remain. Does not prompt for identity or overwrite files still in use; can delete obsolete operation files after confirmation. |
 | `remove` | Required | After confirmation, removes generated files, four operation views, directory entry, and generated menu block |
 
-The table must already exist. Slugs match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`; `login`, `password`, and `account` are reserved. Operations offered: Show, Create, Edit, Inline edit, Delete. On `create`, selecting another operation without List turns List on and warns; declining List and selecting nothing exits with failure.
+The table must already exist. `create` lists only the tables of the current connection database. Slugs match `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`; `login`, `password`, and `account` are reserved. Operations offered: Show, Create, Edit, Inline edit, Delete. On `create`, selecting another operation without List turns List on and warns; declining List and selecting nothing exits with failure.
 
 > **Caution:** Removal stops without deleting if it cannot ask for confirmation. It does not drop the table. It reports permission names and related tests for possible manual cleanup and leaves other files in the slug view directory. To change the resource identity, edit classes and refresh, or use remove and create.
 

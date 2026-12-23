@@ -499,15 +499,18 @@ class EntityCommand extends Command
     /**
      * Ask for a table name or its number in the printed grid.
      *
-     * Table names come from the schema without schema qualification and are sorted as strings. An
-     * empty database prints an error and returns null. Otherwise the grid is printed and the question
-     * repeats until the answer is a table name or a 1-based index in that list.
+     * Table names come from the current connection schema, without schema qualification, and are
+     * sorted as strings. An empty database prints an error and returns null. Otherwise the grid is
+     * printed and the question repeats until the answer is a table name or a 1-based index in that list.
      *
      * @return string|null The chosen table name, or null when the database has no tables.
      */
     private function askTable(): ?string
     {
-        $tables = Schema::getTableListing(schemaQualified: false);
+        $tables = Schema::getTableListing(
+            Schema::getCurrentSchemaListing(),
+            schemaQualified: false,
+        );
         sort($tables, SORT_STRING);
 
         if ($tables === []) {
