@@ -40,7 +40,7 @@ With this example, anyone entering the authenticated panel must pass the applica
 | `locale` | string or `null` | `null` | No | Fallback panel language between a valid user locale and the app locale |
 | `acl` | class-string | `GateAclAdapter::class` until install publishes the file | No | Adapter that answers one role, one permission, and superadmin. Must extend `Chikara\Support\AclAdapter`. Install writes `App\Acl\AclAdapter` and points a newly published config at that class. Built-in adapters deny superadmin. |
 
-Locale format: `^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})?$`. The locale middleware reads the user from the current request (`$request->user()`), then falls back to panel config and the application locale. The panel formats dates, times, and numbers on columns without a custom renderer; stored values, filtering, and sorting remain in machine format. If the Intl formatter is unavailable or cannot format the value, the presenter falls back to a plain scalar string or an empty string.
+Locale format: `^[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})?$`. The locale middleware reads the user from the current request (`$request->user()`), then falls back to panel config and the application locale. Shipped panel languages and the regional fallback are listed in [Translations](customization.md#translations). The panel formats dates, times, and numbers on columns without a custom renderer; stored values, filtering, and sorting remain in machine format. If the Intl formatter is unavailable or cannot format the value, the presenter falls back to a plain scalar string or an empty string.
 
 ### Lists and discovery
 

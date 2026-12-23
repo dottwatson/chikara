@@ -79,7 +79,9 @@ Icons are Tabler names such as `notebook`, optionally prefixed `ti-`.
 php artisan vendor:publish --tag=chikara-lang
 ```
 
-Edit or copy the `en` or `it` files to `lang/vendor/chikara/{locale}/chikara.php`. Set `chikara.locale` or the user's `locale` attribute to select a language. The namespace is `chikara::chikara.{key}`; grouped keys include `auth`, `error`, `attachment`, and `assistant`, with keys such as `save` and `create` at the top level.
+The package ships panel strings for `ar`, `bg`, `cs`, `da`, `de`, `el`, `en`, `es`, `fi`, `fr`, `hi`, `hr`, `hu`, `id`, `it`, `ja`, `ko`, `nb`, `nl`, `pl`, `pt`, `pt_BR`, `ro`, `ru`, `sk`, `sv`, `tr`, `uk`, and `zh_CN`. A regional tag such as `fr_FR` uses the language file when a region file is absent. Arabic sets `dir="rtl"` on the panel document. DataTables, column filters, and Select2 follow the same locale.
+
+Edit or copy a shipped file to `lang/vendor/chikara/{locale}/chikara.php`. Set `chikara.locale` or the user's `locale` attribute to select a language. The namespace is `chikara::chikara.{key}`; grouped keys include `auth`, `error`, `attachment`, `assistant`, and `table`, with keys such as `save` and `create` at the top level.
 
 ## Assets and browser integration
 

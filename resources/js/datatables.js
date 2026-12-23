@@ -17,83 +17,96 @@ window.JSZip = jszip;
 
 const processingMarkup = (label) => `<span class="chikara-processing"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>${label}</span></span>`;
 
-const languages = {
-    it: {
-        decimal: ',',
-        thousands: '.',
-        emptyTable: 'Nessun dato disponibile',
-        info: 'Visualizzati da _START_ a _END_ di _TOTAL_ elementi',
-        infoEmpty: 'Visualizzati da 0 a 0 di 0 elementi',
-        infoFiltered: '(filtrati da _MAX_ elementi totali)',
-        lengthMenu: 'Mostra _MENU_ elementi',
-        loadingRecords: 'Caricamento...',
-        processing: processingMarkup('Elaborazione...'),
-        search: 'Cerca:',
-        zeroRecords: 'Nessun elemento corrispondente',
-        paginate: { first: 'Inizio', previous: 'Precedente', next: 'Successivo', last: 'Fine' },
-        buttons: { copy: 'Copia', csv: 'CSV', excel: 'Excel', print: 'Stampa', colvis: 'Colonne' },
+const englishTable = {
+    decimal: '.',
+    thousands: ',',
+    empty: 'No data available',
+    info: 'Showing _START_ to _END_ of _TOTAL_ entries',
+    info_empty: 'Showing 0 to 0 of 0 entries',
+    info_filtered: '(filtered from _MAX_ total entries)',
+    length: 'Show _MENU_ entries',
+    loading: 'Loading...',
+    processing: 'Processing...',
+    search: 'Search:',
+    zero: 'No matching records found',
+    first: 'First',
+    previous: 'Previous',
+    next: 'Next',
+    last: 'Last',
+    copy: 'Copy',
+    csv: 'CSV',
+    excel: 'Excel',
+    print: 'Print',
+    columns: 'Columns',
+    equal: 'Equals',
+    not_equal: 'Does not equal',
+    greater: 'Greater than',
+    greater_or_equal: 'Greater or equal',
+    less: 'Less than',
+    less_or_equal: 'Less or equal',
+    after: 'After',
+    before: 'Before',
+    between: 'Between',
+    contains: 'Contains',
+    not_contains: 'Does not contain',
+    starts: 'Starts with',
+    ends: 'Ends with',
+    empty_value: 'Empty',
+    not_empty: 'Not empty',
+    from: 'From',
+    to: 'To',
+    all: 'All',
+    selected_one: '1 selected',
+    selected_many: ':count selected',
+};
+
+function tableCatalog(element) {
+    const raw = element?.dataset?.chikaraTableLanguage;
+
+    if (!raw) {
+        return englishTable;
+    }
+
+    try {
+        const parsed = JSON.parse(raw);
+
+        return parsed && typeof parsed === 'object' ? { ...englishTable, ...parsed } : englishTable;
+    } catch {
+        return englishTable;
+    }
+}
+
+function tableLanguage(catalog) {
+    return {
+        decimal: catalog.decimal,
+        thousands: catalog.thousands,
+        emptyTable: catalog.empty,
+        info: catalog.info,
+        infoEmpty: catalog.info_empty,
+        infoFiltered: catalog.info_filtered,
+        lengthMenu: catalog.length,
+        loadingRecords: catalog.loading,
+        processing: processingMarkup(catalog.processing),
+        search: catalog.search,
+        zeroRecords: catalog.zero,
+        paginate: { first: catalog.first, previous: catalog.previous, next: catalog.next, last: catalog.last },
+        buttons: { copy: catalog.copy, csv: catalog.csv, excel: catalog.excel, print: catalog.print, colvis: catalog.columns },
         columnControl: {
             search: {
                 text: {
-                    contains: 'Contiene',
-                    notContains: 'Non contiene',
-                    equal: 'Uguale',
-                    notEqual: 'Diverso',
-                    starts: 'Inizia con',
-                    ends: 'Finisce con',
-                    empty: 'Vuoto',
-                    notEmpty: 'Non vuoto',
+                    contains: catalog.contains,
+                    notContains: catalog.not_contains,
+                    equal: catalog.equal,
+                    notEqual: catalog.not_equal,
+                    starts: catalog.starts,
+                    ends: catalog.ends,
+                    empty: catalog.empty_value,
+                    notEmpty: catalog.not_empty,
                 },
             },
         },
-    },
-    en: {
-        search: 'Search:',
-        processing: processingMarkup('Processing...'),
-        buttons: { copy: 'Copy', csv: 'CSV', excel: 'Excel', print: 'Print', colvis: 'Columns' },
-    },
-};
-
-const compareLabels = {
-    it: {
-        equal: 'Uguale',
-        notEqual: 'Diverso',
-        greater: 'Maggiore',
-        greaterOrEqual: 'Maggiore o uguale',
-        less: 'Minore',
-        lessOrEqual: 'Minore o uguale',
-        after: 'Dopo',
-        before: 'Prima',
-        between: 'Compreso tra',
-        contains: 'Contiene',
-        notContains: 'Non contiene',
-        starts: 'Inizia con',
-        ends: 'Finisce con',
-        empty: 'Vuoto',
-        notEmpty: 'Non vuoto',
-        from: 'Da',
-        to: 'A',
-    },
-    en: {
-        equal: 'Equals',
-        notEqual: 'Does not equal',
-        greater: 'Greater than',
-        greaterOrEqual: 'Greater or equal',
-        less: 'Less than',
-        lessOrEqual: 'Less or equal',
-        after: 'After',
-        before: 'Before',
-        between: 'Between',
-        contains: 'Contains',
-        notContains: 'Does not contain',
-        starts: 'Starts with',
-        ends: 'Ends with',
-        empty: 'Empty',
-        notEmpty: 'Not empty',
-        from: 'From',
-        to: 'To',
-    },
-};
+    };
+}
 
 function savedChikaraFilter(dt, index) {
     const saved = dt.state.loaded()?.chikaraFilters;
@@ -152,14 +165,14 @@ DataTable.ColumnControl.content.chikaraCompare = {
     },
     init(config) {
         const dt = this.dt();
-        const labels = document.documentElement.lang.startsWith('it') ? compareLabels.it : compareLabels.en;
+        const labels = tableCatalog(this.dt().table().node());
         const date = config.input === 'date';
         const text = config.input === 'text';
         const logics = text
-            ? [['contains', labels.contains], ['notContains', labels.notContains], ['equal', labels.equal], ['notEqual', labels.notEqual], ['starts', labels.starts], ['ends', labels.ends], ['empty', labels.empty], ['notEmpty', labels.notEmpty]]
+            ? [['contains', labels.contains], ['notContains', labels.not_contains], ['equal', labels.equal], ['notEqual', labels.not_equal], ['starts', labels.starts], ['ends', labels.ends], ['empty', labels.empty_value], ['notEmpty', labels.not_empty]]
             : date
-                ? [['equal', labels.equal], ['notEqual', labels.notEqual], ['greater', labels.after], ['less', labels.before], ['between', labels.between], ['empty', labels.empty], ['notEmpty', labels.notEmpty]]
-                : [['equal', labels.equal], ['notEqual', labels.notEqual], ['greater', labels.greater], ['greaterOrEqual', labels.greaterOrEqual], ['less', labels.less], ['lessOrEqual', labels.lessOrEqual], ['between', labels.between], ['empty', labels.empty], ['notEmpty', labels.notEmpty]];
+                ? [['equal', labels.equal], ['notEqual', labels.not_equal], ['greater', labels.after], ['less', labels.before], ['between', labels.between], ['empty', labels.empty_value], ['notEmpty', labels.not_empty]]
+                : [['equal', labels.equal], ['notEqual', labels.not_equal], ['greater', labels.greater], ['greaterOrEqual', labels.greater_or_equal], ['less', labels.less], ['lessOrEqual', labels.less_or_equal], ['between', labels.between], ['empty', labels.empty_value], ['notEmpty', labels.not_empty]];
         const root = document.createElement('div');
         root.className = 'chikara-compare';
         const logicRow = document.createElement('div');
@@ -330,7 +343,7 @@ DataTable.ColumnControl.content.chikaraList = {
     },
     init(config) {
         const dt = this.dt();
-        const italian = document.documentElement.lang.startsWith('it');
+        const catalog = tableCatalog(dt.table().node());
         const options = config.options || [];
         const selected = new Set();
         const root = document.createElement('div');
@@ -367,10 +380,10 @@ DataTable.ColumnControl.content.chikaraList = {
         const render = () => {
             const chosen = options.filter((option) => selected.has(String(option.value)));
             toggle.textContent = chosen.length === 0
-                ? (italian ? 'Tutti' : 'All')
-                : (italian
-                    ? `${chosen.length} selezionat${chosen.length === 1 ? 'o' : 'i'}`
-                    : `${chosen.length} selected`);
+                ? catalog.all
+                : (chosen.length === 1
+                    ? catalog.selected_one
+                    : String(catalog.selected_many).replace(':count', String(chosen.length)));
             valuesRow.textContent = chosen.map((option) => option.label).join(', ');
         };
 
@@ -506,7 +519,7 @@ function initChikaraTable(element) {
     element.dataset.chikaraReady = '1';
 
     const columns = JSON.parse(element.dataset.chikaraColumns || '[]');
-    const language = document.documentElement.lang.startsWith('it') ? languages.it : languages.en;
+    const language = tableLanguage(tableCatalog(element));
     const filters = JSON.parse(element.dataset.chikaraFilters || '[]');
 
     columns.forEach((column) => {

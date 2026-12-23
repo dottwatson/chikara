@@ -20,6 +20,7 @@ use Chikara\Http\Entities\Screens;
 use Chikara\Logging\Channel;
 use Chikara\Menu\MenuLoader;
 use Chikara\Menu\MenuRegistry;
+use Chikara\Support\Locales;
 use Chikara\Support\SchemaInspector;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Model;
@@ -38,7 +39,7 @@ use Throwable;
  * register() binds MenuRegistry, Screens, EntitiesDescriptor, DefinitionRegistry, and SchemaInspector,
  * merges config/chikara.php, and builds the Manual. It also flushes the
  * menu. boot() flushes the column cache after migrations, registers the log channel, the views,
- * the translations, the Blade components chikara.table, chikara.action, and chikara.actions, the
+ * the translations and their regional fallback, the Blade components chikara.table, chikara.action, and chikara.actions, the
  * menu from config/menu/top.php and config/menu/sidebar.php, the publish tags, and, in the console,
  * the commands. Exceptions under the panel prefix go through Exceptions\Renderer.
  */
@@ -107,6 +108,19 @@ class ChikaraServiceProvider extends ServiceProvider
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'chikara');
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadTranslationsFrom(__DIR__.'/../lang', 'chikara');
+        $this->app->afterResolving('translator', function ($translator): void {
+            $translator->determineLocalesUsing(function (array $locales): array {
+                $expanded = [];
+
+                foreach ($locales as $locale) {
+                    foreach (Locales::candidates((string) $locale) as $candidate) {
+                        $expanded[] = $candidate;
+                    }
+                }
+
+                return array_values(array_unique($expanded));
+            });
+        });
 
         // Eloquent fires eloquent.deleting:{subclass}. Model::deleting() listens only on the base class.
         Event::listen('eloquent.deleting: *', function (string $event, array $payload): void {

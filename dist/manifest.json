@@ -171,10 +171,172 @@
     "file": "assets/tabler-icons.weather-CDI7V7EL.woff2",
     "src": "node_modules/@tabler/icons-webfont/dist/fonts/tabler-icons.weather.woff2"
   },
+  "node_modules/select2/dist/js/i18n/ar.js": {
+    "file": "assets/ar-B3d8y8ZQ.js",
+    "name": "ar",
+    "src": "node_modules/select2/dist/js/i18n/ar.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/bg.js": {
+    "file": "assets/bg-CCc1h3mh.js",
+    "name": "bg",
+    "src": "node_modules/select2/dist/js/i18n/bg.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/cs.js": {
+    "file": "assets/cs-Dpt5v8mm.js",
+    "name": "cs",
+    "src": "node_modules/select2/dist/js/i18n/cs.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/da.js": {
+    "file": "assets/da-D_wtlADH.js",
+    "name": "da",
+    "src": "node_modules/select2/dist/js/i18n/da.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/de.js": {
+    "file": "assets/de-DaNw4la9.js",
+    "name": "de",
+    "src": "node_modules/select2/dist/js/i18n/de.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/el.js": {
+    "file": "assets/el-BuxSmQll.js",
+    "name": "el",
+    "src": "node_modules/select2/dist/js/i18n/el.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/es.js": {
+    "file": "assets/es-BqI2JwGX.js",
+    "name": "es",
+    "src": "node_modules/select2/dist/js/i18n/es.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/fi.js": {
+    "file": "assets/fi-Cry9XAUe.js",
+    "name": "fi",
+    "src": "node_modules/select2/dist/js/i18n/fi.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/fr.js": {
+    "file": "assets/fr-CkafB9kq.js",
+    "name": "fr",
+    "src": "node_modules/select2/dist/js/i18n/fr.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/hi.js": {
+    "file": "assets/hi-DtfZv7G7.js",
+    "name": "hi",
+    "src": "node_modules/select2/dist/js/i18n/hi.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/hr.js": {
+    "file": "assets/hr-WCmt1_p0.js",
+    "name": "hr",
+    "src": "node_modules/select2/dist/js/i18n/hr.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/hu.js": {
+    "file": "assets/hu-D3F27OJQ.js",
+    "name": "hu",
+    "src": "node_modules/select2/dist/js/i18n/hu.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/id.js": {
+    "file": "assets/id-DR8OPT4M.js",
+    "name": "id",
+    "src": "node_modules/select2/dist/js/i18n/id.js",
+    "isDynamicEntry": true
+  },
   "node_modules/select2/dist/js/i18n/it.js": {
     "file": "assets/it-C5vF-BIn.js",
     "name": "it",
     "src": "node_modules/select2/dist/js/i18n/it.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/ja.js": {
+    "file": "assets/ja-DfDjYkoU.js",
+    "name": "ja",
+    "src": "node_modules/select2/dist/js/i18n/ja.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/ko.js": {
+    "file": "assets/ko-X0dxiLVf.js",
+    "name": "ko",
+    "src": "node_modules/select2/dist/js/i18n/ko.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/nb.js": {
+    "file": "assets/nb-DHz5_71u.js",
+    "name": "nb",
+    "src": "node_modules/select2/dist/js/i18n/nb.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/nl.js": {
+    "file": "assets/nl-Ii9ZCmmz.js",
+    "name": "nl",
+    "src": "node_modules/select2/dist/js/i18n/nl.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/pl.js": {
+    "file": "assets/pl-ahGfN8vT.js",
+    "name": "pl",
+    "src": "node_modules/select2/dist/js/i18n/pl.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/pt-BR.js": {
+    "file": "assets/pt-BR-BCj4bdTz.js",
+    "name": "pt-BR",
+    "src": "node_modules/select2/dist/js/i18n/pt-BR.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/pt.js": {
+    "file": "assets/pt-DW_6u0gn.js",
+    "name": "pt",
+    "src": "node_modules/select2/dist/js/i18n/pt.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/ro.js": {
+    "file": "assets/ro-DUOc6DYR.js",
+    "name": "ro",
+    "src": "node_modules/select2/dist/js/i18n/ro.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/ru.js": {
+    "file": "assets/ru-Cl-yNCUu.js",
+    "name": "ru",
+    "src": "node_modules/select2/dist/js/i18n/ru.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/sk.js": {
+    "file": "assets/sk-BeNwiN5o.js",
+    "name": "sk",
+    "src": "node_modules/select2/dist/js/i18n/sk.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/sv.js": {
+    "file": "assets/sv-CuWaNvxu.js",
+    "name": "sv",
+    "src": "node_modules/select2/dist/js/i18n/sv.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/tr.js": {
+    "file": "assets/tr-QLooNsIs.js",
+    "name": "tr",
+    "src": "node_modules/select2/dist/js/i18n/tr.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/uk.js": {
+    "file": "assets/uk-C9-3gCPj.js",
+    "name": "uk",
+    "src": "node_modules/select2/dist/js/i18n/uk.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/select2/dist/js/i18n/zh-CN.js": {
+    "file": "assets/zh-CN-0MSUtS5t.js",
+    "name": "zh-CN",
+    "src": "node_modules/select2/dist/js/i18n/zh-CN.js",
     "isDynamicEntry": true
   },
   "resources/css/bootstrap.css": {
@@ -546,7 +708,7 @@
     "isEntry": true
   },
   "resources/js/chikara.js": {
-    "file": "assets/chikara-DqsI98co.js",
+    "file": "assets/chikara-CBYf5VjD.js",
     "name": "chikara",
     "src": "resources/js/chikara.js",
     "isEntry": true,
@@ -554,11 +716,38 @@
       "_calendar-BH6dunye.js"
     ],
     "dynamicImports": [
-      "node_modules/select2/dist/js/i18n/it.js"
+      "node_modules/select2/dist/js/i18n/ar.js",
+      "node_modules/select2/dist/js/i18n/bg.js",
+      "node_modules/select2/dist/js/i18n/cs.js",
+      "node_modules/select2/dist/js/i18n/da.js",
+      "node_modules/select2/dist/js/i18n/de.js",
+      "node_modules/select2/dist/js/i18n/el.js",
+      "node_modules/select2/dist/js/i18n/es.js",
+      "node_modules/select2/dist/js/i18n/fi.js",
+      "node_modules/select2/dist/js/i18n/fr.js",
+      "node_modules/select2/dist/js/i18n/hi.js",
+      "node_modules/select2/dist/js/i18n/hr.js",
+      "node_modules/select2/dist/js/i18n/hu.js",
+      "node_modules/select2/dist/js/i18n/id.js",
+      "node_modules/select2/dist/js/i18n/it.js",
+      "node_modules/select2/dist/js/i18n/ja.js",
+      "node_modules/select2/dist/js/i18n/ko.js",
+      "node_modules/select2/dist/js/i18n/nb.js",
+      "node_modules/select2/dist/js/i18n/nl.js",
+      "node_modules/select2/dist/js/i18n/pl.js",
+      "node_modules/select2/dist/js/i18n/pt.js",
+      "node_modules/select2/dist/js/i18n/pt-BR.js",
+      "node_modules/select2/dist/js/i18n/ro.js",
+      "node_modules/select2/dist/js/i18n/ru.js",
+      "node_modules/select2/dist/js/i18n/sk.js",
+      "node_modules/select2/dist/js/i18n/sv.js",
+      "node_modules/select2/dist/js/i18n/tr.js",
+      "node_modules/select2/dist/js/i18n/uk.js",
+      "node_modules/select2/dist/js/i18n/zh-CN.js"
     ]
   },
   "resources/js/datatables.js": {
-    "file": "assets/datatables-C1iDiit7.js",
+    "file": "assets/datatables-BBBYBOQW.js",
     "name": "datatables",
     "src": "resources/js/datatables.js",
     "isEntry": true,

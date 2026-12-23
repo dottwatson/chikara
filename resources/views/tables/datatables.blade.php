@@ -14,6 +14,7 @@
     @if ($responsive ?? false) data-chikara-responsive="1" @endif
     data-chikara-columns='@json($columns)'
     data-chikara-filters='@json($filters ?? [])'
+    data-chikara-table-language='@json(__('chikara::chikara.table'))'
     @if (($showUrl ?? null) !== null) data-chikara-show="{{ $showUrl }}" @endif
     @if (($editUrl ?? null) !== null) data-chikara-edit="{{ $editUrl }}" @endif
     @if (($destroyUrl ?? null) !== null) data-chikara-destroy="{{ $destroyUrl }}" @endif

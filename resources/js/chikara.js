@@ -11,9 +11,58 @@ select2(window, window.jQuery);
 window.jQuery.fn.select2.defaults.set('theme', 'bootstrap-5');
 
 // The locale file reads the global jQuery plugin, so it loads after Select2 is attached.
-if (document.documentElement.lang.startsWith('it')) {
-    await import('select2/dist/js/i18n/it');
-    window.jQuery.fn.select2.defaults.set('language', 'it');
+const select2Locales = {
+    ar: () => import('select2/dist/js/i18n/ar'),
+    bg: () => import('select2/dist/js/i18n/bg'),
+    cs: () => import('select2/dist/js/i18n/cs'),
+    da: () => import('select2/dist/js/i18n/da'),
+    de: () => import('select2/dist/js/i18n/de'),
+    el: () => import('select2/dist/js/i18n/el'),
+    es: () => import('select2/dist/js/i18n/es'),
+    fi: () => import('select2/dist/js/i18n/fi'),
+    fr: () => import('select2/dist/js/i18n/fr'),
+    hi: () => import('select2/dist/js/i18n/hi'),
+    hr: () => import('select2/dist/js/i18n/hr'),
+    hu: () => import('select2/dist/js/i18n/hu'),
+    id: () => import('select2/dist/js/i18n/id'),
+    it: () => import('select2/dist/js/i18n/it'),
+    ja: () => import('select2/dist/js/i18n/ja'),
+    ko: () => import('select2/dist/js/i18n/ko'),
+    nb: () => import('select2/dist/js/i18n/nb'),
+    nl: () => import('select2/dist/js/i18n/nl'),
+    pl: () => import('select2/dist/js/i18n/pl'),
+    pt: () => import('select2/dist/js/i18n/pt'),
+    'pt-BR': () => import('select2/dist/js/i18n/pt-BR'),
+    ro: () => import('select2/dist/js/i18n/ro'),
+    ru: () => import('select2/dist/js/i18n/ru'),
+    sk: () => import('select2/dist/js/i18n/sk'),
+    sv: () => import('select2/dist/js/i18n/sv'),
+    tr: () => import('select2/dist/js/i18n/tr'),
+    uk: () => import('select2/dist/js/i18n/uk'),
+    'zh-CN': () => import('select2/dist/js/i18n/zh-CN'),
+};
+
+const pageLang = document.documentElement.lang || '';
+const select2Candidates = [pageLang, pageLang.replace('_', '-')];
+if (pageLang.toLowerCase().startsWith('zh')) {
+    select2Candidates.push('zh-CN');
+}
+if (pageLang.toLowerCase().startsWith('pt-br')) {
+    select2Candidates.push('pt-BR');
+}
+if (pageLang.toLowerCase().startsWith('nb') || pageLang.toLowerCase().startsWith('no')) {
+    select2Candidates.push('nb');
+}
+select2Candidates.push(pageLang.split(/[-_]/)[0]);
+
+for (const code of select2Candidates) {
+    if (!code || code === 'en' || !select2Locales[code]) {
+        continue;
+    }
+
+    await select2Locales[code]();
+    window.jQuery.fn.select2.defaults.set('language', code);
+    break;
 }
 
 const saveAfterValues = ['index', 'stay', 'create'];

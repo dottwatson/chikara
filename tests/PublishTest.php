@@ -46,6 +46,9 @@ class PublishTest extends TestCase
 
         $this->assertFileExists(lang_path('vendor/chikara/it/chikara.php'));
         $this->assertFileExists(lang_path('vendor/chikara/en/chikara.php'));
+        $this->assertFileExists(lang_path('vendor/chikara/fr/chikara.php'));
+        $this->assertFileExists(lang_path('vendor/chikara/pt_BR/chikara.php'));
+        $this->assertFileExists(lang_path('vendor/chikara/zh_CN/chikara.php'));
 
         $this->artisan('vendor:publish', ['--tag' => 'chikara-routes', '--force' => true])
             ->assertSuccessful();

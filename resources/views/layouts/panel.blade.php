@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-default-theme="{{ config('chikara.theme', 'light') }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" @if (\Chikara\Support\Locales::rtl(app()->getLocale())) dir="rtl" @endif data-default-theme="{{ config('chikara.theme', 'light') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
