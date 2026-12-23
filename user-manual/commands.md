@@ -108,7 +108,7 @@ Checks that package routes are registered exactly once, directory operations mat
 php artisan chikara:man
 ```
 
-Opens the package's original Markdown files in `manual/`. The index is two columns; select a file and caption by number. Inside a caption list:
+Opens the package Markdown files in `user-manual/`. The index is two columns; select a file and caption by number. Inside a caption list:
 
 | Input | Effect |
 | --- | --- |

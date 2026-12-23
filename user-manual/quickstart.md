@@ -1,6 +1,6 @@
 # Install Chikara and build your first CRUD
 
-Start in the root of a local Laravel application. This walkthrough installs the panel from the package checkout, creates an Articles screen, and lets one demo account create, read, update, and delete records.
+Start in the root of a local Laravel application. This walkthrough installs the panel from GitHub, creates an Articles screen, and lets one demo account create, read, update, and delete records.
 
 ## Prerequisites
 
@@ -13,18 +13,16 @@ Start in the root of a local Laravel application. This walkthrough installs the 
 
 Composer installs Chikara's dependencies: `yajra/laravel-datatables-oracle`, `yajra/laravel-datatables-html`, `laravel/ai`, `openspout/openspout`, `dompdf/dompdf`, `brick/varexporter`, and `dottwatson/cli-render-md`. The walkthrough uses Laravel Gate and does not require Spatie.
 
-## Install from a local checkout
+## Install from GitHub
 
-With the checkout at `packages/chikara`, register it as a Composer path repository:
+Register the GitHub repository as a Composer VCS source, then require the package:
 
 ```sh
-composer config repositories.chikara path packages/chikara
-composer require 'dottwatson/chikara:@dev' --no-interaction
+composer config repositories.chikara vcs https://github.com/dottwatson/chikara.git
+composer require dottwatson/chikara:dev-main --no-interaction
 ```
 
-Use the actual path if it differs. `@dev` selects the development checkout without changing the app's minimum stability. Composer discovers `Chikara\ChikaraServiceProvider`; no manual registration is needed.
-
-This procedure uses the checkout directly and does not require the package to be available from a public Composer repository.
+The repository has no release tags yet, so `dev-main` is the version to require. Composer discovers `Chikara\ChikaraServiceProvider`; no manual registration is needed. Composer installs the package from that GitHub repository.
 
 ### Guided setup
 
@@ -32,7 +30,7 @@ This procedure uses the checkout directly and does not require the package to be
 php artisan chikara:install --no-interaction
 ```
 
-The installer creates missing configuration, route, and menu files. It appends the route include unless `routes/web.php` mentions `chikara.php` or `bootstrap/app.php` mentions `routes/chikara.php`. This is a text check, so confirm the file is actually loaded. If the checkout contains `dist/`, the installer invokes asset publishing. See [installer options and failure cases](commands.md#chikarainstall).
+The installer creates missing configuration, route, and menu files. It appends the route include unless `routes/web.php` mentions `chikara.php` or `bootstrap/app.php` mentions `routes/chikara.php`. This is a text check, so confirm the file is actually loaded. If the installed package contains `dist/`, the installer invokes asset publishing. See [installer options and failure cases](commands.md#chikarainstall).
 
 ### Manual setup
 
@@ -71,7 +69,7 @@ php artisan config:clear
 php artisan route:clear
 ```
 
-Check that `public/vendor/chikara/manifest.json` exists. If it is missing, use a checkout with the built `dist/` and publish `chikara-assets` again. `/admin/login` should show the login page; after sign-in, `/admin` shows the dashboard. Before adding any resources, the default sidebar has **Pannello** and the top bar is empty.
+Check that `public/vendor/chikara/manifest.json` exists. If it is missing, publish `chikara-assets` again from a package install that includes the built `dist/`. `/admin/login` should show the login page; after sign-in, `/admin` shows the dashboard. Before adding any resources, the default sidebar has **Pannello** and the top bar is empty.
 
 ## Scaffold Articles
 

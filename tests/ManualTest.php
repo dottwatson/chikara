@@ -153,8 +153,8 @@ MD);
             $documents,
         );
 
-        $this->assertSame('README.md', $documents[0]['path']);
-        $this->assertContains('16-commands.md', $paths);
+        $this->assertSame('index.md', $documents[0]['path']);
+        $this->assertContains('commands.md', $paths);
         $this->assertNotContains('manuale.md', $paths);
         $this->assertNotContains('tabella/colonne.md', $paths);
     }

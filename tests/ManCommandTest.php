@@ -25,9 +25,9 @@ class ManCommandTest extends TestCase
         $this->useFixture();
 
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('Chikara manual')
-            ->expectsOutputToContain('manual/manuale.md')
-            ->expectsOutputToContain('manual/tabella/colonne.md')
+            ->expectsOutputToContain('Chikara user manual')
+            ->expectsOutputToContain('user-manual/manuale.md')
+            ->expectsOutputToContain('user-manual/tabella/colonne.md')
             ->expectsQuestion('Number (0 exits)', '1')
             ->expectsOutputToContain('Confine')
             ->expectsOutputToContain('Rotte')
@@ -88,7 +88,7 @@ class ManCommandTest extends TestCase
         $this->artisan('chikara:man')
             ->expectsQuestion('Number (0 exits)', '3')
             ->expectsQuestion('Search (enter cancels)', 'rotte ajax')
-            ->expectsOutputToContain('manual/manuale.md')
+            ->expectsOutputToContain('user-manual/manuale.md')
             ->expectsOutputToContain('Solo le rotte ajax restano JSON.')
             ->expectsQuestion('Result (0 cancels)', '1')
             ->expectsOutputToContain('Dettaglio')
@@ -136,7 +136,7 @@ class ManCommandTest extends TestCase
         $this->app->instance(Manual::class, new Manual($this->docs));
 
         $this->artisan('chikara:man')
-            ->expectsOutputToContain('No files in manual.')
+            ->expectsOutputToContain('No files in user-manual.')
             ->assertFailed();
     }
 
@@ -144,11 +144,12 @@ class ManCommandTest extends TestCase
     {
         $this->artisan('chikara:man')
             ->expectsOutputToContain('Chikara user manual')
-            ->expectsOutputToContain('Commands')
+            ->expectsOutputToContain('Chikara documentation')
+            ->expectsOutputToContain('Artisan command reference')
             ->expectsOutputToContain('Search')
             ->expectsOutputToContain('Exit')
-            ->expectsOutputToContain('manual/README.md')
-            ->expectsOutputToContain('manual/16-commands.md')
+            ->expectsOutputToContain('user-manual/index.md')
+            ->expectsOutputToContain('user-manual/commands.md')
             ->doesntExpectOutputToContain('docs/manuale.md')
             ->doesntExpectOutputToContain('Confine')
             ->expectsQuestion('Number (0 exits)', '0')

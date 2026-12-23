@@ -26,7 +26,7 @@ class ManCommand extends Command
 {
     protected $signature = 'chikara:man';
 
-    protected $description = 'Open the Chikara manual index';
+    protected $description = 'Open the Chikara user manual index';
 
     /**
      * Show the file index until the user exits.
@@ -39,7 +39,7 @@ class ManCommand extends Command
         $documents = $manual->documents();
 
         if ($documents === []) {
-            $this->components->error('No files in manual.');
+            $this->components->error('No files in user-manual.');
 
             return self::FAILURE;
         }
@@ -69,7 +69,7 @@ class ManCommand extends Command
             $rootIndex = $this->rootIndex($roots, $path);
 
             if ($rootIndex === null) {
-                $this->components->error('Cannot open manual/'.$path.'.');
+                $this->components->error('Cannot open user-manual/'.$path.'.');
 
                 continue;
             }
@@ -93,14 +93,14 @@ class ManCommand extends Command
                 $index + 1,
                 $numbers,
                 $document['title'],
-                'manual/'.$document['path'],
+                'user-manual/'.$document['path'],
             );
         }
 
         $rows[] = $this->indexCell(count($documents) + 1, $numbers, 'Search', '');
 
         $this->newLine();
-        $this->line('Chikara manual');
+        $this->line('Chikara user manual');
         $this->newLine();
         $this->writeColumnRows($rows);
         $this->newLine();
@@ -250,7 +250,7 @@ class ManCommand extends Command
     private function writeCaption(Caption $caption): void
     {
         $this->newLine();
-        $this->line('<fg=gray>manual/'.OutputFormatter::escape($caption->path).'</>');
+        $this->line('<fg=gray>user-manual/'.OutputFormatter::escape($caption->path).'</>');
         $this->line(OutputFormatter::escape($caption->title));
         $this->newLine();
 
@@ -414,7 +414,7 @@ class ManCommand extends Command
     private function show(string $path, string $body): void
     {
         $this->newLine();
-        $this->line('<fg=gray>manual/'.OutputFormatter::escape($path).'</>');
+        $this->line('<fg=gray>user-manual/'.OutputFormatter::escape($path).'</>');
         $this->newLine();
 
         $rendered = (new CliRenderMd([
@@ -563,7 +563,7 @@ class ManCommand extends Command
     {
         $prefix = sprintf('  %'.$numbers.'d  ', $number);
         $title = $this->fit($prefix.$snippet->title, $width);
-        $path = $this->fit('     manual/'.$snippet->path, $width);
+        $path = $this->fit('     user-manual/'.$snippet->path, $width);
         $excerpt = $this->fit('     '.$snippet->excerpt, $width);
         $titleText = Str::substr($title, Str::length($prefix));
         $pathText = Str::substr($path, 5);

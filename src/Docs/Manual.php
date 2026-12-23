@@ -10,11 +10,11 @@ use RecursiveIteratorIterator;
 /**
  * Reads the package manual and answers document, caption, topic, and search requests.
  *
- * package() points the root at the package manual directory. documents() lists each Markdown file
+ * package() points the root at the package user-manual directory. documents() lists each Markdown file
  * with its title. document() returns the caption tree of one file. topics() returns a topic for each
  * level-1 or level-2 heading, except a level-1 heading with no text of its own. search() ranks
  * heading sections that contain every query word of at least two letters. Markdown files under the
- * review directory are skipped, and README.md is ordered first.
+ * review directory are skipped, and index.md is ordered first.
  */
 final class Manual
 {
@@ -27,15 +27,15 @@ final class Manual
     public function __construct(private string $root) {}
 
     /**
-     * Point a manual at the package manual directory.
+     * Point a manual at the package user-manual directory.
      *
-     * The directory is manual beside the package root, two levels above this class file.
+     * The directory is user-manual beside the package root, two levels above this class file.
      *
-     * @return self A manual rooted at that manual directory.
+     * @return self A manual rooted at that user-manual directory.
      */
     public static function package(): self
     {
-        return new self(dirname(__DIR__, 2).'/manual');
+        return new self(dirname(__DIR__, 2).'/user-manual');
     }
 
     /**
@@ -44,7 +44,7 @@ final class Manual
      * Unreadable files are skipped. Headings deeper than level 2 are not topics. A level-1 heading
      * with no text of its own before the next heading is skipped.
      *
-     * @return list<Topic> Topics in file order. README.md comes first, and each file keeps its heading order.
+     * @return list<Topic> Topics in file order. index.md comes first, and each file keeps its heading order.
      */
     public function topics(): array
     {
@@ -69,7 +69,7 @@ final class Manual
      * Unreadable files are skipped. The title is the first level-1 heading, or the file name without
      * the extension when the file has no level-1 heading.
      *
-     * @return list<array{path: string, title: string}> Files in the same order as files(). README.md comes first.
+     * @return list<array{path: string, title: string}> Files in the same order as files(). index.md comes first.
      */
     public function documents(): array
     {
@@ -197,11 +197,11 @@ final class Manual
     }
 
     /**
-     * List the Markdown files under the root, with README.md first.
+     * List the Markdown files under the root, with index.md first.
      *
      * A root that is not a directory returns an empty list. The walk is recursive and skips dot
      * entries. Only files whose extension is md, compared case-insensitively, are kept. A relative
-     * path that starts with review/ is skipped. The remaining paths are sorted so README.md is first
+     * path that starts with review/ is skipped. The remaining paths are sorted so index.md is first
      * and the other relative paths are ascending.
      *
      * @return list<string> Absolute Markdown paths.
@@ -230,8 +230,8 @@ final class Manual
         }
 
         usort($paths, function (string $left, string $right): int {
-            return [$this->relative($left) !== 'README.md', $this->relative($left)]
-                <=> [$this->relative($right) !== 'README.md', $this->relative($right)];
+            return [$this->relative($left) !== 'index.md', $this->relative($left)]
+                <=> [$this->relative($right) !== 'index.md', $this->relative($right)];
         });
 
         return $paths;
