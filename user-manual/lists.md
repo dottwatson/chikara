@@ -40,11 +40,11 @@ All four methods are required. The example makes title searchable, puts it befor
 | Method | Input or default | Result |
 | --- | --- | --- |
 | `column($name)` | Declared attribute name | Stored builder for a listable attribute; temporary builder for a non-listable attribute; unknown names throw |
-| `order(...$names)` | Blueprint column names | Puts named listable columns first; remaining listable columns follow in declaration order |
+| `order(...$names)` | Listable scheme names and custom names already added with `addColumn()` | Puts named columns first, in that sequence; remaining listable scheme columns follow in declaration order; remaining custom columns follow in `addColumn()` order |
 | `addColumn($column)` | Custom column | Appends a column; duplicate or scheme name collisions throw |
-| `columns()` | No arguments | Ordered columns, then remaining listable columns, then custom columns |
+| `columns()` | No arguments | Named columns first, in `order()` sequence, then remaining listable scheme columns, then remaining custom columns |
 
-Unknown or repeated names in `order()` throw; non-listable names are ignored. `Chikara\Entities\Listing` defines columns and has no `adapter()` method; `Chikara\Embed\Listing` renders a list.
+Unknown or repeated names in `order()` throw; non-listable scheme names are ignored. Custom columns must be added in `scheme()` before `order()` runs; that is already the Index lifecycle. `column($name)` stays scheme-only. `Chikara\Entities\Listing` defines columns and has no `adapter()` method; `Chikara\Embed\Listing` renders a list.
 
 ## Display, search, and sort columns
 
@@ -87,7 +87,7 @@ $list->addColumn(
 );
 ```
 
-Custom columns have no blueprint filter. Enable `orderable()` and supply `orderLogic()` if needed. The global search box is independent of column filters and uses only `searchable()` columns. Application settings `datatables.search.smart`, `multi_term`, `starts_with`, and `case_insensitive` still apply.
+Custom columns have no blueprint filter. Enable `orderable()` and supply `orderLogic()` if needed. After `addColumn()`, `order()` can place a custom column among listable scheme columns. Custom columns that `order()` does not name stay last, in `addColumn()` order. The global search box is independent of column filters and uses only `searchable()` columns. Application settings `datatables.search.smart`, `multi_term`, `starts_with`, and `case_insensitive` still apply.
 
 ## Filter records
 
